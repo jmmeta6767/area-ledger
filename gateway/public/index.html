@@ -6160,6 +6160,32 @@ function cloudflarePartialRecoveryDetected(){
   if(S.ops&&S.ops.lastMigration&&S.ops.lastMigration.matched)return false;
   return !!(S.recoveryNote&&String(S.recoveryNote).indexOf('ท่าศาลา')>=0);
 }
+function workValueResult(projects, from, to, states, dateField){
+  if(from && to && from > to)return '<p>วันสิ้นสุดต้องอยู่หลังหรือเท่ากับวันเริ่มต้น</p>';
+  var total=0, outstanding=0, missing=0, rows=[];
+  projects.forEach(function(p){
+    var state=p.status==='closed'?'closed':p.status==='delivered'||(p.handover||{}).stage==='accepted'||(p.handover||{}).stage==='submitted'?'delivered':'open';
+    if(!states.includes(state))return;
+    var date=dateField==='deliveryDate'?(p.deliveryDate||(p.handover||{}).acceptedDate):p.contractDate;
+    if((from||to)&&!validIsoDate(date||'')){missing++;return;}
+    if((from&&date<from)||(to&&date>to))return;
+    var value=Number(p.contract)||0;
+    var due=(S.tx||[]).filter(function(t){return t.pid===p.id&&t.type==='in';}).reduce(function(sum,t){return sum+txOutstandingNet(t);},0);
+    total+=value;outstanding+=due;
+    rows.push('<li><b>'+esc(p.name)+'</b><br>มูลค่างาน '+fmt(value,true)+' · ค้างรับ '+fmt(due,true)+'</li>');
+  });
+  return '<p><b>'+rows.length+' โครงการ · มูลค่างาน '+fmt(total,true)+'</b><br>ค้างรับตามรายการปัจจุบัน '+fmt(outstanding,true)+'</p><ul>'+rows.join('')+'</ul>'+(missing?'<p>ไม่มีวันที่ตามที่เลือก '+missing+' โครงการ จึงไม่รวมในช่วงนี้</p>':'');
+}
+function workValuePanel(projects){
+  return '<details class="sec" id="workValueFilter"><summary>ตรวจมูลค่างานและยอดค้างรับรายโครงการ</summary><label>เลือกผลงานตาม <select name="basis"><option value="contractDate">วันที่สัญญา</option><option value="deliveryDate">วันที่ส่งมอบ</option></select></label><p><label>ตั้งแต่ <input type="date" name="from"></label> <label>ถึง <input type="date" name="to"></label></p><fieldset><legend>รวมมูลค่างานตามสถานะ</legend>'+[['open','เปิดงาน'],['delivered','ส่งงานแล้ว'],['closed','ปิดงาน']].map(function(pair){return '<label><input type="checkbox" name="state" value="'+pair[0]+'" checked> '+pair[1]+' </label>';}).join('')+'</fieldset><div aria-live="polite" data-work-result>'+workValueResult(projects,'','',['open','delivered','closed'],'contractDate')+'</div></details>';
+}
+document.addEventListener('change',function(event){
+  var panel=event.target.closest&&event.target.closest('#workValueFilter');
+  if(!panel)return;
+  var scope=panel.parentElement.getAttribute('data-work-scope');
+  var list=scope?S.projects.filter(function(p){return p.id===scope;}):S.projects;
+  panel.querySelector('[data-work-result]').innerHTML=workValueResult(list,panel.querySelector('[name=from]').value,panel.querySelector('[name=to]').value,Array.from(panel.querySelectorAll('[name=state]:checked'),function(n){return n.value;}),panel.querySelector('[name=basis]').value);
+});
 function vHome(){
   if(S.role==='foreman')return vSiteWorkspace();
   var allMode=U.homePid==='__all',active=allMode?null:(proj(U.homePid)||S.projects[0]||null),pid=active?active.id:'',all=allMode?S.tx.slice():(pid?S.tx.filter(function(t){return t.pid===pid;}):S.tx.slice());
@@ -6203,6 +6229,7 @@ function vHome(){
   var cs=allMode?cashSplit():null;
   var dashProjects=allMode?S.projects:(active?[active]:[]),jobValue=dashProjects.reduce(function(a,p){return a+(+p.contract||0);},0),dashCosts=dashProjects.map(function(p){return projectCostWithGuarantees(p.id);}),dashGuaranteeSummary=portfolioGuaranteeSummary(dashProjects),actualCost=dashCosts.reduce(function(a,c){return a+c.total;},0),dashGuarantee=dashGuaranteeSummary.amount,dashGuaranteeAdd=dashCosts.reduce(function(a,c){return a+c.pendingGuaranteeAdd;},0),forecastProfit=jobValue-actualCost,realizedProfit=rec>0?rec-actualCost:null;
   h+='<section class="project-finance-kpis"><div><small>มูลค่างาน</small><b>'+fmt(jobValue)+'</b><span>จากมูลค่าสัญญาในข้อมูลโครงการ</span></div><div><small>ต้นทุน · รวมเงินประกันรอคืน</small><b class="out">'+fmt(actualCost)+'</b><span>รายจ่ายโครงการ + เงินประกันรอคืน '+fmt(dashGuarantee,true)+(dashGuaranteeAdd>0?' · เพิ่มจากทะเบียน '+fmt(dashGuaranteeAdd,true):' · ส่วนที่ลงรายจ่ายแล้วไม่บวกซ้ำ')+'</span></div><div><small>ส่วนต่างจากต้นทุนที่บันทึก</small><b class="'+(forecastProfit>=0?'in':'out')+'">'+fmt(forecastProfit)+'</b><span>มูลค่างานตามสัญญา − ต้นทุนรวมเงินประกันรอคืน</span></div><div class="realized-profit"><small>'+(rec>0?(realizedProfit>=0?'กำไรสุทธิ':'ขาดทุนสุทธิ'):'กำไร/ขาดทุนสุทธิ')+'</small>'+(rec>0?'<b class="'+(realizedProfit!==null&&realizedProfit>=0?'in':'out')+'">'+fmt(realizedProfit||0)+'</b><span>รายรับที่ได้รับจริง − รายจ่ายที่จ่ายจริง</span>':'<b class="pending-profit">รอรับรายได้</b><span>จะแสดงผลเมื่อมีรายรับจริงในโครงการ</span>')+'</div></section>';
+  h+='<div data-work-scope="'+esc(allMode?'':active?active.id:'')+'">'+workValuePanel(dashProjects)+'</div>';
   var guaranteeNav=allMode?'data-act="go" data-v="guarantees"':'data-act="projectGuarantees" data-id="'+(active?active.id:'')+'"',guaranteeScope=allMode?'รวมทุกโครงการ':'โครงการนี้',guaranteeAlert=dashGuaranteeSummary.ready?'ครบกำหนดรับคืน '+dashGuaranteeSummary.ready+' รายการ':dashGuaranteeSummary.near?'ใกล้ครบกำหนด ≤90 วัน '+dashGuaranteeSummary.near+' รายการ':dashGuaranteeSummary.nodue?'ยังไม่มีวันรับคืน '+dashGuaranteeSummary.nodue+' รายการ':'รอครบกำหนดตามทะเบียน';
   h+='<button class="home-guarantee-receivable" '+guaranteeNav+'><span class="hgr-icon">'+ic('shield')+'</span><span class="hgr-copy"><small>เงินประกันค้างรับ · '+guaranteeScope+'</small><b>'+fmt(dashGuarantee)+'</b><em>'+dashGuaranteeSummary.count+' รายการ · '+dashGuaranteeSummary.projects+' โครงการ · นับรวมในต้นทุนจนกว่าจะได้รับคืน</em><i>'+esc(guaranteeAlert)+' · กำหนดรับคืนอ้างอิงวันส่งมอบ + 2 ปี</i></span><span class="hgr-arrow">›</span></button>';
 
