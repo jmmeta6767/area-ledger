@@ -253,6 +253,18 @@ async function googleVerifyProjectSnapshot(token,spreadsheetId,tabs){
  return {matched:true,counts:{boq:count('BOQ'),expenses:count('ค่าใช้จ่าย'),income:count('รายรับ'),organizationExpenses:count('ค่าใช้จ่ายองค์กร')}};
 }
 async function googleSyncProject(env,ledgerHash,body){
+  if(body && body.scope==='workValue'){
+    const rows=body.reportRows;
+    if(!Array.isArray(rows)||rows.length<4||rows.length>1500||rows.some(row=>!Array.isArray(row)||row.length<1||row.length>6||row.some(v=>!(typeof v==='string'&&v.length<=4000)&&!Number.isFinite(v))))throw Error('GOOGLE_FINANCE_INVALID');
+    const project={id:'__work_value_report__',name:'รายงานมูลค่างาน',rows:[]};
+    const token=await googleAccessToken(env,ledgerHash);
+    const asset=await googleEnsureProjectAssets(env,ledgerHash,project,token);
+    const tabs=[{title:'มูลค่างาน',values:rows}];
+    await googleWriteProjectSnapshot(token,asset.spreadsheetId,tabs,project);
+    const verification=await googleVerifyProjectSnapshot(token,asset.spreadsheetId,tabs);
+    return {ok:true,verification,sheetUrl:asset.sheetUrl};
+  }
+
   const project=googleCleanProject(body),token=await googleAccessToken(env,ledgerHash),asset=await googleEnsureProjectAssets(env,ledgerHash,project,token),data=googleSheetRows(project,project.rows);
   const organizationScope=project.scope==='organization',tabs=organizationScope?[]:[{title:'BOQ',values:data.boq},{title:'สรุปหมวด',values:data.summary},{title:'ค่าวัสดุ',values:data.material},{title:'ค่าแรง',values:data.labor}];
    if(project.finance&&organizationScope){tabs.push({title:'ต้นทุน',values:project.finance.costs},{title:'กำไร',values:project.finance.profit},{title:'ค่าใช้จ่ายองค์กร',values:project.finance.organizationExpenses},{title:'สรุปองค์กร',values:project.finance.organizationSummary});}
