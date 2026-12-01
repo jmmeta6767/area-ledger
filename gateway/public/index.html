@@ -6160,9 +6160,9 @@ function cloudflarePartialRecoveryDetected(){
   if(S.ops&&S.ops.lastMigration&&S.ops.lastMigration.matched)return false;
   return !!(S.recoveryNote&&String(S.recoveryNote).indexOf('ท่าศาลา')>=0);
 }
-function workValueResult(projects, from, to, states, dateField){
+function workValueResult(projects, from, to, states, dateField, asOf, exportRows){
   if(from && to && from > to)return '<p>วันสิ้นสุดต้องอยู่หลังหรือเท่ากับวันเริ่มต้น</p>';
-  var total=0, outstanding=0, missing=0, rows=[];
+  var total=0, outstanding=0, missing=0, partial=false, rows=[];
   projects.forEach(function(p){
     var state=p.status==='closed'?'closed':p.status==='delivered'||(p.handover||{}).stage==='accepted'||(p.handover||{}).stage==='submitted'?'delivered':'open';
     if(!states.includes(state))return;
@@ -6170,21 +6170,59 @@ function workValueResult(projects, from, to, states, dateField){
     if((from||to)&&!validIsoDate(date||'')){missing++;return;}
     if((from&&date<from)||(to&&date>to))return;
     var value=Number(p.contract)||0;
-    var due=(S.tx||[]).filter(function(t){return t.pid===p.id&&t.type==='in';}).reduce(function(sum,t){return sum+txOutstandingNet(t);},0);
+    var due=0, uncertain=false, lines=[];
+    (S.tx||[]).filter(function(t){return t.pid===p.id&&t.type==='in';}).forEach(function(t){
+      if(asOf&&validIsoDate(t.date)&&t.date>asOf)return;
+      var payments=txPayments(t), remain=txOutstandingNet(t);
+      if(asOf){
+        var unknown=!validIsoDate(t.date)||(t.paid&&!payments.length&&!validIsoDate(t.paidDate))||payments.some(function(x){return !validIsoDate(x.date);});
+        if(unknown){uncertain=true;remain=null;}
+        else {
+          var received=payments.reduce(function(sum,x){return sum+(x.date<=asOf?Math.max(0,Number(x.amount)||0):0);},0);
+          if(!payments.length&&t.paid&&t.paidDate<=asOf)received=net(t);
+          remain=Math.max(0,Math.round((net(t)-received)*100)/100);
+        }
+      }
+      due+=remain||0;
+      lines.push('<li>'+esc(t.sub||t.cat||'รายรับ')+' · '+esc(t.date||'ขาดวันที่รายการ')+' · '+(remain===null?'ต้องตรวจวันที่รับเงิน':fmt(remain,true))+'<br>'+payments.map(function(x){return esc(x.date||'ขาดวันที่รับเงิน')+' '+fmt(x.amount,true);}).join(' · ')+'</li>');
+    });
     total+=value;outstanding+=due;
-    rows.push('<li><b>'+esc(p.name)+'</b><br>มูลค่างาน '+fmt(value,true)+' · ค้างรับ '+fmt(due,true)+'</li>');
+    var note=uncertain?' · ยอดเฉพาะรายการที่ยืนยันวันที่ได้':'';
+    if(uncertain)partial=true;
+    if(exportRows)exportRows.push([p.name,value,due,note]);
+    rows.push('<li><details><summary>'+esc(p.name)+' · มูลค่างาน '+fmt(value,true)+' · ค้างรับ '+fmt(due,true)+note+'</summary><ul>'+lines.join('')+'</ul></details></li>');
   });
-  return '<p><b>'+rows.length+' โครงการ · มูลค่างาน '+fmt(total,true)+'</b><br>ค้างรับตามรายการปัจจุบัน '+fmt(outstanding,true)+'</p><ul>'+rows.join('')+'</ul>'+(missing?'<p>ไม่มีวันที่ตามที่เลือก '+missing+' โครงการ จึงไม่รวมในช่วงนี้</p>':'');
+  return '<p><b>'+rows.length+' โครงการ · มูลค่างาน '+fmt(total,true)+'</b><br>ค้างรับ '+esc(asOf||'ปัจจุบัน')+' '+fmt(outstanding,true)+(partial?' · ยอดเฉพาะรายการที่ยืนยันวันที่ได้':'')+'</p><ul>'+rows.join('')+'</ul>'+(missing?'<p>ไม่มีวันที่ตามที่เลือก '+missing+' โครงการ จึงไม่รวมในช่วงนี้</p>':'');
 }
 function workValuePanel(projects){
-  return '<details class="sec" id="workValueFilter"><summary>ตรวจมูลค่างานและยอดค้างรับรายโครงการ</summary><label>เลือกผลงานตาม <select name="basis"><option value="contractDate">วันที่สัญญา</option><option value="deliveryDate">วันที่ส่งมอบ</option></select></label><p><label>ตั้งแต่ <input type="date" name="from"></label> <label>ถึง <input type="date" name="to"></label></p><fieldset><legend>รวมมูลค่างานตามสถานะ</legend>'+[['open','เปิดงาน'],['delivered','ส่งงานแล้ว'],['closed','ปิดงาน']].map(function(pair){return '<label><input type="checkbox" name="state" value="'+pair[0]+'" checked> '+pair[1]+' </label>';}).join('')+'</fieldset><div aria-live="polite" data-work-result>'+workValueResult(projects,'','',['open','delivered','closed'],'contractDate')+'</div></details>';
+  var f=U.workFilter||{states:['open','delivered','closed']};
+  return '<details class="sec" id="workValueFilter"'+(U.workFilter?' open':'')+'><summary>ตรวจมูลค่างานและยอดค้างรับรายโครงการ</summary><label>เลือกผลงานตาม <select name="basis"><option value="contractDate">วันที่สัญญา</option><option value="deliveryDate"'+(f.basis==='deliveryDate'?' selected':'')+'>วันที่ส่งมอบ</option></select></label><p><label>ช่วง <select name="preset"><option>กำหนดช่วงเอง</option><option>เดือนนี้</option><option>ปีนี้</option></select></label><label>ตั้งแต่ <input type="date" name="from" value="'+esc(f.from||'')+'"></label> <label>ถึง <input type="date" name="to" value="'+esc(f.to||'')+'"></label></p><label>ยอดค้างรับ ณ วันที่ <input type="date" name="asOf" value="'+esc(f.asOf||'')+'"></label><fieldset><legend>รวมมูลค่างานตามสถานะ</legend>'+[['open','เปิดงาน'],['delivered','ส่งงานแล้ว'],['closed','ปิดงาน']].map(function(pair){return '<label><input type="checkbox" name="state" value="'+pair[0]+'"'+(f.states.includes(pair[0])?' checked':'')+'> '+pair[1]+' </label>';}).join('')+'</fieldset><div aria-live="polite" data-work-result>'+workValueResult(projects,f.from,f.to,f.states,f.basis,f.asOf)+'</div><button type="button" data-work-export>ดาวน์โหลด Excel / นำเข้า Google Sheets</button></details>';
 }
 document.addEventListener('change',function(event){
   var panel=event.target.closest&&event.target.closest('#workValueFilter');
   if(!panel)return;
   var scope=panel.parentElement.getAttribute('data-work-scope');
   var list=scope?S.projects.filter(function(p){return p.id===scope;}):S.projects;
-  panel.querySelector('[data-work-result]').innerHTML=workValueResult(list,panel.querySelector('[name=from]').value,panel.querySelector('[name=to]').value,Array.from(panel.querySelectorAll('[name=state]:checked'),function(n){return n.value;}),panel.querySelector('[name=basis]').value);
+  var field=function(name){return panel.querySelector('[name='+name+']');};
+  if(event.target===field('preset')&&field('preset').selectedIndex){
+    var day=today(),month=day.slice(0,7),year=day.slice(0,4);
+    field('from').value=field('preset').selectedIndex===1?month+'-01':year+'-01-01';
+    field('to').value=field('preset').selectedIndex===1?month+'-'+new Date(Number(year),Number(month.slice(5)),0).getDate():year+'-12-31';
+  }
+  if(event.target===field('from')||event.target===field('to'))field('preset').selectedIndex=0;
+  var f=U.workFilter={from:field('from').value,to:field('to').value,asOf:field('asOf').value,basis:field('basis').value,states:Array.from(panel.querySelectorAll('[name=state]:checked'),function(n){return n.value;})};
+  panel.querySelector('[data-work-result]').innerHTML=workValueResult(list,f.from,f.to,f.states,f.basis,f.asOf);
+});
+document.addEventListener('click',function(event){
+  if(!event.target.hasAttribute||!event.target.hasAttribute('data-work-export'))return;
+  var panel=event.target.closest('#workValueFilter'),scope=panel.parentElement.getAttribute('data-work-scope');
+  var f=U.workFilter||{states:['open','delivered','closed'],basis:'contractDate'};
+  if(f.from&&f.to&&f.from>f.to){toast('กรุณาตรวจช่วงวันที่');return;}
+  var rows=[['วันที่อ้างอิง',f.basis,'ตั้งแต่',f.from||'ทั้งหมด','ถึง',f.to||'ทั้งหมด'],['สถานะ',f.states.join(', '),'ค้างรับ ณ',f.asOf||'ปัจจุบัน'],['โครงการ','มูลค่าสัญญา','ค้างรับ','หมายเหตุ']];
+  workValueResult(S.projects.filter(function(p){return !scope||scope===p.id;}),f.from,f.to,f.states,f.basis,f.asOf,rows);
+  var values=rows.slice(3);
+  rows.push(['รวม',values.reduce(function(n,r){return n+r[1];},0),values.reduce(function(n,r){return n+r[2];},0)]);
+  saveFile('AREA-Work-Value-'+today()+'.xlsx',xlsxBuild([{name:'มูลค่างาน',rows:rows}]));
 });
 function vHome(){
   if(S.role==='foreman')return vSiteWorkspace();
