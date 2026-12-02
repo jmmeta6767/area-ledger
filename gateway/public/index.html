@@ -6191,7 +6191,8 @@ function workValueResult(projects, from, to, states, dateField, asOf, exportRows
         }
       }
       due+=remain||0;
-      lines.push('<li>'+esc(t.sub||t.cat||'รายรับ')+' · '+esc(t.date||'ขาดวันที่รายการ')+' · '+(remain===null?'ต้องตรวจวันที่รับเงิน':fmt(remain,true))+'<br>'+payments.map(function(x){return esc(x.date||'ขาดวันที่รับเงิน')+' '+fmt(x.amount,true);}).join(' · ')+'</li>');
+      var visiblePayments=asOf?payments.filter(function(x){return !validIsoDate(x.date)||x.date<=asOf;}):payments;
+      lines.push('<li>'+esc(t.sub||t.cat||'รายรับ')+' · '+esc(t.date||'ขาดวันที่รายการ')+' · '+(remain===null?'ต้องตรวจวันที่รับเงิน':fmt(remain,true))+'<br>'+visiblePayments.map(function(x){return esc(x.date||'ขาดวันที่รับเงิน')+' '+fmt(x.amount,true);}).join(' · ')+'</li>');
     });
     total+=value;outstanding+=due;
     var note=uncertain?' · ยอดเฉพาะรายการที่ยืนยันวันที่ได้':'';
@@ -6236,7 +6237,7 @@ document.addEventListener('click',async function(event){
   var entries=[['รหัสรายการ','โครงการ','วันที่','ประเภท','หมวด','รายละเอียด','จำนวนเงิน']];
   workValueResult(S.projects.filter(function(p){return !scope||scope===p.id;}),f.from,f.to,f.states,f.basis,f.asOf,rows,entries);
   var values=rows.slice(3);
-  rows.push(['รวม',values.reduce(function(n,r){return n+r[1];},0),values.reduce(function(n,r){return n+r[2];},0),values.reduce(function(n,r){return n+r[3];},0)]);
+  rows.push(['รวม',values.reduce(function(n,r){return n+r[1];},0),values.reduce(function(n,r){return n+r[2];},0),values.reduce(function(n,r){return n+r[3];},0),values.some(function(r){return r[4];})?'ยอดค้างรับเฉพาะรายการที่ยืนยันวันที่ได้':'']);
   if(event.target.getAttribute('data-work-export')==='google'){
     if(U.workReportBusy)return;
     U.workReportBusy=true;
