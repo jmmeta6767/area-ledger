@@ -6160,7 +6160,7 @@ function cloudflarePartialRecoveryDetected(){
   if(S.ops&&S.ops.lastMigration&&S.ops.lastMigration.matched)return false;
   return !!(S.recoveryNote&&String(S.recoveryNote).indexOf('ท่าศาลา')>=0);
 }
-function workValueResult(projects, from, to, states, dateField, asOf, exportRows){
+function workValueResult(projects, from, to, states, dateField, asOf, exportRows, entries){
   if(from && to && from > to)return '<p>วันสิ้นสุดต้องอยู่หลังหรือเท่ากับวันเริ่มต้น</p>';
   var total=0, outstanding=0, missing=0, partial=false, rows=[];
   projects.forEach(function(p){
@@ -6190,6 +6190,12 @@ function workValueResult(projects, from, to, states, dateField, asOf, exportRows
     var note=uncertain?' · ยอดเฉพาะรายการที่ยืนยันวันที่ได้':'';
     if(uncertain)partial=true;
     var guarantee=projectCostWithGuarantees(p.id).pendingGuarantee||0;
+    if(entries){
+      for(const t of S.tx||[]){
+        if(t.pid!==p.id||(asOf&&validIsoDate(t.date)&&t.date>asOf))continue;
+        entries.push([String(t.id||''),p.name,t.date||'',t.type==='in'?'รายรับ':'รายจ่าย',t.cat||'',t.sub||'',Number(t.amount)||0]);
+      }
+    }
     if(exportRows)exportRows.push([p.name,value,due,guarantee,note]);
     rows.push('<li><details><summary>'+esc(p.name)+' · มูลค่างาน '+fmt(value,true)+' · ค้างรับ '+fmt(due,true)+note+' · เงินประกันรอคืนปัจจุบัน '+fmt(guarantee,true)+'</summary><ul>'+lines.join('')+'</ul></details></li>');
   });
@@ -6220,21 +6226,22 @@ document.addEventListener('click',async function(event){
   var f=U.workFilter||{states:['open','delivered','closed'],basis:'contractDate'};
   if(f.from&&f.to&&f.from>f.to){toast('กรุณาตรวจช่วงวันที่');return;}
   var rows=[['วันที่อ้างอิง',f.basis,'ตั้งแต่',f.from||'ทั้งหมด','ถึง',f.to||'ทั้งหมด'],['สถานะ',f.states.join(', '),'ค้างรับ ณ',f.asOf||'ปัจจุบัน'],['โครงการ','มูลค่าสัญญา','ค้างรับ','เงินประกันรอคืนปัจจุบัน','หมายเหตุ']];
-  workValueResult(S.projects.filter(function(p){return !scope||scope===p.id;}),f.from,f.to,f.states,f.basis,f.asOf,rows);
+  var entries=[['รหัสรายการ','โครงการ','วันที่','ประเภท','หมวด','รายละเอียด','จำนวนเงิน']];
+  workValueResult(S.projects.filter(function(p){return !scope||scope===p.id;}),f.from,f.to,f.states,f.basis,f.asOf,rows,entries);
   var values=rows.slice(3);
   rows.push(['รวม',values.reduce(function(n,r){return n+r[1];},0),values.reduce(function(n,r){return n+r[2];},0),values.reduce(function(n,r){return n+r[3];},0)]);
   if(event.target.getAttribute('data-work-export')==='google'){
     if(U.workReportBusy)return;
     U.workReportBusy=true;
     try{
-      var response=await cloudGateway('POST','/v1/google/sync',{scope:'workValue',reportRows:rows});
+      var response=await cloudGateway('POST','/v1/google/sync',{scope:'workValue',reportRows:rows,entryRows:entries});
       if(response.ok&&response.data&&response.data.verification&&response.data.verification.matched)toast('ส่งและตรวจรายงานใน Google Sheets แล้ว');
       else toast(googleSyncErrorText(response.data&&response.data.error||'GOOGLE_SYNC_UNVERIFIED'));
     }catch(error){toast('ส่งรายงานไม่สำเร็จ กรุณาตรวจการเชื่อม Google');}
     finally{U.workReportBusy=false;}
     return;
   }
-  saveFile('AREA-Work-Value-'+today()+'.xlsx',xlsxBuild([{name:'มูลค่างาน',rows:rows}]));
+  saveFile('AREA-Work-Value-'+today()+'.xlsx',xlsxBuild([{name:'มูลค่างาน',rows:rows},{name:'รายการบันทึก',rows:entries}]));
 });
 function vHome(){
   if(S.role==='foreman')return vSiteWorkspace();

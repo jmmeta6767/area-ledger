@@ -257,9 +257,14 @@ async function googleSyncProject(env,ledgerHash,body){
     const rows=body.reportRows;
     if(!Array.isArray(rows)||rows.length<4||rows.length>1500||rows.some(row=>!Array.isArray(row)||row.length<1||row.length>6||row.some(v=>!(typeof v==='string'&&v.length<=4000)&&!Number.isFinite(v))))throw Error('GOOGLE_FINANCE_INVALID');
     const project={id:'__work_value_report__',name:'รายงานมูลค่างาน',rows:[]};
+    const entries=body.entryRows;
+    const tabs=[{title:'มูลค่างาน',values:rows}];
+    if(entries!==undefined){
+      if(!Array.isArray(entries)||!entries.length||entries.length>10001||entries.some(row=>!Array.isArray(row)||row.length!==7||row.some(v=>!(typeof v==='string'&&v.length<=4000)&&!Number.isFinite(v))))throw Error('GOOGLE_FINANCE_INVALID');
+      tabs.push({title:'รายการบันทึก',values:entries});
+    }
     const token=await googleAccessToken(env,ledgerHash);
     const asset=await googleEnsureProjectAssets(env,ledgerHash,project,token);
-    const tabs=[{title:'มูลค่างาน',values:rows}];
     await googleWriteProjectSnapshot(token,asset.spreadsheetId,tabs,project);
     const verification=await googleVerifyProjectSnapshot(token,asset.spreadsheetId,tabs);
     return {ok:true,verification,sheetUrl:asset.sheetUrl};
