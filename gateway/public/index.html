@@ -6163,6 +6163,11 @@ function cloudflarePartialRecoveryDetected(){
 function workValueResult(projects, from, to, states, dateField, asOf, exportRows, entries){
   if(from && to && from > to)return '<p>วันสิ้นสุดต้องอยู่หลังหรือเท่ากับวันเริ่มต้น</p>';
   var total=0, outstanding=0, missing=0, partial=false, rows=[];
+  var transactionsByProject=new Map();
+  for(const tx of S.tx||[]){
+    if(!transactionsByProject.has(tx.pid))transactionsByProject.set(tx.pid,[]);
+    transactionsByProject.get(tx.pid).push(tx);
+  }
   projects.forEach(function(p){
     var state=p.status==='closed'?'closed':p.status==='delivered'||(p.handover||{}).stage==='accepted'||(p.handover||{}).stage==='submitted'?'delivered':'open';
     if(!states.includes(state))return;
@@ -6171,7 +6176,9 @@ function workValueResult(projects, from, to, states, dateField, asOf, exportRows
     if((from&&date<from)||(to&&date>to))return;
     var value=Number(p.contract)||0;
     var due=0, uncertain=false, lines=[];
-    (S.tx||[]).filter(function(t){return t.pid===p.id&&t.type==='in';}).forEach(function(t){
+    var transactions=transactionsByProject.get(p.id)||[];
+    transactions.forEach(function(t){
+      if(t.type!=='in')return;
       if(asOf&&validIsoDate(t.date)&&t.date>asOf)return;
       var payments=txPayments(t), remain=txOutstandingNet(t);
       if(asOf){
@@ -6191,8 +6198,8 @@ function workValueResult(projects, from, to, states, dateField, asOf, exportRows
     if(uncertain)partial=true;
     var guarantee=projectCostWithGuarantees(p.id).pendingGuarantee||0;
     if(entries){
-      for(const t of S.tx||[]){
-        if(t.pid!==p.id||(asOf&&validIsoDate(t.date)&&t.date>asOf))continue;
+      for(const t of transactions){
+        if(asOf&&validIsoDate(t.date)&&t.date>asOf)continue;
         entries.push([String(t.id||''),p.name,t.date||'',t.type==='in'?'รายรับ':'รายจ่าย',t.cat||'',t.sub||'',Number(t.amount)||0]);
       }
     }
@@ -6235,7 +6242,7 @@ document.addEventListener('click',async function(event){
     U.workReportBusy=true;
     try{
       var response=await cloudGateway('POST','/v1/google/sync',{scope:'workValue',reportRows:rows,entryRows:entries});
-      if(response.ok&&response.data&&response.data.verification&&response.data.verification.matched)toast('ส่งและตรวจรายงานใน Google Sheets แล้ว');
+      if(response.ok&&response.data&&response.data.verification&&response.data.verification.matched)toast('ตรวจข้อมูลใน Google Sheets แล้ว · '+values.length+' โครงการ · '+(entries.length-1)+' รายการบันทึก');
       else toast(googleSyncErrorText(response.data&&response.data.error||'GOOGLE_SYNC_UNVERIFIED'));
     }catch(error){toast('ส่งรายงานไม่สำเร็จ กรุณาตรวจการเชื่อม Google');}
     finally{U.workReportBusy=false;}

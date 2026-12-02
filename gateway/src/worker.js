@@ -243,12 +243,12 @@ function googleStoredCell(tab,row,col,value){
   if(row>0&&col===0&&['ค่าใช้จ่าย','รายรับ'].includes(tab.title)&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value)return Date.parse(value)/86400000+25569;
   return value??'';
 }
-async function googleVerifyProjectSnapshot(token,spreadsheetId,tabs){
+async function googleVerifyProjectSnapshot(token,spreadsheetId,tabs,checkTrailingRows=false){
  const query=new URLSearchParams({majorDimension:'ROWS',valueRenderOption:'UNFORMATTED_VALUE',dateTimeRenderOption:'SERIAL_NUMBER'});
- for(const tab of tabs){const width=Math.max(...tab.values.map(row=>row.length));query.append('ranges',"'"+tab.title.replace(/'/g,"''")+"'!A1:"+googleColumnName(width)+tab.values.length);}
+ for(const tab of tabs){const width=Math.max(...tab.values.map(row=>row.length));query.append('ranges',"'"+tab.title.replace(/'/g,"''")+"'!A1:"+googleColumnName(width)+(checkTrailingRows?'':tab.values.length));}
  const result=await googleJson('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(spreadsheetId)+'/values:batchGet?'+query.toString(),{headers:{Authorization:'Bearer '+token}}),ranges=result.valueRanges;
  if(!Array.isArray(ranges)||ranges.length!==tabs.length)throw Error('GOOGLE_SYNC_VERIFY_FAILED');
- for(let i=0;i<tabs.length;i++){const expected=tabs[i].values,actual=ranges[i].values||[];for(let row=0;row<expected.length;row++)for(let col=0;col<expected[row].length;col++){const a=(actual[row]||[])[col]??'',e=googleStoredCell(tabs[i],row,col,expected[row][col]);if(typeof e==='number'?typeof a!=='number'||!Number.isFinite(a)||Math.abs(a-e)>0.000001:String(a)!==String(e))throw Error('GOOGLE_SYNC_VERIFY_FAILED');}}
+ for(let i=0;i<tabs.length;i++){const expected=tabs[i].values,actual=ranges[i].values||[];if(checkTrailingRows&&actual.length>expected.length)throw Error('GOOGLE_SYNC_VERIFY_FAILED');for(let row=0;row<expected.length;row++)for(let col=0;col<expected[row].length;col++){const a=(actual[row]||[])[col]??'',e=googleStoredCell(tabs[i],row,col,expected[row][col]);if(typeof e==='number'?typeof a!=='number'||!Number.isFinite(a)||Math.abs(a-e)>0.000001:String(a)!==String(e))throw Error('GOOGLE_SYNC_VERIFY_FAILED');}}
  const count=title=>Math.max(0,(tabs.find(tab=>tab.title===title)?.values.length||1)-1);
  return {matched:true,counts:{boq:count('BOQ'),expenses:count('ค่าใช้จ่าย'),income:count('รายรับ'),organizationExpenses:count('ค่าใช้จ่ายองค์กร')}};
 }
@@ -266,7 +266,7 @@ async function googleSyncProject(env,ledgerHash,body){
     const token=await googleAccessToken(env,ledgerHash);
     const asset=await googleEnsureProjectAssets(env,ledgerHash,project,token);
     await googleWriteProjectSnapshot(token,asset.spreadsheetId,tabs,project);
-    const verification=await googleVerifyProjectSnapshot(token,asset.spreadsheetId,tabs);
+    const verification=await googleVerifyProjectSnapshot(token,asset.spreadsheetId,tabs,true);
     return {ok:true,verification,sheetUrl:asset.sheetUrl};
   }
 
