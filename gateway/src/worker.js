@@ -243,16 +243,33 @@ function googleStoredCell(tab,row,col,value){
   if(row>0&&col===0&&['ค่าใช้จ่าย','รายรับ'].includes(tab.title)&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value)return Date.parse(value)/86400000+25569;
   return value??'';
 }
-async function googleVerifyProjectSnapshot(token,spreadsheetId,tabs){
+async function googleVerifyProjectSnapshot(token,spreadsheetId,tabs,checkTrailingRows=false){
  const query=new URLSearchParams({majorDimension:'ROWS',valueRenderOption:'UNFORMATTED_VALUE',dateTimeRenderOption:'SERIAL_NUMBER'});
- for(const tab of tabs){const width=Math.max(...tab.values.map(row=>row.length));query.append('ranges',"'"+tab.title.replace(/'/g,"''")+"'!A1:"+googleColumnName(width)+tab.values.length);}
+ for(const tab of tabs){const width=Math.max(...tab.values.map(row=>row.length));query.append('ranges',"'"+tab.title.replace(/'/g,"''")+"'!A1:"+googleColumnName(width)+(checkTrailingRows?'':tab.values.length));}
  const result=await googleJson('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(spreadsheetId)+'/values:batchGet?'+query.toString(),{headers:{Authorization:'Bearer '+token}}),ranges=result.valueRanges;
  if(!Array.isArray(ranges)||ranges.length!==tabs.length)throw Error('GOOGLE_SYNC_VERIFY_FAILED');
- for(let i=0;i<tabs.length;i++){const expected=tabs[i].values,actual=ranges[i].values||[];for(let row=0;row<expected.length;row++)for(let col=0;col<expected[row].length;col++){const a=(actual[row]||[])[col]??'',e=googleStoredCell(tabs[i],row,col,expected[row][col]);if(typeof e==='number'?typeof a!=='number'||!Number.isFinite(a)||Math.abs(a-e)>0.000001:String(a)!==String(e))throw Error('GOOGLE_SYNC_VERIFY_FAILED');}}
+ for(let i=0;i<tabs.length;i++){const expected=tabs[i].values,actual=ranges[i].values||[];if(checkTrailingRows&&actual.length>expected.length)throw Error('GOOGLE_SYNC_VERIFY_FAILED');for(let row=0;row<expected.length;row++)for(let col=0;col<expected[row].length;col++){const a=(actual[row]||[])[col]??'',e=googleStoredCell(tabs[i],row,col,expected[row][col]);if(typeof e==='number'?typeof a!=='number'||!Number.isFinite(a)||Math.abs(a-e)>0.000001:String(a)!==String(e))throw Error('GOOGLE_SYNC_VERIFY_FAILED');}}
  const count=title=>Math.max(0,(tabs.find(tab=>tab.title===title)?.values.length||1)-1);
  return {matched:true,counts:{boq:count('BOQ'),expenses:count('ค่าใช้จ่าย'),income:count('รายรับ'),organizationExpenses:count('ค่าใช้จ่ายองค์กร')}};
 }
 async function googleSyncProject(env,ledgerHash,body){
+  if(body && body.scope==='workValue'){
+    const rows=body.reportRows;
+    if(!Array.isArray(rows)||rows.length<4||rows.length>1500||rows.some(row=>!Array.isArray(row)||row.length<1||row.length>6||row.some(v=>!(typeof v==='string'&&v.length<=4000)&&!Number.isFinite(v))))throw Error('GOOGLE_FINANCE_INVALID');
+    const project={id:'__work_value_report__',name:'รายงานมูลค่างาน',rows:[]};
+    const entries=body.entryRows;
+    const tabs=[{title:'มูลค่างาน',values:rows}];
+    if(entries!==undefined){
+      if(!Array.isArray(entries)||!entries.length||entries.length>10001||entries.some(row=>!Array.isArray(row)||row.length!==7||row.some(v=>!(typeof v==='string'&&v.length<=4000)&&!Number.isFinite(v))))throw Error('GOOGLE_FINANCE_INVALID');
+      tabs.push({title:'รายการบันทึก',values:entries});
+    }
+    const token=await googleAccessToken(env,ledgerHash);
+    const asset=await googleEnsureProjectAssets(env,ledgerHash,project,token);
+    await googleWriteProjectSnapshot(token,asset.spreadsheetId,tabs,project);
+    const verification=await googleVerifyProjectSnapshot(token,asset.spreadsheetId,tabs,true);
+    return {ok:true,verification,sheetUrl:asset.sheetUrl};
+  }
+
   const project=googleCleanProject(body),token=await googleAccessToken(env,ledgerHash),asset=await googleEnsureProjectAssets(env,ledgerHash,project,token),data=googleSheetRows(project,project.rows);
   const organizationScope=project.scope==='organization',tabs=organizationScope?[]:[{title:'BOQ',values:data.boq},{title:'สรุปหมวด',values:data.summary},{title:'ค่าวัสดุ',values:data.material},{title:'ค่าแรง',values:data.labor}];
    if(project.finance&&organizationScope){tabs.push({title:'ต้นทุน',values:project.finance.costs},{title:'กำไร',values:project.finance.profit},{title:'ค่าใช้จ่ายองค์กร',values:project.finance.organizationExpenses},{title:'สรุปองค์กร',values:project.finance.organizationSummary});}
@@ -430,7 +447,7 @@ function validateOcrImage(b,kind){
   return {image,lang:'tha+eng',kind:kind==='boq'?'boq':'expense'};
 }
 function safeProviderUrl(raw){raw=String(raw||'').trim();if(!raw)return '';try{const u=new URL(raw);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();return u.href;}catch(_){throw Error('PROVIDER_URL_INVALID');}}
-function providerConfig(env){const kind=String(env.OCR_PROVIDER||'generic').toLowerCase();if(!['generic','gemini'].includes(kind))throw Error('PROVIDER_UNSUPPORTED');const model=String(env.GEMINI_MODEL||'gemini-3.5-flash-lite').trim();return {kind,model,url:kind==='gemini'?'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent':safeProviderUrl(env.OCR_UPSTREAM_URL),key:String(env.OCR_API_KEY||''),timeout:Math.max(5000,Math.min(45000,Number(env.PROVIDER_TIMEOUT_MS)||40000)),retries:Math.max(0,Math.min(1,Number(env.PROVIDER_RETRIES)||1))};}
+function providerConfig(env){const kind=String(env.OCR_PROVIDER||'generic').toLowerCase();if(!['generic','gemini'].includes(kind))throw Error('PROVIDER_UNSUPPORTED');const model=String(env.GEMINI_MODEL||'gemini-3.5-flash-lite').trim();return {kind,model,url:kind==='gemini'?'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent':safeProviderUrl(env.OCR_UPSTREAM_URL),key:String(env.OCR_API_KEY||''),timeout:Math.max(5000,Math.min(45000,Number(env.PROVIDER_TIMEOUT_MS)||40000)),retries:env.PROVIDER_RETRIES===undefined||env.PROVIDER_RETRIES===''?1:Math.max(0,Math.min(1,Number(env.PROVIDER_RETRIES)||0))};}
 function providerReady(env){try{const p=providerConfig(env);return !!p.key&&(p.kind==='gemini'||!!p.url);}catch(_){return false;}}
 function providerRequest(p,payload,rid){
   if(p.kind==='gemini'){

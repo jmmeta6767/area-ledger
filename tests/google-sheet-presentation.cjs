@@ -42,6 +42,17 @@ w.googleJson=async(url,opt)=>{
  return {};
 };
 (async()=>{
+ const batchGoogleJson=w.googleJson;
+ const ledgerEntries={title:'รายการบันทึก',values:[['รหัส','จำนวนเงิน'],['t1',150]]};
+ let readback=copy(ledgerEntries.values);
+ w.googleJson=async url=>{
+   assert.equal(new URL(url).searchParams.get('ranges'),"'รายการบันทึก'!A1:B");
+   return {valueRanges:[{values:readback}]};
+ };
+ assert((await w.googleVerifyProjectSnapshot('synthetic','sheet',[ledgerEntries],true)).matched);
+ readback.push(['old-record',90]);
+ await assert.rejects(w.googleVerifyProjectSnapshot('synthetic','sheet',[ledgerEntries],true),/GOOGLE_SYNC_VERIFY_FAILED/);
+ w.googleJson=batchGoogleJson;
  await w.googleWriteProjectSnapshot('synthetic','sheet',tabs,project);
  const first=batches[0],txSheet=model.find(s=>s.properties.title==='ค่าใช้จ่าย');
  assert.equal(first.filter(r=>r.addSheet).length,1);assert(txSheet.basicFilter.criteria[5]);assert.equal(txSheet.basicFilter.sortSpecs[0].dimensionIndex,5);
