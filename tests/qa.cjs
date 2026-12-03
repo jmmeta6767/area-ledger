@@ -275,6 +275,22 @@ reset();test('AP payment journals keep trial balance balanced',()=>{c.S.tx=[{id:
 reset();test('AP payments affect cash by payment date and method',()=>{c.S.opening=100;c.S.openCash=50;c.S.tx=[{id:'apx',pid:'p',type:'out',amount:80,cat:'ค่าของ',paid:false,date:'2026-08-01',payments:[{id:'p1',date:'2026-09-20',amount:30,pay:'transfer'},{id:'p2',date:'2026-09-21',amount:10,pay:'cash'}]}];const cs=c.cashSplit();assert.equal(cs.bank,70);assert.equal(cs.cash,40);const cf=c.cashFlowSummary('2026-09','p');assert.equal(cf.outflow,40);assert.equal(cf.bankOut,30);assert.equal(cf.cashOut,10)});
 reset();test('AP payment validation detects overpayment and malformed payment',()=>{c.S.tx=[{id:'apx',pid:'p',type:'out',amount:100,cat:'ค่าของ',paid:false,date:'2026-09-01',payments:[{id:'p1',date:'bad',amount:120,pay:'x'}]}];const h=c.stateHealth();assert(h.issues.some(x=>x.includes('การชำระเจ้าหนี้ผิดรูปแบบ')));assert(h.issues.some(x=>x.includes('ชำระเจ้าหนี้เกินยอด')))});
 reset();test('AP partial payment action supports partial then full settlement',()=>{c.S.tx=[{id:'apx',pid:'p',type:'out',amount:100,cat:'ค่าของ',paid:false,due:'2026-10-01',date:'2026-09-01'}];action('apPayOpen','apx');assert.equal(c.U.sheet.kind,'apPay');action('apPaySave','apx',{apPayAmount:'40',apPayDate:'2026-10-01',apPayMethod:'transfer'});assert.equal(c.S.tx[0].paid,false);assert.equal(c.txOutstandingNet(c.S.tx[0]),60);action('apPaySave','apx',{apPayAmount:'60',apPayDate:'2026-10-02',apPayMethod:'cash'});assert.equal(c.S.tx[0].paid,true);assert.equal(c.txOutstandingNet(c.S.tx[0]),0)});
+reset();test('AP installments retain and settle the last satang',()=>{
+  for(const amount of [50,100]){
+    const tx={id:'satang-'+amount,pid:'p',type:'out',amount,cat:'ค่าแรง',paid:false,date:'2026-09-01',due:'2026-10-01'};
+    c.S.tx=[tx];
+    const pay=value=>action('apPaySave',tx.id,{apPayAmount:String(value),apPayDate:'2026-10-01',apPayMethod:'transfer'});
+    pay(amount+0.01);
+    assert.equal(c.txPayments(tx).length,0);
+    pay(amount-0.01);
+    assert.equal(tx.paid,false);
+    assert.equal(c.txOutstandingNet(tx),0.01);
+    assert.equal(c.pending('out','p').length,1);
+    pay(0.01);
+    assert.equal(tx.paid,true);
+    assert.equal(c.pending('out','p').length,0);
+  }
+});
 reset();test('legacy paid outgoing remains compatible without payment rows',()=>{c.S.tx=[{id:'legacy',pid:'p',type:'out',amount:75,cat:'ค่าของ',paid:true,pay:'transfer',date:'2026-09-01'}];assert.equal(c.txPaidNet(c.S.tx[0]),75);assert.equal(c.txOutstandingNet(c.S.tx[0]),0);assert.equal(c.accountingJournalEntries('p').filter(x=>x.sourceType==='ap-payment').length,0)});
 reset();test('AR partial settlement preserves original billing accrual date and value',()=>{c.S.business.vatRegistered=false;c.S.bills=[{id:'b',pid:'p',date:'2026-09-01',dueDate:'2026-09-30',customer:'A',items:[{description:'งาน',qty:1,unitPrice:1000,discount:0}],discount:0,whtRate:0}];const b=c.S.bills[0],rx=c.syncBillReceivable(b);assert.equal(rx.date,'2026-09-01');assert.equal(c.net(rx),1000);const rc={id:'r1',date:'2026-10-05'};c.settleBillReceivable(b,rc,400,'transfer','2026-10-05');assert.equal(rx.date,'2026-09-01');assert.equal(c.net(rx),1000);assert.equal(c.txPaidNet(rx),400);assert.equal(c.txOutstandingNet(rx),600);assert.equal(c.billPaymentSummary(b).remain,600)});
 reset();test('AR settlement journal clears receivable without re-recognizing revenue',()=>{c.S.business.vatRegistered=false;const b={id:'b',pid:'p',date:'2026-09-01',dueDate:'2026-09-30',customer:'A',items:[{description:'งาน',qty:1,unitPrice:1000,discount:0}],discount:0,whtRate:0};c.S.bills=[b];const rx=c.syncBillReceivable(b);c.settleBillReceivable(b,{id:'r',date:'2026-10-01'},400,'transfer','2026-10-01');const js=c.accountingJournalEntries('p'),sale=js.find(x=>x.id==='tx-'+rx.id),pay=js.find(x=>x.sourceType==='ar-payment');assert(sale.lines.some(x=>x.account==='1100'&&x.debit===1000));assert(pay.lines.some(x=>x.account==='1010'&&x.debit===400));assert(pay.lines.some(x=>x.account==='1100'&&x.credit===400));assert.equal(js.filter(x=>x.sourceType==='tx').reduce((n,j)=>n+j.lines.filter(l=>l.account==='4000').reduce((m,l)=>m+l.credit,0),0),1000)});
