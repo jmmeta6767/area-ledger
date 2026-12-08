@@ -294,6 +294,62 @@ async function googleUploadProjectFile(env,ledgerHash,body){
   await env.LEDGER_DB.prepare('INSERT INTO google_drive_files (ledger_hash,project_id,drive_file_id,file_name,mime,size_bytes,web_view_link,created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(ledger_hash,project_id,drive_file_id) DO UPDATE SET file_name=excluded.file_name,mime=excluded.mime,size_bytes=excluded.size_bytes,web_view_link=excluded.web_view_link').bind(ledgerHash,project.id,String(d.id||''),name,String(d.mimeType||parsed.mime),Math.max(0,+d.size||parsed.bytes.byteLength),view,now).run();
   return {ok:true,projectId:project.id,file:{id:String(d.id||''),name:name,mime:String(d.mimeType||parsed.mime),size:Math.max(0,+d.size||parsed.bytes.byteLength),webViewLink:view,createdAt:now},driveUrl:asset.driveUrl,sheetUrl:asset.sheetUrl};
 }
+async function googleIndexProjectPdfs(env,ledgerHash,body){
+  const project=googleCleanProject({project:body.project,rows:[]});
+  const token=await googleAccessToken(env,ledgerHash);
+  const asset=await googleEnsureProjectAssets(env,ledgerHash,project,token);
+  const headers={Authorization:'Bearer '+token};
+  const query=new URLSearchParams({
+    q:"'"+asset.folderId+"' in parents and mimeType='application/pdf' and trashed=false",
+    fields:'nextPageToken,files(id,name,webViewLink,sha256Checksum)',pageSize:'1000'
+  });
+  const files=[];
+  let page;
+  do{
+    if(page)query.set('pageToken',page);
+    const result=await googleJson('https://www.googleapis.com/drive/v3/files?'+query,{headers});
+    files.push(...(result.files||[]));
+    page=result.nextPageToken;
+  }while(page);
+  let selected=files;
+  if(body.dataUrl){
+    const parsed=parseGoogleUploadDataUrl(body.dataUrl);
+    if(parsed.mime!=='application/pdf'||new TextDecoder().decode(parsed.bytes.slice(0,5))!=='%PDF-')throw Error('GOOGLE_FILE_TYPE_UNSUPPORTED');
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',parsed.bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+    const name=cleanFileMeta(body.name,180)||'document.pdf';
+    let file=files.find(f=>f.name===name&&f.sha256Checksum===digest);
+    if(!file){
+      const uploaded=await googleUploadProjectFile(env,ledgerHash,body);
+      file=uploaded.file;
+    }
+    selected=[file];
+  }
+  if(!selected.length)return {ok:true,count:0,sheetUrl:asset.sheetUrl};
+  const endpoint='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(asset.spreadsheetId);
+  const tab='เอกสาร PDF';
+  const range=encodeURIComponent("'"+tab+"'!A:C");
+  const meta=await googleJson(endpoint+'?fields=sheets(properties(sheetId,title))',{headers});
+  let sheet=(meta.sheets||[]).find(s=>s.properties.title===tab);
+  const batch=async requests=>googleJson(endpoint+':batchUpdate',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({requests})});
+  const cells=row=>({values:row.map(value=>({userEnteredValue:{stringValue:value}}))});
+  const heading=['รหัสไฟล์','ชื่อ PDF','เปิดไฟล์ใน Google Drive'];
+  if(!sheet){
+    const id=Math.max(0,...meta.sheets.map(s=>s.properties.sheetId))+1;
+    await batch([{addSheet:{properties:{sheetId:id,title:tab,gridProperties:{frozenRowCount:1}}}},
+      {appendCells:{sheetId:id,rows:[cells(heading)],fields:'userEnteredValue'}}]);
+    sheet={properties:{sheetId:id}};
+  }
+  const read=async()=> (await googleJson(endpoint+'/values/'+range,{headers})).values||[];
+  const previous=await read();
+  if(!heading.every((name,i)=>previous[0]?.[i]===name))throw Error('GOOGLE_PDF_TAB_CONFLICT');
+  const matches=(rows,file)=>rows.some(row=>row[0]===file.id&&row[2]===file.webViewLink);
+  const docs=selected.map(f=>({...f,webViewLink:f.webViewLink||'https://drive.google.com/file/d/'+f.id+'/view'}));
+  const missing=docs.filter(f=>!matches(previous,f));
+  if(missing.length)await batch([{appendCells:{sheetId:sheet.properties.sheetId,rows:missing.map(f=>cells([f.id,f.name,f.webViewLink])),fields:'userEnteredValue'}}]);
+  const verified=missing.length?await read():previous;
+  if(!docs.every(f=>matches(verified,f)))throw Error('GOOGLE_SYNC_VERIFY_FAILED');
+  return {ok:true,count:docs.length,sheetUrl:asset.sheetUrl+'#gid='+sheet.properties.sheetId};
+}
 async function googleProjectFiles(env,ledgerHash,pid){
   if(!d1Ready(env))return [];try{const q=await env.LEDGER_DB.prepare('SELECT drive_file_id AS id,file_name AS name,mime,size_bytes AS size,web_view_link AS webViewLink,created_at AS createdAt FROM google_drive_files WHERE ledger_hash=? AND project_id=? ORDER BY created_at DESC LIMIT 100').bind(ledgerHash,pid).all();return q&&q.results||[];}catch(_){return [];}
 }
@@ -726,7 +782,7 @@ export default{async fetch(request,env){
     const back=new URL(row.returnUrl);back.searchParams.set('google','connected');return new Response(null,{status:302,headers:{Location:back.toString(),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
     }catch(_){return callbackError(callbackStage==='state'?'GOOGLE_STATE_STORAGE_FAILED':callbackStage==='save'?'GOOGLE_CONNECTION_SAVE_FAILED':'GOOGLE_TOKEN_REQUEST_FAILED',502);}
   }
-  if(['/v1/google/status','/v1/google/oauth/start','/v1/google/sync','/v1/google/file-upload','/v1/google/disconnect'].includes(url.pathname)){
+  if(['/v1/google/status','/v1/google/oauth/start','/v1/google/sync','/v1/google/file-upload','/v1/google/pdf-sheet','/v1/google/disconnect'].includes(url.pathname)){
     if(sentOrigin&&!origin)return json({error:'ORIGIN_DENIED'},403,'',rid);
     if(!protocolOk(request))return json({error:'PROTOCOL_VERSION_REQUIRED',protocol:PROTOCOL_VERSION},426,origin,rid);
     const access=ledgerAccessKey(request);if(!access)return json({error:'LEDGER_KEY_REQUIRED'},401,origin,rid);const ledgerHash=await sha256Hex(access),configured=googleConfigured(env);
@@ -744,6 +800,10 @@ export default{async fetch(request,env){
       const a=new URL('https://accounts.google.com/o/oauth2/v2/auth');a.searchParams.set('client_id',String(env.GOOGLE_CLIENT_ID));a.searchParams.set('redirect_uri',redirectUri);a.searchParams.set('response_type','code');a.searchParams.set('scope','openid email https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets');a.searchParams.set('access_type','offline');a.searchParams.set('prompt','consent');a.searchParams.set('state',state);a.searchParams.set('code_challenge',challenge);a.searchParams.set('code_challenge_method','S256');return json({ok:true,authorizationUrl:a.toString()},200,origin,rid);
     }
     if(url.pathname==='/v1/google/sync'&&request.method==='POST'){try{return json(await googleSyncProject(env,ledgerHash,await readLedgerJson(request)),200,origin,rid);}catch(e){const code=String(e&&e.message||'GOOGLE_SYNC_FAILED');return json({error:code},code==='GOOGLE_NOT_CONNECTED'?409:code==='GOOGLE_SYNC_TOO_LARGE'||code==='LEDGER_PAYLOAD_TOO_LARGE'?413:code==='GOOGLE_FINANCE_INVALID'||code==='GOOGLE_PROJECT_INVALID'?400:502,origin,rid);}}
+    if(url.pathname==='/v1/google/pdf-sheet'&&request.method==='POST'){
+      try{return json(await googleIndexProjectPdfs(env,ledgerHash,await readLedgerJson(request)),200,origin,rid);}
+      catch(e){const code=String(e.message||'GOOGLE_PDF_FAILED');return json({error:code},400,origin,rid);}
+    }
     if(url.pathname==='/v1/google/file-upload'&&request.method==='POST'){try{return json(await googleUploadProjectFile(env,ledgerHash,await readLedgerJson(request)),200,origin,rid);}catch(e){const code=String(e&&e.message||'GOOGLE_FILE_UPLOAD_FAILED'),status=code==='GOOGLE_NOT_CONNECTED'?409:code==='GOOGLE_FILE_TOO_LARGE'?413:code==='GOOGLE_FILE_TYPE_UNSUPPORTED'||code==='GOOGLE_FILE_BASE64_INVALID'||code==='GOOGLE_FILE_EMPTY'?400:502;return json({error:code},status,origin,rid);}}
     if(url.pathname==='/v1/google/disconnect'&&request.method==='POST'){await env.LEDGER_DB.prepare('DELETE FROM google_connections WHERE ledger_hash=?').bind(ledgerHash).run();await env.LEDGER_DB.prepare('DELETE FROM google_project_links WHERE ledger_hash=?').bind(ledgerHash).run();return json({ok:true},200,origin,rid);}
     return json({error:'METHOD_NOT_ALLOWED'},405,origin,rid);
