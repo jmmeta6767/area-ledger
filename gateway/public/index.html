@@ -4552,7 +4552,8 @@ async function googleWorkspaceSync(pid,bulkToken){
 function googlePdfSheetPanel(current){
   var st=googleWorkspaceState(),items=S.projects||[];
   if(!items.length)return '';
-  var results=(st.pdfResults||[]).map(function(r){
+  var retry=st.pdfRetry&&st.pdfRetry.key===cloudLedgerKey(false)?st.pdfRetry:null;
+  var results=(st.pdfKey===cloudLedgerKey(false)?st.pdfResults||[]:[]).map(function(r){
     return '<li>'+esc(r.name)+' · '+esc(r.message)+(r.url?' <button class="btn" data-act="googleWorkspaceOpenUrl" data-url="'+esc(r.url)+'">เปิดชีท</button>':'')+'</li>';
   }).join('');
   return '<section class="backup-section"><h4>ส่ง PDF เข้า Google Sheets</h4><label>ปลายทาง <select id="pdfSheetTarget">'+items.map(function(p){
@@ -4561,17 +4562,28 @@ function googlePdfSheetPanel(current){
     '<label>เลือก PDF จากเครื่อง (สูงสุด 8 MB) <input id="pdfSheetFile" type="file" accept=".pdf,application/pdf"></label>'+
     '<p class="muted">ถ้าเลือกไฟล์ ระบบจะส่งไฟล์นั้นไปยังทุกปลายทางที่เลือก ถ้าเว้นว่าง ระบบจะส่งลิงก์ PDF ที่อยู่ในโฟลเดอร์ Drive ของแต่ละโครงการ</p>'+
     '<button class="btn pri" data-act="sendProjectPdf"'+(st.pdfBusy||st.syncBusy||st.bulkSyncBusy?' disabled':'')+'>ส่ง PDF เข้า Google Sheets</button>'+
-    '<div role="status">'+esc(st.pdfProgress||'')+'</div>'+(results?'<ul>'+results+'</ul>':'')+'</section>';
+    '<div role="status">'+esc(st.pdfProgress||'')+'</div>'+(results?'<ul>'+results+'</ul>':'')+
+    (retry&&!st.pdfBusy?'<button class="btn" data-act="retryProjectPdf">ส่งซ้ำเฉพาะโครงการที่ไม่สำเร็จ ('+retry.ids.length+')</button>':'')+'</section>';
 }
-async function sendProjectPdf(){
+async function sendProjectPdf(retryFailed){
   var st=googleWorkspaceState();
   if(st.pdfBusy||st.syncBusy||st.bulkSyncBusy)return;
-  var target=document.getElementById('pdfSheetTarget').value,file=document.getElementById('pdfSheetFile').files[0];
-  var projects=S.projects.filter(function(p){return target==='__all__'||p.id===target;}).map(function(p){return {id:p.id,name:p.name};});
-  var key=cloudLedgerKey(false);
+  var key=cloudLedgerKey(false),previous=retryFailed?st.pdfRetry:null;
+  if(retryFailed&&(!previous||previous.key!==key))return;
+  var target=document.getElementById('pdfSheetTarget').value,file=previous?previous.file:document.getElementById('pdfSheetFile').files[0];
+  var projects=S.projects.filter(function(p){return previous?previous.ids.includes(p.id):target==='__all__'||p.id===target;}).map(function(p){return {id:p.id,name:p.name};});
   if(!key||!projects.length){toast('กรุณาเชื่อม Google และเลือกโครงการ');return;}
   if(file&&(!/\.pdf$/i.test(file.name)||file.size>8*1024*1024||!file.size)){toast('เลือกไฟล์ PDF ขนาดไม่เกิน 8 MB');return;}
-  st.pdfBusy=true;st.pdfResults=[];
+  st.pdfBusy=true;
+  st.pdfKey=key;
+  if(!previous)st.pdfResults=[];
+  st.pdfRetry=null;
+  var failed=[];
+  function result(row){
+    var index=st.pdfResults.findIndex(function(item){return item.id===row.id;});
+    if(index<0)st.pdfResults.push(row);
+    else st.pdfResults[index]=row;
+  }
   try{
     var data=file?(await googleFileDataUrl(file)).replace(/^data:[^;]*;/,'data:application/pdf;'):null;
     for(var i=0;i<projects.length;i++){
@@ -4583,10 +4595,14 @@ async function sendProjectPdf(){
         if(file){payload.name=file.name;payload.dataUrl=data;}
         var r=await cloudGateway('POST','/v1/google/pdf-sheet',payload);
         if(!r.ok||!r.data||!r.data.ok)throw Error(r.data&&r.data.error||'GOOGLE_PDF_FAILED');
-        st.pdfResults.push({name:p.name,message:r.data.count?'ตรวจลิงก์แล้ว '+r.data.count+' ไฟล์':'ไม่มี PDF ในโฟลเดอร์โครงการ',url:r.data.count?r.data.sheetUrl:''});
-      }catch(e){st.pdfResults.push({name:p.name,message:'ส่งไม่สำเร็จ · '+String(e.message||e)});}
+        result({id:p.id,name:p.name,message:r.data.count?'ตรวจลิงก์แล้ว '+r.data.count+' ไฟล์':'ไม่มี PDF ในโฟลเดอร์โครงการ',url:r.data.count?r.data.sheetUrl:''});
+      }catch(e){failed.push(p.id);result({id:p.id,name:p.name,message:'ส่งไม่สำเร็จ · '+String(e.message||e)});}
     }
-  }catch(e){toast('อ่านไฟล์ PDF ไม่สำเร็จ');}
+    if(failed.length&&key===cloudLedgerKey(false))st.pdfRetry={key:key,file:file,ids:failed};
+  }catch(e){
+    if(previous&&key===cloudLedgerKey(false))st.pdfRetry=previous;
+    toast('อ่านไฟล์ PDF ไม่สำเร็จ');
+  }
   finally{st.pdfProgress='';st.pdfBusy=false;render();}
 }
 function googleFileDataUrl(file){return new Promise(function(resolve,reject){var r=new FileReader();r.onload=function(){resolve(String(r.result||''));};r.onerror=reject;r.readAsDataURL(file);});}
@@ -9634,6 +9650,7 @@ function directAction(el){return storageRun((function*(){
     toast('อุปกรณ์นี้ยังไม่รองรับการแชร์ข้อความ');return true;
   }
   if(a==='bottomBoq'){var bp=bottomBoqProject();U.appMenu=false;U.sheet=null;if(bp){if(U.boqProjectPid!==bp){U.boqQuery='';U.boqAnchorId='';U.boqScroll=0;}U.boqProjectPid=bp;U.pid=bp;go('boq',{pid:bp,boqProjectPid:bp,boqQuery:U.boqQuery||'',boqAnchorId:U.boqAnchorId||'',boqScroll:U.boqScroll||0});}else{U.boqProjectPid='';U.boqQuery='';U.boqAnchorId='';U.boqScroll=0;go('boq',{boqProjectPid:'',boqQuery:'',boqAnchorId:'',boqScroll:0});}return true;}
+  if(a==='retryProjectPdf'){sendProjectPdf(true);return true;}
   if(a==='sendProjectPdf'){sendProjectPdf();return true;}
   if(a==='googleWorkspaceOpen'){U.sheet={kind:'googleWorkspace',pid:id||U.boqProjectPid||''};googleWorkspaceState();render();googleWorkspaceRefresh(U.sheet.pid);return true;}
   if(a==='googleWorkspaceRefresh'){googleWorkspaceResume();return true;}

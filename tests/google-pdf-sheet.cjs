@@ -31,5 +31,24 @@ vm.createContext(w);vm.runInContext(script.slice(script.indexOf('async function 
   w.googleFileDataUrl=async()=>'data:application/pdf;base64,JVBERi0=';
   w.cloudGateway=async(m,path,body)=>{assert.equal(body.name,'test.pdf');assert(body.dataUrl.startsWith('data:application/pdf'));return {ok:true,data:{ok:true,count:1}}};
   await w.sendProjectPdf();assert.match(st.pdfResults[0].message,/1/);
+  const original={name:'original.pdf',size:20},attempts=[];
+  let failedOnce=false;
+  w.document.getElementById=id=>id==='pdfSheetTarget'?{value:'__all__'}:{files:[original]};
+  w.cloudGateway=async(m,path,body)=>{
+    attempts.push([body.project.id,body.name]);
+    if(body.project.id==='b'&&!failedOnce){failedOnce=true;throw Error('network');}
+    return {ok:true,data:{ok:true,count:1,sheetUrl:'sheet'}};
+  };
+  await w.sendProjectPdf();
+  assert.deepEqual(Array.from(st.pdfRetry.ids),['b']);
+  w.document.getElementById=id=>id==='pdfSheetTarget'?{value:'a'}:{files:[]};
+  w.cloudLedgerKey=()=>'different';
+  await w.sendProjectPdf(true);
+  assert.equal(attempts.length,2);
+  w.cloudLedgerKey=()=>'k';
+  await w.sendProjectPdf(true);
+  assert.deepEqual(attempts,[['a','original.pdf'],['b','original.pdf'],['b','original.pdf']]);
+  assert.equal(st.pdfRetry,null);
+  assert.equal(st.pdfResults.length,2);
   console.log('PASS single/all project selection, local PDF payload, isolated Drive indexes, empty folder and repeated sync');
 })().catch(e=>{console.error(e);process.exitCode=1;});
