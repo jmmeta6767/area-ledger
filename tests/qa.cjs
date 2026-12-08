@@ -17,6 +17,28 @@ function stampedFieldFixture(){c.APP_BUILD={...sourceBuild,sha:"a".repeat(40),en
 function reset(){c.APP_BUILD=copy(sourceBuild);c.S=c.emptyState();c.S.projects=[{id:'p',name:'P',contract:1000,budget:500,endDate:c.addDays(60),status:'active'},{id:'q',name:'Q',contract:200}];c.U.pid='p';c.U.sheet=null;c.U.docListKind='';c.U.docProjectPid='';c.U.docBillFilter='all';c.U.docQuery='';c.U.expenseScanBusy=false;c.U.storageReadBlocked=false;c.U.storageConflict=false;c.U.runtimeActionStamps=Object.create(null);c.committedState='';storage.clear();session.clear();fail=false;toasts.length=0;}
 function action(a,id='p',fields={}){for(const [k,v] of Object.entries(fields))elements[k]={value:v,focus(){}};const el={dataset:{act:a,id},getAttribute(k){return k==='data-act'?a:k==='data-id'?id:null},closest(){return this}};listeners.click.forEach(f=>f({target:el,preventDefault(){},stopPropagation(){}}));}
 (async()=>{
+reset();test('payable plan applies advances oldest first without adding expense',()=>{
+  const t={id:'plan',type:'out',pid:'p',amount:50000,payments:[{amount:12000}],installments:[{amount:30000,date:'2026-12-10'},{amount:20000,date:'2026-12-20'}]};
+  c.S.tx=[t];const plan=c.payablePlan(t);
+  assert.deepEqual(Array.from(plan.rows,r=>r.remaining),[18000,20000]);
+  assert.equal(plan.unplanned,0);assert.equal(c.txOutstandingNet(t),38000);assert.equal(c.S.tx.length,1);
+  const todayFn=c.today;c.today=()=>'2026-12-08';
+  try{const calendar=c.payableCalendarHtml([t]);assert(calendar.includes('18,000.00'));assert(calendar.includes('20,000.00'));assert(calendar.includes('อีก 8–30 วัน'));}finally{c.today=todayFn;}
+  const excluded=[];const rows=[];
+  c.workValueResult(c.S.projects,'2026-12-01','',['open'],'contractDate','',rows,[],excluded);
+  assert.deepEqual(excluded,['P','Q']);assert.equal(rows.length,0);
+});
+reset();test('owner saves valid installment dates and blocks an excess amount',()=>{
+  c.S.role='owner';c.S.tx=[{id:'pay',type:'out',pid:'p',date:'2026-12-01',amount:50000,paid:false}];
+  action('planInstallment','pay');
+  assert.equal(c.U.sheet.kind,'installmentPlan');
+  action('saveInstallment','pay',{planAmount:'30000',planDate:'2026-12-15',planLabel:'ส่งงานแรก'});
+  assert.equal(c.S.tx[0].installments.length,1);
+  action('planInstallment','pay');
+  action('saveInstallment','pay',{planAmount:'20000.01',planDate:'2026-12-20',planLabel:''});
+  assert.equal(c.S.tx[0].installments.length,1);
+  assert.equal(c.migrate(copy(c.S)).tx[0].installments[0].amount,30000);
+});
 test('JS syntax',()=>assert(scripts.length));
 test('storage keys remain unchanged',()=>{assert.equal(c.KEY,'site-ledger-v1');assert.equal(c.IDB_NAME,'site-ledger-db')});test('v1107 business registers persist through migration backup and integrity checks',()=>{const x=c.emptyState();assert(Array.isArray(x.inventoryItems)&&Array.isArray(x.inventoryMovements)&&Array.isArray(x.businessAssets)&&Array.isArray(x.leaseContracts));x.inventoryItems=[{id:'sand',name:'ทราย',unit:'ถุง',openingQty:3,openingValue:450,minQty:1}];x.inventoryMovements=[{id:'move',itemId:'sand',date:'2026-10-27',kind:'in',qty:2,unitCost:170,note:''}];x.businessAssets=[{id:'mixer',name:'เครื่องผสมปูน',category:'เครื่องจักร',acquiredAt:'2026-10-01',cost:25000,status:'active'}];x.leaseContracts=[{id:'yard',name:'เช่าพื้นที่เก็บของ',counterparty:'ผู้ให้เช่า',startDate:'2026-10-01',endDate:'',monthlyRent:5000,deposit:10000,dueDay:5,status:'active'}];const m=c.migrate(x);assert.equal(c.stateHealth(m).ok,true);c.S=m;const backup=c.restoreParse(c.backupJson());assert(backup.ok);assert.equal(backup.state.inventoryItems.length,1);assert.equal(c.migrationCoreSnapshot(m).leaseContracts.length,1);assert.deepEqual(Array.from(c.migrationCoreSnapshot(m).businessAssets),m.businessAssets);});
 reset();test('v1107 register hub and stock workflow track moving-average inventory without a ledger expense',()=>{const click=(act,id='',v='')=>c.directAction({getAttribute(k){return k==='data-act'?act:k==='data-id'?id:k==='data-v'?v:null}});c.U.sheet={kind:'accounting'};assert(c.sheetHtml().includes('data-act="brOpenHub"'));assert.equal(click('brOpenHub'),true);assert.equal(c.U.sheet.kind,'brHub');assert(c.sheetHtml().includes('สต็อก / วัสดุ'));click('brOpen','', 'stock');click('brStockNew');elements.brName={value:'ทราย'};elements.brUnit={value:'ถุง'};elements.brQty={value:'3'};elements.brValue={value:'450'};elements.brMin={value:'1'};click('brStockSave');assert.equal(c.S.inventoryItems.length,1);const id=c.S.inventoryItems[0].id;click('brMove',id,'in');elements.brMoveQty={value:'2'};elements.brMoveCost={value:'170'};elements.brMoveDate={value:'2026-10-27'};elements.brMoveNote={value:'รับของ'};click('brMoveSave',id,'in');assert.equal(c.S.inventoryMovements.length,1);assert.equal(c.S.tx.length,0);const sheets=c.accountingExportSheets('2026-10'),stock=sheets.find(x=>x.name==='Stock Register');assert(stock);assert.equal(stock.rows[1][2],5);assert.equal(stock.rows[1][4],790);assert(sheets.some(x=>x.name==='Asset Register'));assert(sheets.some(x=>x.name==='Lease Register'));});
@@ -1269,6 +1291,7 @@ require('node:child_process').execFileSync(process.execPath,['tests/single-save-
 require('node:child_process').execFileSync(process.execPath,['tests/ocr-voice-reliability.cjs'],{stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,['tests/voice-finalization.cjs'],{stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,['tests/voice-command-fallback.cjs'],{stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,['tests/google-pdf-sheet.cjs'],{stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,['tests/reliability-workflows.cjs'],{stdio:'inherit'});
 console.log(`PASS ${checks} QA groups`);
 })().catch(e=>{console.error(e);process.exitCode=1});
