@@ -2011,6 +2011,12 @@ textarea{resize:vertical}
 @media(max-width:390px){.handover-queue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.handover-closeout-grid b{font-size:13px}}
 
 .payable-calendar summary,.installment-plan summary{display:flex;align-items:center;min-height:44px;cursor:pointer}
+@media screen{
+.project-export-panel h2{font-size:1.1rem;margin:0}
+.project-export-panel p{margin:3px 0 12px;overflow-wrap:anywhere}
+.project-export-panel>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.project-export-panel button{min-height:44px;white-space:normal}
+}
 </style>
 <style>
 /* Drawer: readable outline icons, accessible targets and independent scrolling. */
@@ -7869,6 +7875,15 @@ function projectHandoverSyncGuaranteeDue(pid,oldAuto,newAuto){
   return count;
 }
 
+function projectExportPanel(project){
+  if(!project)return '';
+  var pid=esc(project.id);
+  var actions=[['exportProjectXlsx','ดาวน์โหลด Excel'],['exportProjectPdf','รายงาน PDF']];
+  if(S.role==='owner')actions.push(['projectSheetsOpen','ส่งข้อมูลเข้า Sheets'],['projectPdfSheetsOpen','ส่ง PDF เข้า Sheets']);
+  return '<section class="sec project-export-panel" aria-label="ส่งออกไฟล์งาน"><h2>ส่งออกไฟล์งาน</h2><p>'+esc(project.name)+'</p><div>'+actions.map(function(action){
+    return '<button type="button" class="btn" data-act="'+action[0]+'" data-id="'+pid+'">'+action[1]+'</button>';
+  }).join('')+'</div></section>';
+}
 function vProject(){
   var p=proj(U.pid);if(!p)return '<div class="empty">ไม่พบโครงการ</div>';
   var s=stats(p.id),pcost=projectCostWithGuarantees(p.id),boqUse=boqSummary(p.id),x=boqUse.pct,boqRemaining=boqUse.budget-boqUse.actual,actualCost=pcost.total,forecastProfit=approvedContractValue(p.id)-actualCost;
@@ -7929,8 +7944,8 @@ function vProject(){
   if(!list.length)h+='<div class="empty">ยังไม่มีรายการ</div>';else list.forEach(function(t){h+=rowTx(t,false);});
   h+='</div></details>';
 
-  h+='<div class="workflow-section-head"><span>รายงานและเครื่องมือ</span><small>ส่งออก · PDF · เอกสารธุรกิจ</small></div>';
-  h+='<details class="project-fold project-tools-fold"><summary><span>เครื่องมือโครงการ<small>Excel · PDF · เอกสารธุรกิจ</small></span></summary><div class="project-fold-body"><div class="sec master-detail-card project-export-card"><div class="project-action-grid"><button data-act="exportProjectXlsx" data-id="'+p.id+'"><b>Excel</b><small>ส่งออกรายการ</small></button><button data-act="exportProjectPdf" data-id="'+p.id+'"><b>PDF</b><small>รายงานโครงการ</small></button><button data-act="projectDocList" data-kind="quote" data-id="'+p.id+'"><b>ใบเสนอราคา</b><small>เอกสารโครงการ</small></button><button data-act="projectDocList" data-kind="bill" data-id="'+p.id+'"><b>ใบวางบิล</b><small>เอกสารโครงการ</small></button></div><small class="muted">รายงานและเอกสารจะอ้างอิงเฉพาะโครงการนี้</small></div></div></details>';
+  h+='<div class="workflow-section-head"><span>รายงานและเครื่องมือ</span><small>ใบเสนอราคา · ใบวางบิล</small></div>';
+  h+='<details class="project-fold project-tools-fold"><summary><span>เครื่องมือโครงการ<small>ใบเสนอราคา · ใบวางบิล</small></span></summary><div class="project-fold-body"><div class="sec master-detail-card project-export-card"><div class="project-action-grid"><button data-act="projectDocList" data-kind="quote" data-id="'+p.id+'"><b>ใบเสนอราคา</b><small>เอกสารโครงการ</small></button><button data-act="projectDocList" data-kind="bill" data-id="'+p.id+'"><b>ใบวางบิล</b><small>เอกสารโครงการ</small></button></div><small class="muted">รายงานและเอกสารจะอ้างอิงเฉพาะโครงการนี้</small></div></div></details>';
   return h;
 }
 
@@ -9285,6 +9300,7 @@ function sheetHtml(){
       (gst.connected?'<button class="btn dng" data-act="googleWorkspaceDisconnect"'+(gs.syncBusy||gs.bulkSyncBusy?' disabled':'')+'>ยกเลิกการเชื่อม Google</button>':'')+
       '<button class="btn" data-act="googleWorkspaceRefresh" data-id="'+esc(sh.pid||'')+'"'+(gs.loading||gs.syncBusy||gs.bulkSyncBusy?' disabled':'')+'>ตรวจสถานะการเชื่อมอีกครั้ง</button><button class="btn" data-act="closeSheet">ปิด</button></div>'+
       '<p class="muted" style="margin-top:10px">Ledger → Google Sheets: ภาพรวมและกราฟโครงการ · ทุกโครงการที่กำลังดำเนินงาน · ไฟล์ค่าใช้จ่ายองค์กรแยกต่างหาก · Ledger เป็นข้อมูลหลัก</p>';
+    if(sh.pdfOnly&&gp&&gst.connected&&!gs.error)b=googlePdfSheetPanel(gp)+'<button class="btn" data-act="closeSheet">ปิด</button>';
   }else if(sh.kind==='csv'){
     b='<h3>ข้อมูล CSV</h3><p class="muted" style="margin:4px 0 10px;font-size:.9rem">คัดลอกแล้ววางลงใน Excel หรือ Google Sheets</p><textarea class="csv" id="csvbox" readonly>'+esc(csvText())+'</textarea><div class="stack"><button class="btn pri" data-act="copyCsv">คัดลอก</button><button class="btn" data-act="closeSheet">ปิด</button></div>';
   }
@@ -9643,6 +9659,7 @@ function render(){
   else if(v==='doclist'){title=docKindLabel(U.docListKind||'quote');body=vDocList();back=true;}
   else if(v==='quoteprint'){title=docTitle(U.docKind||'quote')[0];body=vBusinessDoc();back=true;}
   if(S.role==='owner'&&typeof profitPortfolioHtml==='function'){if(v==='project')body=profitCardHtml(U.pid,false)+(typeof operationsQueueHtml==='function'?operationsQueueHtml(U.pid):'')+body;if(v==='report')body+=profitReportHtml('');}
+  if(v==='project')body=projectExportPanel(proj(U.pid))+body;
   var tabs=[['home','home','ภาพรวม'],['boq','documents','BOQ'],['add','plus',''],['projects','build','โครงการ'],['profile','profile','โปรไฟล์']];
   var nav='<nav class="nav" aria-label="เมนูหลัก"><div class="nav-in">';
   tabs.forEach(function(t){
@@ -9712,6 +9729,14 @@ function directAction(el){return storageRun((function*(){
   if(a==='bottomBoq'){var bp=bottomBoqProject();U.appMenu=false;U.sheet=null;if(bp){if(U.boqProjectPid!==bp){U.boqQuery='';U.boqAnchorId='';U.boqScroll=0;}U.boqProjectPid=bp;U.pid=bp;go('boq',{pid:bp,boqProjectPid:bp,boqQuery:U.boqQuery||'',boqAnchorId:U.boqAnchorId||'',boqScroll:U.boqScroll||0});}else{U.boqProjectPid='';U.boqQuery='';U.boqAnchorId='';U.boqScroll=0;go('boq',{boqProjectPid:'',boqQuery:'',boqAnchorId:'',boqScroll:0});}return true;}
   if(a==='retryProjectPdf'){sendProjectPdf(true);return true;}
   if(a==='sendProjectPdf'){sendProjectPdf();return true;}
+  if(a==='projectPdfSheetsOpen'||a==='projectSheetsOpen'){
+    if(S.role!=='owner'||!proj(id))return true;
+    var ws=googleWorkspaceState();
+    if(ws.pdfBusy||ws.syncBusy||ws.bulkSyncBusy){toast('กำลังส่งข้อมูล กรุณารอให้เสร็จ');return true;}
+    ws.syncScope='project';ws.status=null;
+    U.sheet={kind:'googleWorkspace',pid:id,pdfOnly:a==='projectPdfSheetsOpen'};
+    googleWorkspaceRefresh(id);return true;
+  }
   if(a==='googleWorkspaceOpen'){U.sheet={kind:'googleWorkspace',pid:id||U.boqProjectPid||''};googleWorkspaceState();render();googleWorkspaceRefresh(U.sheet.pid);return true;}
   if(a==='googleWorkspaceRefresh'){googleWorkspaceResume();return true;}
   if(a==='googleWorkspaceConnect'){googleWorkspaceConnect(id||U.boqProjectPid||'');return true;}
