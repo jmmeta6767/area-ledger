@@ -20,7 +20,7 @@ function seed(){
  window.fixtureLedger=JSON.stringify({projects:S.projects,tx:S.tx,boq:S.boq,guarantees:S.guarantees,loans:S.loans});
 }
 function sheetState(kind){
- const ids={tx:'t',apPay:'t',dueEdit:'t',billPay:'bill',loanEdit:'l',loanDetail:'l',loanPayment:'l',guarantee:'g',boq:'b',proj:'p',quote:'quote',bizdoc:'bill'};
+ const ids={tx:'t',apPay:'t',installmentPlan:'t',dueEdit:'t',billPay:'bill',loanEdit:'l',loanDetail:'l',loanPayment:'l',guarantee:'g',boq:'b',proj:'p',quote:'quote',bizdoc:'bill'};
  U.view='home';U.appMenu=false;U.sheet={kind,id:ids[kind]||'',pid:'p',loanKind:'payable',docKind:'bill',rows:[],items:[]};
  if(kind==='expenseBatch')U.expenseBatch=expenseBatchItemsFromResult({amount:6430,date:today(),cat:'ค่าของ',sub:'ทราย',partner:'ร้านตัวอย่าง',confidence:.99,source:'local'},'data:image/png;base64,iVBORw0KGgo=','sample.png','p','transfer','default');
  if(kind==='googleWorkspace')U.googleWorkspace={loading:false,status:{configured:true,connected:true,email:'qa@example.test',project:{sheetUrl:'https://docs.google.com/spreadsheets/d/qa',folderUrl:'https://drive.google.com/drive/folders/qa'}}};

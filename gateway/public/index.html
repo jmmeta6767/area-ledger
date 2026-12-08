@@ -2009,6 +2009,8 @@ textarea{resize:vertical}
 .handover-spread{padding:11px;margin-top:10px;border-radius:10px;background:#f1f7f2;color:#245f3b;display:grid;gap:3px}
 .handover-spread b{font-size:13px}.handover-spread small{font-size:11px;color:#466856}
 @media(max-width:390px){.handover-queue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.handover-closeout-grid b{font-size:13px}}
+
+.payable-calendar summary,.installment-plan summary{display:flex;align-items:center;min-height:44px;cursor:pointer}
 </style>
 <style>
 /* Drawer: readable outline icons, accessible targets and independent scrolling. */
@@ -7764,7 +7766,7 @@ function payablePlanHtml(t){
   if(S.role==='owner'&&plan.unplanned>0&&txOutstandingNet(t)>0){
     content+='<button class="btn" data-act="planInstallment" data-id="'+esc(t.id)+'">เพิ่มงวดจ่าย · ยังไม่จัดงวด '+fmt(plan.unplanned,1)+'</button>';
   }
-  return content?'<details><summary>ตารางงวดจ่าย ('+plan.rows.length+')</summary><p class="muted">เงินที่จ่ายแล้วตัดงวดแรกก่อนตามลำดับ</p>'+content+'</details>':'';
+  return content?'<details class="installment-plan"><summary>ตารางงวดจ่าย ('+plan.rows.length+')</summary><p class="muted">เงินที่จ่ายแล้วตัดงวดแรกก่อนตามลำดับ</p>'+content+'</details>':'';
 }
 function contractorPackageSummary(pid){
   var rows=(S.tx||[]).filter(function(t){return t&&t.pid===pid&&t.type==='out'&&t.contractorPackage===true;});
@@ -8076,7 +8078,7 @@ function payableCalendarHtml(payables){
       return '<button class="btn" data-act="openTx" data-id="'+esc(row.tx.id)+'">'+esc(row.tx.partner||row.tx.sub||row.tx.cat)+' · '+esc(row.label)+' · '+esc(row.date||'ยังไม่ระบุวัน')+' · '+fmt(row.amount,1)+'</button>';
     }).join('')+'</details>';
   }).join('');
-  return content?'<section class="sec"><h3>กำหนดจ่าย 30 วัน</h3>'+content+'</section>':'';
+  return content?'<section class="sec payable-calendar"><h3>กำหนดจ่าย 30 วัน</h3>'+content+'</section>':'';
 }
 function vDue(){
   var pid=U.dueProjectPid||'';if(pid&&!proj(pid)){U.dueProjectPid='';pid='';}
