@@ -56,6 +56,14 @@ async function fixture(page,view,count){
       assert.deepEqual(finance.amounts.map(x=>x.text),['฿237,711.80','฿66,775.00']);
       assert(finance.amounts.every(x=>(width>960||x.whiteSpace==='nowrap')&&x.rects===1),JSON.stringify(finance));
      }
+     if(view==='print'&&width===390&&mode==='browser'){
+      await page.emulateMedia({media:'print'});
+      const table=page.locator('.tx-report-table');
+      assert(await table.isVisible(),'Transaction table must appear in the PDF');
+      assert(await table.locator('tbody tr').last().isVisible(),'Final transaction must print');
+      assert.equal(await table.locator('thead').evaluate(el=>getComputedStyle(el).display),'table-header-group');
+      await page.emulateMedia({media:'screen'});
+     }
      if(view==='print'&&width<=900){
       const report=await page.evaluate(()=>{const table=document.querySelector('.tx-report-table'),rows=table?[...table.querySelectorAll('tbody tr')]:[],first=rows[0],date=first&&first.querySelector('.tx-report-date'),item=first&&first.querySelector('.tx-report-item'),amount=first&&first.querySelector('.tx-report-paid:not(.tx-report-empty)'),textRects=el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length};return {tableExists:!!table,tableWidth:table?.getBoundingClientRect().width,appWidth:document.querySelector('#app')?.getBoundingClientRect().width,columns:first?getComputedStyle(first).gridTemplateColumns.split(' ').length:0,rows:rows.length,dateLines:date?textRects(date):0,dateWhiteSpace:date?getComputedStyle(date).whiteSpace:'',itemFits:!!item&&item.getBoundingClientRect().right<=first.getBoundingClientRect().right+1,amountFits:!!amount&&amount.getBoundingClientRect().right<=first.getBoundingClientRect().right+1,warning:document.querySelector('.tx-report-ocr-warning')?.textContent||''};});
       assert.equal(report.rows,17);assert(report.tableWidth<=report.appWidth+1,JSON.stringify(report));assert.equal(report.columns,2);assert.equal(report.dateLines,1);assert.equal(report.dateWhiteSpace,'nowrap');assert(report.itemFits&&report.amountFits,JSON.stringify(report));assert(report.warning.includes('ควรตรวจสอบ'));
