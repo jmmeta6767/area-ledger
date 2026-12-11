@@ -1443,9 +1443,10 @@ input,select,textarea{font-size:16px}
 @media(max-width:700px){.quote-customer-grid{grid-template-columns:1fr}.rd-paper{width:210mm;max-width:none;min-height:297mm;transform-origin:top left}.quote-paper.rd-paper{overflow-x:auto!important}.rd-top{gap:12mm}}
 @media print{
  @page{size:A4 portrait;margin:8mm}
- html,body{width:210mm!important;background:#fff!important}
- body *{visibility:hidden}
- .rd-paper,.rd-paper *{visibility:visible}
+ body[data-view="quoteprint"]{width:210mm!important;background:#fff!important}
+ body[data-view="print"] .pv .wrapx{overflow:visible!important}
+ body[data-view="quoteprint"] *{visibility:hidden}
+ body[data-view="quoteprint"] .rd-paper,body[data-view="quoteprint"] .rd-paper *{visibility:visible}
  .rd-paper{position:absolute!important;left:0;top:0;width:194mm!important;max-width:none!important;min-height:281mm!important;margin:0!important;padding:8mm 9mm!important;border:0!important;box-shadow:none!important;overflow:visible!important}
  .no-print,.hd,.nav,.app-drawer-wrap{display:none!important}
  .rd-corner{border-left-width:24mm;border-top-width:24mm}
@@ -3114,7 +3115,7 @@ body[data-view="quoteprint"] main{overflow-x:auto;-webkit-overflow-scrolling:tou
 body[data-view="print"] :where(.pv,.sec,.grid4),
 body[data-view="quoteprint"] :where(.quote-paper,.rd-paper){margin-inline:auto}
 .pv{min-width:0;max-width:100%}.pv .sec{min-width:0}.pv .wrapx{width:100%;max-width:100%;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
-@media(max-width:900px){
+@media screen and (max-width:900px){
   .pv .tx-report-table{display:block;width:100%;min-width:0;table-layout:fixed}
   .pv .tx-report-table thead{display:none}
   .pv .tx-report-table tbody{display:grid;gap:10px}
