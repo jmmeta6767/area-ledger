@@ -8,6 +8,9 @@ function fresh(){c.S.lastBackup=Date.now();c.S.lastBackupRevision=c.S.dataRevisi
 const button=(act,attrs={})=>({getAttribute:k=>k==='data-act'?act:attrs[k]||null});
 (async()=>{
  setup();let snapshot=JSON.stringify(c.S),queue=c.operationsQueue('p');assert.equal(queue.filter(x=>x.category==='money').length,4);assert(queue.filter(x=>x.category==='money').every(x=>x.amount===20000));assert.equal(queue.filter(x=>x.kind==='forecast').length,1);c.operationsQueueHtml('');c.operationsReviewHtml();c.operationsReadinessHtml();assert.equal(JSON.stringify(c.S),snapshot);
+ const partialReport=c.vPrint();
+ assert(partialReport.includes('ชำระบางส่วน · คงเหลือ '+c.fmt(20000)));
+ assert(partialReport.includes(c.fmt(0)+' / '+c.fmt(80000)), 'Report totals must deduct paid installments on all four packages');
  c.S.projects[0].retAmt=25360;c.S.projects[0].contract=500000;let reviews=c.operationsReview();assert.equal(reviews.filter(x=>x.key.startsWith('retention:')).length,1);assert.equal(c.S.projects[0].retAmt,25360);assert(reviews[0].detail.includes('360'));
  c.S.projects[0].handover={stage:'submitted',inspectionStatus:'rework',defectNote:'ซ่อมรอยรั่ว',inspectionDate:c.addDays(-1)};queue=c.operationsQueue('p');assert(queue.some(x=>x.kind==='handover'&&x.priority>=90));
  c.S.projects[0].retRecv=false;c.S.guarantees=[{id:'g',pid:'p',amount:25360,type:'ประกันผลงาน',dueDate:c.addDays(-1),returned:false}];queue=c.operationsQueue('p');assert.equal(queue.filter(x=>x.category==='guarantee').length,1,'registered guarantee replaces the legacy reminder');
