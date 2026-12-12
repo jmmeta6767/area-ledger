@@ -204,7 +204,31 @@ body{background:radial-gradient(ellipse at 0 0,#E1EDFF,transparent 55%),#F1F5FC}
     #day-view [data-action=today]{grid-column:1/-1}
   }
 }
-</style></head>
+</style><style>
+@media screen and (max-width:590px){
+  .shell:has(#day-view[hidden]) .hero,
+  .shell:has(#people-view:not([hidden]),#tools-view:not([hidden])) #stats{display:none}
+  .shell:has(#month-view:not([hidden])) #stats{gap:6px;margin:10px 0}
+  #stats .stat{padding:10px;border-radius:14px}
+  #stats .stat .value{font-size:clamp(16px,4.6vw,21px);overflow-wrap:anywhere}
+  #stats .stat:not(:first-child) .detail{display:none}
+  #month-view .panel{padding:12px}
+  #month-view .toolbar{display:grid;width:100%;grid-template-columns:1fr 1fr 44px 44px;gap:6px}
+  #monthInput{grid-column:span 2;width:100%;min-width:0}
+  #month-view [data-action="print-month"],#month-view [data-action="export-csv"]{grid-column:span 2}
+  #month-view .month-table,#monthlyBody,#monthlyFoot{display:block;width:100%;min-width:0}
+  #month-view thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #month-view .month-table :is(tbody,tfoot) tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #dbe4ef;border-radius:14px;overflow:hidden;margin-bottom:10px}
+  #month-view .month-table td{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;text-align:left;font-size:16px}
+  #month-view td:first-child,#month-view td:last-child{grid-column:1/-1}
+  #month-view td:last-child:empty{display:none}
+  #month-view td button{width:100%}
+  #month-view td.numeric:before{display:block;font-size:13px;color:#475467;content:attr(data-label)}
+  #month-view td:nth-child(5){background:#e6f4ee;font-weight:700}
+  #month-view td.negative{background:#fff0ed;color:#a12a1a}
+}
+</style>
+</head>
 <body>
 <header class="topbar no-print"><div class="topbar-inner"><div class="brand"><div class="brandmark">A</div><div><strong>AREA LEDGER</strong><span>เงินเดือนพนักงานรายวัน · Payroll</span></div></div><a class="btn btn-small btn-soft back-to-ledger" href="/" aria-label="กลับหน้าหลัก AREA Ledger">← กลับหน้าบัญชีหลัก</a></div></header>
 <main class="shell">
@@ -379,7 +403,7 @@ function attendanceWage(employee,status,existing){
 }
 function getTotals(employeeId,month=null,endDate=null){let earned=0,present=0,off=0,advanced=0;for(const a of Object.values(db.attendance)){if((!employeeId||a.employeeId===employeeId)&&(!month||a.date.startsWith(month))&&(!endDate||a.date<=endDate)){if(a.status==='work'||a.status==='half'){earned+=a.wage;present+=a.status==='half'?0.5:1}else off++}}
 for(const a of db.advances)if((!employeeId||a.employeeId===employeeId)&&(!month||a.date.startsWith(month))&&(!endDate||a.date<=endDate))advanced+=a.amount;return{earned:decimal(earned),advanced:decimal(advanced),balance:decimal(earned-advanced),present,off}}
-function setTab(next){if(!['day','month','people','tools'].includes(next))return;tab=next;render();$('payrollViewStatus').textContent='เปิดมุมมอง'+({day:'รายวัน',month:'สรุปเดือน',people:'พนักงาน',tools:'ตั้งค่า'})[next]}
+function setTab(next){if(!['day','month','people','tools'].includes(next))return;tab=next;render();if(matchMedia('(max-width:590px)').matches)window.scrollTo(0,0);$('payrollViewStatus').textContent='เปิดมุมมอง'+({day:'รายวัน',month:'สรุปเดือน',people:'พนักงาน',tools:'ตั้งค่า'})[next]}
 function render(){
   if(tab==='day')selectedMonth=selectedDate.slice(0,7);
   for(const name of ['day','month','people','tools']){const selected=tab===name,button=document.querySelector(`[data-tab="${name}"]`);$(name+'-view').hidden=!selected;button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1}
@@ -419,8 +443,8 @@ function renderDay(){
 function renderMonth(){
   $('monthInput').value=selectedMonth;$('printMonthLabel').textContent=`รายงานประจำเดือน ${fmtMonth(selectedMonth)}`;
   const arr=db.employees.filter(e=>{const t=getTotals(e.id,selectedMonth);return e.active||t.present||t.off||t.advanced});
-  $('monthlyBody').innerHTML=arr.map(e=>{const t=getTotals(e.id,selectedMonth);return `<tr><td><b>${esc(e.name)}</b><div class="hint">${money(e.rate)}/วัน${e.active?'':' · พักใช้งาน'}</div></td><td class="numeric">${t.present}</td><td class="numeric">${money(t.earned)}</td><td class="numeric">${money(t.advanced)}</td><td class="numeric ${t.balance<0?'negative':''}"><b>${money(t.balance)}</b></td><td class="no-print"><button class="btn btn-small" data-action="detail" data-id="${esc(e.id)}">รายละเอียด</button></td></tr>`}).join('');
-  const t=getTotals(null,selectedMonth);$('monthlyFoot').innerHTML=arr.length?`<tr><td>รวมทั้งหมด</td><td class="numeric">${t.present}</td><td class="numeric">${money(t.earned)}</td><td class="numeric">${money(t.advanced)}</td><td class="numeric ${t.balance<0?'negative':''}">${money(t.balance)}</td><td class="no-print"></td></tr>`:'';
+  $('monthlyBody').innerHTML=arr.map(e=>{const t=getTotals(e.id,selectedMonth);return `<tr><td><b>${esc(e.name)}</b><div class="hint">${money(e.rate)}/วัน${e.active?'':' · พักใช้งาน'}</div></td><td data-label="มาทำงาน (วัน)" class="numeric">${t.present}</td><td data-label="ค่าแรง" class="numeric">${money(t.earned)}</td><td data-label="เงินเบิก" class="numeric">${money(t.advanced)}</td><td data-label="คงเหลือ" class="numeric ${t.balance<0?'negative':''}"><b>${money(t.balance)}</b></td><td class="no-print"><button class="btn btn-small" data-action="detail" data-id="${esc(e.id)}">รายละเอียด</button></td></tr>`}).join('');
+  const t=getTotals(null,selectedMonth);$('monthlyFoot').innerHTML=arr.length?`<tr><td>รวมทั้งหมด</td><td data-label="มาทำงาน (วัน)" class="numeric">${t.present}</td><td data-label="ค่าแรง" class="numeric">${money(t.earned)}</td><td data-label="เงินเบิก" class="numeric">${money(t.advanced)}</td><td data-label="คงเหลือ" class="numeric ${t.balance<0?'negative':''}">${money(t.balance)}</td><td class="no-print"></td></tr>`:'';
   $('monthlyEmpty').innerHTML=arr.length?'':`<div class="empty" style="margin-top:14px"><h3>ยังไม่มีรายการ</h3><p>เพิ่มพนักงานและบันทึกวันทำงานหรือเงินเบิก แล้วสรุปจะแสดงที่นี่</p></div>`;
 }
 function renderPeople(){
