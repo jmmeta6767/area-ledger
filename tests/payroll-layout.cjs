@@ -40,6 +40,12 @@ const html=fs.readFileSync('gateway/public/payroll.html','utf8'),out=path.resolv
   for(const tab of ['day','month','people','tools']){
    await page.locator(`[data-tab="${tab}"]`).click();await page.evaluate(()=>scrollTo(0,0));assert(await page.locator('#'+tab+'-view').isVisible());
    assert.equal(await page.locator('[role=tab][aria-selected=true]').count(),1);assert.equal(await page.locator(`[data-tab="${tab}"]`).getAttribute('aria-selected'),'true');assert.equal(await page.locator(`[data-tab="${tab}"]`).getAttribute('tabindex'),'0');assert.equal(await page.locator('#'+tab+'-view').getAttribute('role'),'tabpanel');assert.equal(await page.locator('#'+tab+'-view').getAttribute('aria-labelledby'),'payroll-tab-'+tab);assert.equal(await page.locator('#payrollViewStatus').textContent(),'เปิดมุมมอง'+({day:'รายวัน',month:'สรุปเดือน',people:'พนักงาน',tools:'ตั้งค่า'})[tab]);await inspect(tab);
+   if(['tools','people'].includes(tab))assert(await page.locator('#stats').isHidden());
+   if(tab==='people')assert.equal(await page.locator('[data-action=add-employee]:visible').count(),1);
+   if(tab==='month'&&width<=760){
+    assert(await page.locator('#month-view .table-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal((await page.locator('[data-action=export-csv]').boundingBox()).y,(await page.locator('[data-action=print-month]').boundingBox()).y);
+   }
    if(tab==='month')assert((await page.locator('#monthlyBody tr').first().innerText()).includes('350'),'650 earned minus 300 advanced remains 350');
   }
   // Tabs expose one selected view and support keyboard activation without touching payroll.
