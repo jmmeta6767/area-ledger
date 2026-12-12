@@ -83,3 +83,89 @@ function projectBoqStyles() {
     formats.map(([num,font,fill,align])=>'<xf xfId="0" numFmtId="'+num+'" fontId="'+font+'" fillId="'+fill+'" borderId="1" applyAlignment="1" applyNumberFormat="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>').join('')+
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
+
+function accountingPage(name,widths){
+  const rows = [], merges = [];
+  const round = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  const money = (value, formula) => ({value, formula, style:3});
+  const percent = value => ({value, style:4});
+  function row(cells, style=0, height=22) {
+    const number = rows.length + 1;
+    const xml = Array.from({length:widths.length}, (_,i) => {
+      const cell = cells[i] ?? '';
+      const {value, formula, style:format=style} = typeof cell === 'object' ? cell : {value:cell};
+      const ref = 'ABCDEFGHIJKLMN'[i] + number;
+      const tag = '<c r="'+ref+'" s="'+format+'"';
+      if (value === '') return tag+'/>';
+      if (typeof value === 'number') return tag+'>'+(formula?'<f>'+xesc(formula)+'</f>':'')+'<v>'+value+'</v></c>';
+      return tag+' t="inlineStr"><is><t xml:space="preserve">'+xesc(value)+'</t></is></c>';
+    }).join('');
+    rows.push('<row r="'+number+'" ht="'+height+'" customHeight="1">'+xml+'</row>');
+    return number;
+  }
+  function span(a,b) { merges.push(a+':'+b); }
+  function finish(){
+  const xml='<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols>'+
+    widths.map((width,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+width+'" customWidth="1"/>').join('')+
+    '</cols><sheetData>'+rows.join('')+'</sheetData><mergeCells count="'+merges.length+'">'+merges.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+
+    '</mergeCells><pageMargins left=".25" right=".25" top=".35" bottom=".35" header=".15" footer=".15"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  return {name,xml};
+}
+
+  return {row,span,money,finish};
+}
+
+function exportAccountingBoq(pid) {
+  const p=proj(pid);
+  if(!p || S.role==='foreman') return;
+  const list=S.tx.filter(t=>t.pid===pid);
+  if(!list.length) return toast('ยังไม่มีรายรับหรือรายจ่ายในโครงการ');
+  if(list.some(t=>!['in','out'].includes(t.type)||t.amount==null||String(t.amount).trim()===''||!Number.isFinite(+t.amount)))
+    return toast('ตรวจประเภทและจำนวนเงินของรายการก่อนส่งออก');
+  const sheets=accountingBoq(p,list,S.business?.legalName||S.brand,dstr(today()));
+  saveFile(exportFileName(pid,'xlsx').replace('AREA-Ledger-','BOQ-บัญชี-'),xlsxBuild(sheets,projectBoqStyles()));
+}
+
+function accountingBoq(p,list,company,date) {
+  const title=[company,p.name,date].filter(Boolean).join('  •  ');
+  const summary=accountingPage('สรุปบัญชี',[42,21,55]);
+  const detail=accountingPage('BOQ ต้นทุน',[15,22,42,18,18,18,18,18,18]);
+  const income=accountingPage('รายรับ',[16,28,42,20,18,18,18,18]);
+  const {money}=summary;
+  for(const page of [detail,income]){
+    const cost=page===detail;
+    page.row([title],1,32);page.span('A1',cost?'I1':'H1');
+    page.row(['วันที่','หมวด','รายการ / คู่ค้า',...(cost?['วัสดุ','ค่าแรง','อื่น ๆ']:['ก่อน VAT','VAT']),'รวมก่อน VAT','ชำระสุทธิ','ค้างสุทธิ'].map((x,i)=>!cost&&i===5?'หัก ณ ที่จ่าย':x),2,32);
+  }
+  const totals=Array(6).fill(0);
+  let n=0,k=0;
+  for(const t of list.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)))){
+    const line=[t.date||'',t.cat||'ไม่ระบุ',[t.sub,t.partner,t.note].filter(Boolean).join(' • ')];
+    const amount=+base(t), paid=txPaidNet(t), pending=txOutstandingNet(t);
+    if(t.type==='in'){
+      income.row([...line,...[amount,vatOf(t),whtOf(t),paid,pending].map(v=>money(v))],0,48);
+      totals[0]+=amount; totals[2]+=paid; totals[4]+=pending; k++;
+    }else{
+      const group=['ค่าของ','ค่าวัสดุ'].includes(t.cat)?0:['ค่าแรง','ค่าแรงงาน'].includes(t.cat)?1:2;
+      const i=3+n++;
+      detail.row([...line,...[0,1,2].map(j=>j===group?money(amount):''),money(amount,'SUM(D'+i+':F'+i+')'),money(paid),money(pending)],0,48);
+      totals[1]+=amount; totals[3]+=paid; totals[5]+=pending;
+    }
+  }
+  const sum=(j,col)=>{const end=2+(j%2?n:k);
+    return money(totals[j],end>2?"SUM('"+(j%2?'BOQ ต้นทุน':'รายรับ')+"'!"+col+"3:"+col+end+")":'0');};
+  const {row,span}=summary;
+  row(['BOQ ส่งบัญชี • '+title],2,36);span('A1','C1');
+  row(['ยอดตามรายการทั้งโครงการ','บาท','วิธีอ่าน'],2);
+  row(['รายรับก่อน VAT',sum(0,'D'),k+' รายการ']);
+  row(['รายจ่ายก่อน VAT',sum(1,'G'),n+' รายการ รวมทุกหมวด']);
+  row(['กำไร / ขาดทุนตามยอดบันทึก',money(totals[0]-totals[1],'B3-B4'),'รายรับลบรายจ่ายก่อน VAT'],2,30);
+  row(['มูลค่าสัญญา',money(+p.contract||0),'ตามข้อมูลโครงการ']);
+  row(['กำไรคาดการณ์',money((+p.contract||0)-totals[1],'B6-B4'),'มูลค่าสัญญาลบรายจ่ายก่อน VAT']);
+  row(['รับสุทธิแล้ว',sum(2,'G'),'รวมงวดที่รับแล้ว']);
+  row(['จ่ายสุทธิแล้ว',sum(3,'H'),'รวมงวดที่จ่ายแล้ว']);
+  row(['ค้างรับสุทธิ',sum(4,'H'),'ยอดหลังหักการชำระ']);
+  row(['ค้างจ่ายสุทธิ',sum(5,'I'),'ยอดหลังหักการชำระ']);
+  row(['ต้นทุนตามบันทึก • ไม่บวกกำไรเพิ่ม • เงินประกันที่ลงเป็นรายจ่ายรวมอยู่ในยอดแล้ว ให้บัญชีตรวจการจัดประเภท'],1,42);span('A12','C12');
+  return [summary.finish(),detail.finish(),income.finish()];
+}

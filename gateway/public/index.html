@@ -7557,7 +7557,7 @@ function vProject(){
   h+='</div></details>';
 
   h+='<div class="workflow-section-head"><span>รายงานและเครื่องมือ</span><small>ส่งออก · PDF · เอกสารธุรกิจ</small></div>';
-  h+='<details class="project-fold project-tools-fold"><summary><span>เครื่องมือโครงการ<small>Excel · PDF · เอกสารธุรกิจ</small></span></summary><div class="project-fold-body"><div class="sec master-detail-card project-export-card"><div class="project-action-grid"><button data-act="projectBoqForm" data-id="'+p.id+'"><b>BOQ ตามแบบฟอร์ม</b><small>ดาวน์โหลด Excel สำหรับพิมพ์</small></button><button data-act="exportProjectXlsx" data-id="'+p.id+'"><b>Excel</b><small>ส่งออกรายการ</small></button><button data-act="exportProjectPdf" data-id="'+p.id+'"><b>PDF</b><small>รายงานโครงการ</small></button><button data-act="projectDocList" data-kind="quote" data-id="'+p.id+'"><b>ใบเสนอราคา</b><small>เอกสารโครงการ</small></button><button data-act="projectDocList" data-kind="bill" data-id="'+p.id+'"><b>ใบวางบิล</b><small>เอกสารโครงการ</small></button></div><small class="muted">รายงานและเอกสารจะอ้างอิงเฉพาะโครงการนี้</small></div></div></details>';
+  h+='<details class="project-fold project-tools-fold"><summary><span>เครื่องมือโครงการ<small>Excel · PDF · เอกสารธุรกิจ</small></span></summary><div class="project-fold-body"><div class="sec master-detail-card project-export-card"><div class="project-action-grid"><button data-act="projectBoqForm" data-id="'+p.id+'"><b>BOQ ตามแบบฟอร์ม</b><small>ดาวน์โหลด Excel สำหรับพิมพ์</small></button><button data-act="accountingBoq" data-id="'+p.id+'"><b>BOQ ส่งบัญชี</b><small>รายรับ · รายจ่าย · กำไรจากยอดบันทึก</small></button><button data-act="exportProjectXlsx" data-id="'+p.id+'"><b>Excel</b><small>ส่งออกรายการ</small></button><button data-act="exportProjectPdf" data-id="'+p.id+'"><b>PDF</b><small>รายงานโครงการ</small></button><button data-act="projectDocList" data-kind="quote" data-id="'+p.id+'"><b>ใบเสนอราคา</b><small>เอกสารโครงการ</small></button><button data-act="projectDocList" data-kind="bill" data-id="'+p.id+'"><b>ใบวางบิล</b><small>เอกสารโครงการ</small></button></div><small class="muted">รายงานและเอกสารจะอ้างอิงเฉพาะโครงการนี้</small></div></div></details>';
   return h;
 }
 
@@ -9526,6 +9526,7 @@ document.addEventListener('click',function(e){
   else if(a==='save')saveTx();
   else if(a==='saveMore')saveTx(true);
   else if(a==='xlsx')exportXlsx();
+  else if(a==='accountingBoq'){exportAccountingBoq(id);}
   else if(a==='projectBoqForm'){exportProjectBoqForm(id);}
   else if(a==='exportProjectXlsx'){U.exportPid=id;exportXlsx();}
   else if(a==='exportGuarantees'){exportGuaranteeCsv();}
