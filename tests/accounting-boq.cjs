@@ -11,3 +11,12 @@ for(const [ref,value] of Object.entries({B3:100,B4:50,B5:50,B7:70,B8:40,B9:50,B1
 assert.ok(cost.xml.includes('=1&amp;2'));
 assert.ok(income.xml.includes('หัก ณ ที่จ่าย'));
 assert.equal(JSON.stringify(entries),before);
+const mixed=entries.concat([{type:'out',cat:'ค่าของ',qty:2,unit:'ชุด',amount:80},{type:'out',cat:'เงินประกัน',amount:15}]);
+const form=ledgerForm({name:'test'},mixed,'test','today',{});
+assert.equal(form.lines.length,3);
+assert.equal(form.lines[1][4],40);
+assert.equal(form.lines[0][3],'บิล');
+assert.equal(form.cost,145);
+assert.equal(form.other,15);
+assert.ok(form.sheet.xml.includes('orientation="portrait"'));
+assert.ok(form.sheet.xml.includes('SUM(I8:I27)'));
