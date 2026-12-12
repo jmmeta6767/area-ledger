@@ -26,6 +26,17 @@ const html=fs.readFileSync('gateway/public/payroll.html','utf8'),out=path.resolv
    }
    if(width===390)await page.screenshot({path:path.join(out,'payroll-'+label+'.png')});
   }
+  await page.locator('#dailySearch').fill('เบิกเกิน');assert.equal(await page.locator('.worker-card').count(),1);await page.locator('#dailySearch').fill('');
+  await page.locator('#shiftFilters [data-filter=none]').click();
+  assert.equal(await page.locator('.worker-card').count(),1);
+  assert.match(await page.locator('.worker-card .half').innerText(),/275/);
+  await page.locator('#shiftFilters [data-filter=half]').click();
+  assert.equal(await page.locator('.worker-card').count(),0);
+  await page.locator('[data-action=reset-filter]').click();
+  assert.equal(await page.locator('.worker-card').count(),2);
+  await page.locator('[data-action=daily-detail]').first().click();
+  assert(await page.locator('#modal').isVisible());
+  await page.keyboard.press('Escape');
   for(const tab of ['day','month','people','tools']){
    await page.locator(`[data-tab="${tab}"]`).click();await page.evaluate(()=>scrollTo(0,0));assert(await page.locator('#'+tab+'-view').isVisible());
    assert.equal(await page.locator('[role=tab][aria-selected=true]').count(),1);assert.equal(await page.locator(`[data-tab="${tab}"]`).getAttribute('aria-selected'),'true');assert.equal(await page.locator(`[data-tab="${tab}"]`).getAttribute('tabindex'),'0');assert.equal(await page.locator('#'+tab+'-view').getAttribute('role'),'tabpanel');assert.equal(await page.locator('#'+tab+'-view').getAttribute('aria-labelledby'),'payroll-tab-'+tab);assert.equal(await page.locator('#payrollViewStatus').textContent(),'เปิดมุมมอง'+({day:'รายวัน',month:'สรุปเดือน',people:'พนักงาน',tools:'ตั้งค่า'})[tab]);await inspect(tab);
@@ -46,6 +57,6 @@ const html=fs.readFileSync('gateway/public/payroll.html','utf8'),out=path.resolv
   await page.locator('[data-tab=month]').click();await page.emulateMedia({media:'print'});assert(await page.locator('#month-view').isVisible());assert.equal(await page.locator('.topbar').evaluate(e=>getComputedStyle(e).display),'none');assert.equal(await page.locator('#month-view .panel').evaluate(e=>getComputedStyle(e).boxShadow),'none');assert.equal(await page.locator('#payrollViewStatus').evaluate(e=>getComputedStyle(e).display),'none');
   await ctx.close();console.log('PASS payroll semantic keyboard tabs, trapped dialogs and focus return, totals, 44px actions, 16px inputs, print and data isolation at',width);
  }
- fs.writeFileSync(path.join(out,'payroll-audit.json'),JSON.stringify(findings,null,2));assert.equal(findings.length,0,'See payroll-audit.json');
+ fs.writeFileSync(path.join(out,'payroll-audit.json'),JSON.stringify(findings,null,2));assert.equal(findings.length,0,JSON.stringify(findings));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
