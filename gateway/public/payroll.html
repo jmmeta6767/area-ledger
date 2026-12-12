@@ -162,7 +162,48 @@ body{background:radial-gradient(ellipse at 0 0,#E1EDFF,transparent 55%),#F1F5FC}
 }
 
 </style>
-</head>
+<style>
+@media screen {
+  #day-view .daily-strip{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;background:#153764;color:#fff;border:0;padding:16px;border-radius:18px;margin-bottom:12px}
+  #dailyStrip .shift-title{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px}
+  #dailyStrip progress{grid-column:1/-1;width:100%;height:7px;border:0;border-radius:9px;overflow:hidden;background:#47658b;accent-color:#ffcf51;margin:3px 0 7px}
+  #dailyStrip progress::-webkit-progress-bar{background:#47658b}
+  #dailyStrip progress::-webkit-progress-value{background:#ffcf51}
+  #dailyStrip .shift-sum{min-width:0;font-size:13px;color:#dceaff}
+  #dailyStrip .shift-sum b{display:block;font-size:clamp(17px,4.7vw,23px);color:white;font-variant-numeric:tabular-nums}
+  #shiftFilters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:12px}
+  #shiftFilters button{border:1px solid #ccd7e6;background:white;color:#394c64;font:inherit;font-size:13px;font-weight:600;border-radius:12px;padding:5px 1px;min-height:52px;cursor:pointer}
+  #shiftFilters b{display:block;font-size:17px}
+  #shiftFilters [aria-pressed=true]{background:#e7f0ff;border-color:#2763ad;color:#13447f;box-shadow:inset 0 0 0 1px #2763ad}
+  #dailyWorkers .status-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0}
+  #dailyWorkers .status-btn{padding:5px 1px;min-height:54px;font-size:13px}
+  #dailyWorkers .status-btn small{display:block;font-size:12px;overflow-wrap:anywhere}
+  #dailyWorkers .is-on{box-shadow:inset 0 0 0 1px currentColor!important}
+  #dailyWorkers .worker-line{flex-wrap:wrap;gap:8px}
+  #dailyWorkers .mini-values{flex:1 1 160px;font-variant-numeric:tabular-nums}
+  #dailyWorkers .worker-card{padding:13px}
+  #day-view .panel-head{margin-bottom:12px}
+  #day-view .toolbar:has(#dailyDate){display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto;gap:5px}
+  #dailyDate{width:100%;min-width:0;padding:4px}
+  @media(max-width:590px){
+    .shell:has(#day-view:not([hidden])) .hero :is(.eyebrow,.subtitle){display:none}
+    .shell:has(#day-view:not([hidden])) .hero{padding:12px 0;gap:6px}
+    .shell:has(#day-view:not([hidden])) h1{font-size:18px}
+    .shell:has(#day-view:not([hidden])) #stats{display:none}
+    #day-view .panel{padding:12px}
+    #day-view .panel-head>.toolbar{width:100%}
+    #dailyWorkers .worker-head{gap:8px}
+    #dailyWorkers .avatar{width:36px;height:36px;flex:0 0 36px}
+    #dailyWorkers .worker-name{font-size:17px}
+  }
+  @media(max-width:370px){
+    #dailyWorkers .status-row{grid-template-columns:1fr 1fr}
+    #shiftFilters button{font-size:12px}
+    #day-view .toolbar:has(#dailyDate){grid-template-columns:44px minmax(0,1fr) 44px}
+    #day-view [data-action=today]{grid-column:1/-1}
+  }
+}
+</style></head>
 <body>
 <header class="topbar no-print"><div class="topbar-inner"><div class="brand"><div class="brandmark">A</div><div><strong>AREA LEDGER</strong><span>เงินเดือนพนักงานรายวัน · Payroll</span></div></div><a class="btn btn-small btn-soft back-to-ledger" href="/" aria-label="กลับหน้าหลัก AREA Ledger">← กลับหน้าบัญชีหลัก</a></div></header>
 <main class="shell">
@@ -176,8 +217,9 @@ body{background:radial-gradient(ellipse at 0 0,#E1EDFF,transparent 55%),#F1F5FC}
   </nav>
   <div id="payrollViewStatus" class="payroll-sr-only no-print" role="status" aria-live="polite" aria-atomic="true"></div>
   <section id="day-view" role="tabpanel" aria-labelledby="payroll-tab-day" tabindex="0">
-    <div class="panel"><div class="panel-head"><div><h2>บันทึกเวลาทำงาน</h2><p class="subtitle muted">เลือกวันที่ แล้วเลือก มา / ครึ่งวัน / หยุด และบันทึกเงินเบิกของแต่ละคน</p></div><div class="toolbar"><button class="btn btn-icon" data-action="prev-day" aria-label="วันก่อนหน้า">‹</button><input id="dailyDate" aria-label="วันที่บันทึก" class="form-control" type="date"><button class="btn btn-icon" data-action="next-day" aria-label="วันถัดไป">›</button><button class="btn btn-small" data-action="today">วันนี้</button></div></div>
-      <div id="dailyStrip" class="daily-strip"></div>
+    <div class="panel"><div class="panel-head"><div><h2>บันทึกเวลาทำงาน</h2><p class="subtitle muted">เลือกวันแล้วแตะสถานะเพื่อบันทึกทันที</p></div><div class="toolbar"><button class="btn btn-icon" data-action="prev-day" aria-label="วันก่อนหน้า">‹</button><input id="dailyDate" aria-label="วันที่บันทึก" class="form-control" type="date"><button class="btn btn-icon" data-action="next-day" aria-label="วันถัดไป">›</button><button class="btn btn-small" data-action="today">วันนี้</button></div></div>
+      <div id="dailyStrip" class="daily-strip" aria-live="polite"></div>
+      <div id="shiftFilters" role="group" aria-label="กรองตามสถานะลงเวลา"></div>
       <div class="toolbar" style="margin-bottom:14px"><input id="dailySearch" type="search" class="form-control search" placeholder="ค้นหาชื่อพนักงาน..." aria-label="ค้นหาชื่อพนักงาน"><span class="hint" id="dailyCount"></span></div>
       <div id="dailyWorkers" class="worker-list"></div>
     </div>
@@ -338,28 +380,40 @@ function getTotals(employeeId,month=null,endDate=null){let earned=0,present=0,of
 for(const a of db.advances)if((!employeeId||a.employeeId===employeeId)&&(!month||a.date.startsWith(month))&&(!endDate||a.date<=endDate))advanced+=a.amount;return{earned:decimal(earned),advanced:decimal(advanced),balance:decimal(earned-advanced),present,off}}
 function setTab(next){if(!['day','month','people','tools'].includes(next))return;tab=next;render();$('payrollViewStatus').textContent='เปิดมุมมอง'+({day:'รายวัน',month:'สรุปเดือน',people:'พนักงาน',tools:'ตั้งค่า'})[next]}
 function render(){
+  if(tab==='day')selectedMonth=selectedDate.slice(0,7);
   for(const name of ['day','month','people','tools']){const selected=tab===name,button=document.querySelector(`[data-tab="${name}"]`);$(name+'-view').hidden=!selected;button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1}
   const t=getTotals(null,selectedMonth),count=db.employees.filter(e=>e.active).length;
   $('stats').innerHTML=`<div class="stat"><div class="kicker">ค่าแรงเดือนนี้</div><div class="value">${money(t.earned)}</div><div class="detail">${fmtMonth(selectedMonth)}</div></div><div class="stat"><div class="kicker">เงินเบิกเดือนนี้</div><div class="value">${money(t.advanced)}</div><div class="detail">หักจากค่าแรงเดือนนี้</div></div><div class="stat emphasis"><div class="kicker">คงเหลือเดือนนี้</div><div class="value ${t.balance<0?'negative':''}">${money(t.balance)}</div><div class="detail">ค่าแรง − เบิก</div></div><div class="stat"><div class="kicker">พนักงานปัจจุบัน</div><div class="value">${count} คน</div><div class="detail">บันทึกวันทำงาน ${t.present} วัน-คน</div></div>`;
   if(tab==='day')renderDay();if(tab==='month')renderMonth();if(tab==='people')renderPeople();if(tab==='tools')renderBackups();
 }
+let shiftFilter='all';
 function renderDay(){
   $('dailyDate').value=selectedDate;
   const todayWages=Object.values(db.attendance).filter(a=>a.date===selectedDate&&a.status!=='off').reduce((sum,a)=>sum+a.wage,0);
   const todayAdv=db.advances.filter(a=>a.date===selectedDate).reduce((sum,a)=>sum+a.amount,0);
-  $('dailyStrip').innerHTML=`<div>📆 <b>${esc(fmtDate(selectedDate))}</b></div><div><span>ค่าแรงวันนี้</span> <b>${money(todayWages)}</b></div><div><span>เบิกวันนี้</span> <b>${money(todayAdv)}</b></div>`;
-  $('dailySearch').value=search;
-  const workers=db.employees.filter(e=>e.active&&e.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const active=db.employees.filter(e=>e.active);
+  const state=e=>attendance(e.id,selectedDate)?.status||'none';
+  const counts={all:active.length,none:0,work:0,half:0,off:0};
+  for(const e of active)counts[state(e)]++;
+  const done=active.length-counts.none;
+  $('dailyStrip').innerHTML=`<div class="shift-title"><b>${esc(fmtDate(selectedDate))}</b><span>ลงแล้ว ${done}/${active.length} คน</span></div>
+    <progress aria-label="ลงเวลาแล้ว" max="${active.length||1}" value="${done}"></progress>
+    <div class="shift-sum">ค่าแรงรวม<b>${money(todayWages)}</b></div><div class="shift-sum">เบิกรวม<b>${money(todayAdv)}</b></div>`;
+  const labels={all:'ทั้งหมด',none:'ยังไม่ลง',work:'เต็มวัน',half:'ครึ่งวัน',off:'หยุด'};
+  $('shiftFilters').innerHTML=Object.keys(labels).map(key=>`<button type="button" data-action="shift-filter" data-filter="${key}" aria-pressed="${key===shiftFilter}">${labels[key]}<b>${counts[key]}</b></button>`).join('');
+  if($('dailySearch').value!==search)$('dailySearch').value=search;
+  const workers=active.filter(e=>(shiftFilter==='all'||state(e)===shiftFilter)&&e.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   $('dailyCount').textContent=`${workers.length} คน`;
   if(!db.employees.length){$('dailyWorkers').innerHTML=`<div class="empty" style="grid-column:1/-1"><div class="emoji">👷</div><h3>ยังไม่มีพนักงาน</h3><p>เพิ่มชื่อและค่าแรงต่อวัน แล้วเริ่มบันทึกการมาทำงานและเงินเบิกได้ทันที</p><button class="btn btn-primary" data-action="add-employee">＋ เพิ่มพนักงานคนแรก</button></div>`;return}
+  if(!workers.length&&active.length){$('dailyWorkers').innerHTML=`<div class="empty" style="grid-column:1/-1"><h3>${shiftFilter==='none'&&!counts.none?'ลงเวลาครบทุกคนแล้ว':'ไม่พบรายชื่อตามตัวกรอง'}</h3><button class="btn" data-action="reset-filter">ดูพนักงานทั้งหมด</button></div>`;return}
   if(!workers.length){$('dailyWorkers').innerHTML=`<div class="empty" style="grid-column:1/-1"><h3>ไม่พบพนักงานที่แสดงได้</h3><p>ตรวจสอบคำค้นหา หรือเปิดใช้งานพนักงานในเมนูพนักงาน</p></div>`;return}
   $('dailyWorkers').innerHTML=workers.map(e=>{
     const a=attendance(e.id,selectedDate),status=a?.status||'none';const adv=db.advances.filter(x=>x.employeeId===e.id&&x.date===selectedDate).reduce((s,x)=>s+x.amount,0);
     const m=getTotals(e.id,selectedMonth);
     return `<article class="worker-card"><div class="worker-head"><div class="avatar">${esc(e.name.trim().charAt(0))}</div><div class="worker-meta"><div class="worker-name">${esc(e.name)}</div><div class="worker-rate">ค่าแรงปกติ ${money(e.rate)} / วัน</div></div><button class="btn btn-small btn-soft" data-action="add-advance" data-id="${esc(e.id)}">＋ เบิก</button></div>
-    <div class="status-row"><button class="status-btn work ${status==='work'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="work" aria-pressed="${status==='work'}">✓ มา</button><button class="status-btn half ${status==='half'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="half" aria-pressed="${status==='half'}">ครึ่งวัน</button><button class="status-btn off ${status==='off'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="off" aria-pressed="${status==='off'}">– หยุด</button><button class="status-btn clear ${status==='none'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="none" aria-pressed="${status==='none'}">ยังไม่ลง</button></div>
+    <div class="status-row"><button class="status-btn work ${status==='work'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="work" aria-pressed="${status==='work'}">เต็มวัน<small>${money(attendanceWage(e,'work',a))}</small></button><button class="status-btn half ${status==='half'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="half" aria-pressed="${status==='half'}">ครึ่งวัน<small>${money(attendanceWage(e,'half',a))}</small></button><button class="status-btn off ${status==='off'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="off" aria-pressed="${status==='off'}">หยุด</button><button class="status-btn clear ${status==='none'?'is-on':''}" data-action="status" data-id="${esc(e.id)}" data-status="none" aria-pressed="${status==='none'}">ยังไม่ลง</button></div>
     ${(status==='work'||status==='half')?`<label class="day-wage">ค่าแรงวันนี้ (฿)<input type="number" min="0" max="1000000000" step="0.01" value="${a.wage}" aria-label="ค่าแรงวันนี้ของ ${esc(e.name)}" data-wage-for="${esc(e.id)}"></label>`:''}
-    <div class="worker-line"><div class="mini-values"><div>เบิกวันนี้ <b>${money(adv)}</b></div><div>คงเหลือเดือนนี้ <b class="${m.balance<0?'negative':''}">${money(m.balance)}</b></div></div><button class="btn btn-small" data-action="add-advance" data-id="${esc(e.id)}">รายการเบิก ›</button></div></article>`}).join('');
+    <div class="worker-line"><div class="mini-values"><div>เบิกวันนี้ <b>${money(adv)}</b></div><div>คงเหลือเดือนนี้ <b class="${m.balance<0?'negative':''}">${money(m.balance)}</b></div></div><button class="btn btn-small" data-action="daily-detail" data-id="${esc(e.id)}">สรุปเดือน ›</button></div></article>`}).join('');
 }
 function renderMonth(){
   $('monthInput').value=selectedMonth;$('printMonthLabel').textContent=`รายงานประจำเดือน ${fmtMonth(selectedMonth)}`;
@@ -421,6 +475,11 @@ function doCSV(){const safe=value=>{const s=String(value??'');const protectedTex
 function shiftMonth(n){const d=new Date(selectedMonth+'-01T12:00:00');d.setMonth(d.getMonth()+n);selectedMonth=localDate(d).slice(0,7);render()}
 function shiftDate(n){const d=new Date(selectedDate+'T12:00:00');d.setDate(d.getDate()+n);selectedDate=localDate(d);selectedMonth=selectedDate.slice(0,7);render()}
 function handleAction(button){const action=button.dataset.action,employeeId=button.dataset.id,e=db.employees.find(x=>x.id===employeeId);
+  if(action==='shift-filter'||action==='reset-filter'){
+    if(action==='reset-filter')search='';
+    shiftFilter=button.dataset.filter||'all';renderDay();
+    $('shiftFilters').querySelector('[aria-pressed="true"]').focus({preventScroll:true});return
+  }
   if(action==='add-employee')return employeeForm();
   if(action==='close-modal')return closeModal();
   if(action==='prev-month')return shiftMonth(-1);
@@ -435,7 +494,7 @@ function handleAction(button){const action=button.dataset.action,employeeId=butt
   if(action==='toggle-employee'&&e){if(transact(()=>{e.active=!e.active}))toast(e.active?'เปิดใช้งานพนักงานแล้ว':'พักใช้งานแล้ว (ประวัติยังอยู่)');return}
   if(action==='delete-employee'&&e){const records=Object.values(db.attendance).filter(a=>a.employeeId===e.id).length,advances=db.advances.filter(a=>a.employeeId===e.id).length;if(prompt(`ยืนยันลบ “${e.name}” พร้อมประวัติวันทำงาน ${records} วัน และรายการเบิก ${advances} รายการ\n\nพิมพ์คำว่า ลบ เพื่อยืนยัน (ไม่สามารถกู้คืนหากไม่สำรอง)`) !== 'ลบ')return;if(transact(()=>{db.employees=db.employees.filter(x=>x.id!==e.id);for(const [k,a] of Object.entries(db.attendance))if(a.employeeId===e.id)delete db.attendance[k];db.advances=db.advances.filter(a=>a.employeeId!==e.id)}))toast('ลบพนักงานและประวัติแล้ว');return}
   if(action==='delete-advance'){const a=db.advances.find(x=>x.id===employeeId);if(a&&confirm(`ลบรายการเบิก ${money(a.amount)} ใช่หรือไม่?`)){const emp=db.employees.find(x=>x.id===a.employeeId);if(transact(()=>db.advances=db.advances.filter(x=>x.id!==a.id))){if(emp)advanceModal(emp,a.date);toast('ลบรายการเบิกแล้ว')}}return}
-  if(action==='detail'&&e)return detailModal(e);
+  if((action==='detail'||action==='daily-detail')&&e)return detailModal(e);
   if(action==='edit-day-detail'&&e)return editDayModal(e,button.dataset.date);
   if(action==='print-month')return window.print();
   if(action==='export-csv')return doCSV();
