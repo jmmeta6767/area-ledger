@@ -636,3 +636,20 @@ Shared screen interaction contract across ledger workspaces. */
   body[data-view] :is(#listQuickSearch,#projectHubSearch,#boqQuickFind,#docQuickSearch,#guaranteeQuickSearch){min-width:0;min-height:44px;font-size:16px!important}
   body[data-view] :is(#listQuickClear,#projectHubClear,.boq-clear-btn,#docQuickClear){min-height:44px;min-width:44px}
 }
+
+@media screen {
+ body[data-view] :is(.ledger-cash,.ledger-summary){display:block;box-sizing:border-box;min-width:0;margin-block:12px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font-size:14px;line-height:1.55;text-align:left;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+ body[data-view] .ledger-cash{background:linear-gradient(118deg,#09264b,#134879 70%,#096467);color:#fff;padding:18px;border:none;box-shadow:0 6px 16px #102d511a}
+ .ledger-cash>strong{display:block;font-size:clamp(23px,6vw,32px);line-height:1.4;letter-spacing:-.02em}
+ body[data-view] .ledger-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .ledger-pair b{display:block;font-size:16px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+ .ledger-cash .ledger-pair{margin-top:12px}
+ body[data-view] .ledger-cash :is(small,span,b,strong){color:#fff}
+ .ledger-cash button{display:flex;justify-content:center;align-items:center;gap:6px;min-height:46px;background:#fff;color:#12395f;font:inherit;font-weight:700;border:0;border-radius:12px}
+ .ledger-cash button:first-child{background:#ffda72;color:#192e41}
+ .ledger-cash button svg{width:18px;height:18px}
+ body[data-view] .ledger-cash button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+ .ledger-horizon summary{cursor:pointer;min-height:44px;line-height:1.6;padding-block:10px;box-sizing:border-box;font-weight:700}
+ body[data-view] .ledger-summary>small,.due-urgent-head small:last-child{display:block;font-size:13px;margin-top:6px;line-height:1.5}
+ @media(max-width:370px){body[data-view] .ledger-summary.ledger-pair,body[data-view] .ledger-summary>.ledger-pair{grid-template-columns:1fr}}
+}
