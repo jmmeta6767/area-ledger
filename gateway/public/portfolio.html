@@ -21,6 +21,12 @@
 .footer{text-align:center;color:#879199;font-size:9.5px;padding:24px 5px}.loading{padding:70px 20px;text-align:center;color:var(--muted)}
 @media(max-width:420px){.cover{height:150px}.identity{grid-template-columns:74px 1fr;margin-top:-32px}.avatar{width:74px;height:74px;border-radius:19px}.who{padding-top:34px}.who h1{font-size:19px}.feature:nth-child(n+3){display:none}}
 @media(prefers-color-scheme:dark){:root{--ink:#eef2f5;--muted:#aeb8c0;--line:#33414d;--bg:#111820;--card:#18222d}.contacts a{background:#202b36;color:#eef2f5}.filters button{background:#202b36}.filters button.on{background:#eef2f5;color:#17202b}.kind{background:#443718;color:#f3c75a}.photos{background:#111820}}
+@media screen{
+.filters{flex-wrap:wrap;overflow:visible;gap:6px}
+.filters button{min-height:44px;font-size:14px;color:var(--ink)}
+.filters button.on{color:var(--card);background:var(--ink)}
+.filters button:focus-visible{outline:3px solid #357ec6;outline-offset:2px}
+}
 </style>
 </head>
 <body>
@@ -46,11 +52,11 @@
     contacts+=contact('LINE',s.lineId)+contact('เว็บไซต์',s.website)+contact('Facebook',s.facebook)+contact('Instagram',s.instagram)+contact('TikTok',s.tiktok);
     var h='<section class="hero"><div class="cover">'+(s.coverRef?'<img src="'+esc(media(s.coverRef))+'" alt="รูปปกบริษัท">':'')+'<div class="cover-label">AREA WORK PROFILE</div></div><div class="identity"><img class="avatar" src="'+esc(avatar)+'" alt="รูปโปรไฟล์"><div class="who"><small>'+esc(s.businessType||'บริษัท/ทีมงาน')+'</small><h1>'+esc(s.brand||s.legalName||'AREA MAIBAB')+'</h1><p>'+esc(s.tagline||'Portfolio ผลงานและอัปเดตหน้างาน')+'</p></div></div>'+(s.bio?'<div class="bio">'+esc(s.bio)+'</div>':'')+(contacts?'<div class="contacts">'+contacts+'</div>':'')+'<div class="stats"><div><b>'+Number(s.stats&&s.stats.activeProjects||0)+'</b><small>กำลังทำ</small></div><div><b>'+Number(s.stats&&s.stats.deliveredProjects||0)+'</b><small>ส่งมอบ/ปิดแล้ว</small></div><div><b>'+posts.length+'</b><small>ผลงานที่เผยแพร่</small></div></div></section>';
     if(featured.length){h+='<div class="section-head"><div><small>FEATURED WORK</small><h2>ผลงานเด่น</h2></div><span>'+featured.length+' รายการ</span></div><div class="featured">'+featured.map(function(p){var ph=(p.photos||[])[0];return '<article class="feature">'+(ph?'<img src="'+esc(media(ph.ref))+'" alt="ผลงาน">':'<div class="ph"></div>')+'<div class="txt"><small>'+esc(kind(p.type))+'</small><b>'+esc(p.text||p.projectName||'ผลงานเด่น')+'</b><em>'+esc(p.projectName||'')+(p.projectName?' · ':'')+esc(date(p.date))+'</em></div></article>';}).join('')+'</div>';}
-    h+='<div class="section-head"><div><small>WORK TIMELINE</small><h2>อัปเดตล่าสุด</h2></div><span>'+shown.length+' โพสต์</span></div><div class="filters">'+[['all','ทั้งหมด'],['site','หน้างาน'],['portfolio','ผลงาน'],['delivery','จัดส่ง'],['announce','ประกาศ']].map(function(x){return '<button data-filter="'+x[0]+'" class="'+(filter===x[0]?'on':'')+'">'+x[1]+'</button>';}).join('')+'</div>';
+    h+='<div class="section-head"><div><small>WORK TIMELINE</small><h2>อัปเดตล่าสุด</h2></div><span>'+shown.length+' โพสต์</span></div><div class="filters" role="group" aria-label="กรองโพสต์">'+[['all','ทั้งหมด'],['site','หน้างาน'],['portfolio','ผลงาน'],['delivery','จัดส่ง'],['announce','ประกาศ']].map(function(x){return '<button aria-pressed="'+(filter===x[0])+'" data-filter="'+x[0]+'" class="'+(filter===x[0]?'on':'')+'">'+x[1]+'</button>';}).join('')+'</div>';
     if(!shown.length)h+='<div class="empty">ยังไม่มีผลงานในหมวดนี้</div>';
     shown.forEach(function(p){var photos=(p.photos||[]).slice(0,4);h+='<article class="post"><div class="post-head"><img src="'+esc(avatar)+'" alt=""><div><b>'+esc(s.brand||s.legalName||'AREA MAIBAB')+(p.pinned?'<span class="pin">★ ผลงานเด่น</span>':'')+'</b><small>'+esc(p.projectName||'')+(p.projectName?' · ':'')+esc(date(p.date))+'</small></div><span class="kind">'+esc(kind(p.type))+'</span></div>'+(p.text?'<div class="post-text">'+esc(p.text)+'</div>':'')+(photos.length?'<div class="photos n'+photos.length+'">'+photos.map(function(ph){return '<img loading="lazy" src="'+esc(media(ph.ref))+'" alt="รูปผลงาน">';}).join('')+'</div>':'')+'</article>';});
     app.className='';app.innerHTML=h;
-    app.querySelectorAll('[data-filter]').forEach(function(b){b.onclick=function(){filter=b.getAttribute('data-filter')||'all';render();};});
+    app.querySelectorAll('[data-filter]').forEach(function(b){b.onclick=function(){filter=b.getAttribute('data-filter')||'all';render();app.querySelector('.filters button.on').focus({preventScroll:true});};});
     document.title=(s.brand||s.legalName||'AREA')+' · Portfolio';
   }
   if(!/^[0-9a-f]{32}$/.test(id)){app.className='error';app.innerHTML='<b>ลิงก์ Portfolio ไม่ถูกต้อง</b>กรุณาขอลิงก์ใหม่จากเจ้าของโปรไฟล์';return;}

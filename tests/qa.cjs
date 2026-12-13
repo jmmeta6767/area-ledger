@@ -343,6 +343,34 @@ reset();test('v343 dashboard pin safely merges UI metadata after stale-tab confl
 reset();test('v344 due page shows positive outstanding and partial-payment remainder',()=>{c.S.tx=[{id:'d344',pid:'p',type:'out',amount:100,date:c.today(),due:c.addDays(7),cat:'ค่าแรง',sub:'วิศวะคุมงาน',paid:false,pay:'transfer',payments:[{id:'pay344',date:c.today(),amount:40,pay:'transfer'}]}];const out=c.vDue();assert(out.includes('฿60'));assert(!out.includes('−60'));assert(out.includes('วิศวะคุมงาน'))});
 reset();test('v345 mobile bugfix keeps frozen storage and clean dashboard contract',()=>{assert(code.includes("APP_RELEASE=800"));assert(code.includes("sw.js?v=800"));assert.equal(c.KEY,'site-ledger-v1');assert.equal(c.IDB_NAME,'site-ledger-db');assert(!c.vHome().includes('Owner Operations 1.1'))});
 
+reset();test('cash and project margins remain distinct, including missing contracts',()=>{
+  c.S.tx=[{id:'exp',pid:'p',type:'out',amount:1250,paid:false,cat:'ค่าของ'}];
+  assert(c.cashOverview(100,40).includes('฿60.00'));
+  assert(c.projectMarginLine(c.S.projects[0]).includes('-25.0%'));
+  assert(c.projectMarginLine({id:'p',contract:0}).includes('รอมูลค่าสัญญา'));
+  c.S.role='foreman';assert.equal(c.projectMarginLine(c.S.projects[0]),'');
+});
+reset();test('dashboard income and expense shortcuts only prepare a draft in selected project',()=>{
+  const previous=c.U.view;c.U.view='home';c.U.homePid='q';
+  const before=JSON.stringify(c.S);
+  for(const v of ['in','out']){
+    c.directAction({getAttribute:k=>({'data-act':'cashEntry','data-v':v})[k]});
+    assert.equal(c.U.draft.pid,'q');assert.equal(c.U.draft.type,v);
+  }
+  assert.equal(JSON.stringify(c.S),before);c.U.view=previous;c.U.draft=null;c.U.homePid='p';
+});
+reset();test('BOQ overrun includes unpaid and unlinked costs before VAT',()=>{
+  c.S.tx=[{id:'a',pid:'p',type:'out',amount:107,vat:true,paid:false,cat:'ค่าของ'}];
+  c.S.boq=[{id:'b',pid:'p',qty:1,unitPrice:80}];
+  const panel=c.budgetComparison('p');
+  assert(panel.includes('เกินงบ'));assert(panel.includes('฿20.00'));assert(panel.includes('฿100.00'));
+  c.S.boq=[];assert(c.budgetComparison('p').includes('ยังไม่ระบุงบ'));
+});
+reset();test('30-day follow-up covers days 8 through 30 and excludes settled or unrelated rows',()=>{
+  c.S.tx=[7,8,30,31,12,16].map(n=>({id:'day'+n,pid:n===16?'q':'p',type:n===30?'in':'out',due:c.addDays(n),paid:n===12,amount:150,cat:'ค่าของ'}));
+  const panel=c.dueHorizon(c.dueCommandSummary('p'));
+  assert(panel.includes('day8')&&panel.includes('day30'));assert(!/day(7|31|12|16)"/.test(panel));
+});
 reset();test('v346 BOQ page contains BOQ records only without cost analytics clutter',()=>{c.U.boqProjectPid='p';c.S.boq=[{id:'q346',pid:'p',name:'คอนกรีต',category:'ค่าของ',qty:2,unit:'ลบ.ม.',unitPrice:1000,sectionCode:'1.1',sectionName:'งานโครงสร้าง'}];const out=c.vBoq();assert(out.includes('คอนกรีต'));assert(out.includes('2 ลบ.ม.'));assert(out.includes('฿2,000'));['BOQ CONTROL','ใช้จริง','คงเหลือ','เกินงบ','COST FORECAST','EARLY WARNING','ผูกต้นทุน','ประวัตินำเข้า'].forEach(x=>assert(!out.includes(x)));});
 reset();test('v346 project page keeps BOQ compact and links to dedicated BOQ list',()=>{c.U.pid='p';c.S.boq=[{id:'q346b',pid:'p',name:'เหล็ก',category:'ค่าของ',qty:1,unit:'งาน',unitPrice:5000}];const out=c.vProject();assert(out.includes('เปิด BOQ'));assert(out.includes('BOQ โครงการ'));assert(!out.includes('ควบคุมต้นทุนตามหมวด'));assert(!out.includes('COST FORECAST'));});
 
