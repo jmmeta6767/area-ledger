@@ -343,6 +343,35 @@ reset();test('v343 dashboard pin safely merges UI metadata after stale-tab confl
 reset();test('v344 due page shows positive outstanding and partial-payment remainder',()=>{c.S.tx=[{id:'d344',pid:'p',type:'out',amount:100,date:c.today(),due:c.addDays(7),cat:'ค่าแรง',sub:'วิศวะคุมงาน',paid:false,pay:'transfer',payments:[{id:'pay344',date:c.today(),amount:40,pay:'transfer'}]}];const out=c.vDue();assert(out.includes('฿60'));assert(!out.includes('−60'));assert(out.includes('วิศวะคุมงาน'))});
 reset();test('v345 mobile bugfix keeps frozen storage and clean dashboard contract',()=>{assert(code.includes("APP_RELEASE=800"));assert(code.includes("sw.js?v=800"));assert.equal(c.KEY,'site-ledger-v1');assert.equal(c.IDB_NAME,'site-ledger-db');assert(!c.vHome().includes('Owner Operations 1.1'))});
 
+function openHandover(){
+  c.U.view='projects';c.directAction({getAttribute:k=>({'data-act':'handoverOpen','data-id':'p'})[k]});
+}
+reset();test('project handover confirms once, preserves money and switches to delivered',()=>{
+  c.S.tx=[{id:'keep',pid:'p',type:'out',amount:50,paid:true,date:c.today()}];
+  c.S.guarantees=[{pid:'p',id:'g1',type:'ประกันผลงาน',followupBase:'delivery'},{pid:'p',id:'g2',type:'ประกันสัญญา',dueDate:'2031-02-01'},{pid:'p',id:'g3',type:'ประกันผลงาน',returned:true}];
+  const money=JSON.stringify(c.S.tx),day=c.addDays(-3);
+  assert(c.vProjects().includes('handoverOpen'));assert(c.vProject().includes('handoverOpen'));
+  openHandover();assert(c.sheetHtml().includes('handoverConfirm'));
+  assert.equal(c.saveHandover('p',day),'');assert.equal(c.proj('p').status,'delivered');
+  assert.equal(c.proj('p').deliveryDate,day);assert.equal(c.U.projectHubStatus,'delivered');
+  assert(c.vProjects().includes('ส่งมอบเมื่อ '+c.dstr(day)));
+  assert.equal(c.S.guarantees[0].dueDate,c.addYearsIso(day,2));
+  assert.equal(c.S.guarantees[1].dueDate,'2031-02-01');assert(!c.S.guarantees[2].dueDate);
+  assert.equal(JSON.stringify(c.S.tx),money);assert(c.saveHandover('p',day));assert(!c.handoverButton(c.proj('p')));
+});
+reset();test('handover rejects future, invalid, early, stale, closed and foreman requests',()=>{
+  c.proj('p').startDate=c.addDays(-2);openHandover();
+  for(const date of ['', '2025-02-30', c.addDays(-3),c.addDays(1)])assert(c.saveHandover('p',date));
+  c.proj('p').contract=2000;assert(c.saveHandover('p',c.today()));
+  c.S.role='foreman';assert(!c.handoverButton(c.proj('p')));assert(c.saveHandover('p',c.today()));
+  c.S.role='owner';c.proj('p').status='closed';assert(!c.handoverButton(c.proj('p')));
+});
+reset();test('handover restores original status and guarantees on storage failure',()=>{
+  c.S.guarantees=[{pid:'p',id:'g1',type:'ประกันผลงาน'}];openHandover();
+  const before=JSON.stringify(c.S);fail=true;
+  try{assert(c.saveHandover('p',c.today()));assert.equal(JSON.stringify(c.S),before);}finally{fail=false;}
+});
+reset();c.U.view='home';c.U.projectHubStatus='current';
 reset();test('cash and project margins remain distinct, including missing contracts',()=>{
   c.S.tx=[{id:'exp',pid:'p',type:'out',amount:1250,paid:false,cat:'ค่าของ'}];
   assert(c.cashOverview(100,40).includes('฿60.00'));
@@ -452,7 +481,7 @@ reset();test('v397 mobile add inputs use 16px to avoid Safari focus zoom',()=>{c
 reset();test('v398 save-more continues same project category and date',()=>{const src=c.saveTx.toString();assert(src.includes("U.draft=newDraft(d.type,d.pid)"));assert(src.includes("U.draft.cat=d.cat"));assert(src.includes("U.draft.date=d.date"))});
 reset();test('v399 add mobile focus remains non-destructive to accounting schema',()=>{c.U.draft=c.newDraft('out','p');const before=JSON.stringify(c.S);c.vAdd();assert.equal(JSON.stringify(c.S),before);assert.equal(c.KEY,'site-ledger-v1');assert.equal(c.IDB_NAME,'site-ledger-db')});
 reset();test('v400 add mobile focus release keeps BOQ due dashboard contracts',()=>{assert(code.includes("APP_RELEASE=800"));assert(code.includes("sw.js?v=800"));assert.equal(c.storageSchemaContract().ok,true);assert.equal(typeof c.dueCommandSummary,'function');assert.equal(typeof c.homeFoldOpen,'function');assert(code.includes("['boq','documents','BOQ']"))});
-reset();test('v401 project directory groups current delivered closed and all',()=>{c.S.projects=[{id:'a',name:'A',status:'active'},{id:'w',name:'W',status:'waiting'},{id:'d',name:'D',status:'delivered'},{id:'z',name:'Z',status:'closed'}];c.U.projectHubStatus='current';const out=c.vProjects();assert(out.includes('data-act="projectHubStatus"'));assert(out.includes('กำลังทำ <span>2</span>'));assert(out.includes('ส่งมอบ <span>1</span>'));assert(out.includes('ปิด <span>1</span>'));assert.equal(c.projectHubStatusKey(c.S.projects[2]),'delivered')});
+reset();test('v401 project directory groups current delivered closed and all',()=>{c.S.projects=[{id:'a',name:'A',status:'active'},{id:'w',name:'W',status:'waiting'},{id:'d',name:'D',status:'delivered'},{id:'z',name:'Z',status:'closed'}];c.U.projectHubStatus='current';const out=c.vProjects();assert(out.includes('data-act="projectHubStatus"'));assert(out.includes('กำลังทำ <span>2</span>'));assert(out.includes('ส่งมอบแล้ว <span>1</span>'));assert(out.includes('ปิด <span>1</span>'));assert.equal(c.projectHubStatusKey(c.S.projects[2]),'delivered')});
 reset();test('v402 project list first scan uses compact three-value glance instead of four KPI grid',()=>{c.U.projectHubStatus='all';const out=c.vProjects();assert(out.includes('project-hub-glance'));assert(!out.includes('project-hub-kpis'));assert(!out.includes('คงเหลือสุทธิ'))});
 reset();test('v403 project list defaults to current work when current projects exist',()=>{c.S.projects=[{id:'a',name:'A',status:'delivered'},{id:'b',name:'B',status:'active'}];c.U.projectHubStatus='';assert.equal(c.projectHubStatusValue(),'current');assert.equal(c.projectHubMatch(c.S.projects[0],'','current'),false);assert.equal(c.projectHubMatch(c.S.projects[1],'','current'),true)});
 reset();test('v404 project directory sorts active waiting delivered closed in work order',()=>{c.S.projects=[{id:'c',name:'Closed',status:'closed'},{id:'d',name:'Delivered',status:'delivered'},{id:'w',name:'Waiting',status:'waiting'},{id:'a',name:'Active',status:'active'}];assert.deepEqual(Array.from(c.projectHubProjects()).map(x=>x.id),['a','w','d','c'])});
@@ -1089,7 +1118,31 @@ reset();test('Facebook-inspired app bar keeps menu and real add, search and due 
 reset();test('Facebook-style profile menu floats over the cover with working edit search and share actions',()=>{const bar=c.appTopBar('โปรไฟล์บริษัท');assert(bar.includes('profile-overlay-topbar'));assert(bar.includes('data-act="appMenu"'));assert(bar.includes('data-act="profileEdit"'));assert(bar.includes('data-act="openList"'));assert(bar.includes('data-act="profileShareCompany"'));assert(!bar.includes('data-act="newTx"'));assert(html.includes('body.view-profile .app-social-topbar{position:absolute'));assert(html.includes('body.view-profile .app-topbar-menu span{background:#fff}'));assert(html.includes("classList.toggle('view-profile',v==='profile')"));});
 reset();test('v1069 every screen uses a full-width Facebook-style app shell and keeps safe-area spacing',()=>{assert.match(html,/#app,#app\.nonav\{width:100%;max-width:none;min-width:0/);assert.match(html,/#app:not\(\.nonav\) main\{width:100%;max-width:none!important;min-width:0/);assert.match(html,/body\.force-mobile main,body\.force-desktop main\{width:100%!important;max-width:none!important/);assert(html.includes('body.view-profile #app main{padding-top:0!important;'));assert(html.includes('env(safe-area-inset-bottom,0px)'));assert(html.includes('.nav-in{width:100%;max-width:none;'));});
 
-reset();test('project dashboard building shortcut returns to the all-project overview',()=>{c.U.homePid='project-b';var markup=c.vHome();assert(markup.includes('class="master-ref-photo" data-act="dashSwitch" data-id="__all"'));assert(markup.includes('aria-label="กลับไปภาพรวมทุกโครงการ"'));assert(html.includes('.master-ref-photo>span.master-ref-building{display:grid!important;position:static!important'));var el={getAttribute:k=>k==='data-act'?'dashSwitch':k==='data-id'?'__all':null};assert.equal(c.directAction(el),true);assert.equal(c.U.homePid,'__all');assert.equal(storage.get('area-ledger-home-pid'),'__all');});
+reset();test('dashboard keeps one all-project shortcut and shows a picker only for unpinned projects',()=>{
+  c.U.homePid='p';c.S.ui.dashboardPids=['p','q'];
+  const markup=c.vHome();
+  assert.equal(markup.split('data-act="dashSwitch" data-id="__all"').length-1,1);
+  assert(!markup.includes('data-f="homePid"'));assert(!markup.includes('master-ref-more'));
+  assert(markup.includes('data-act="openProj" data-id="p"'));
+  c.S.ui.dashboardPids=[];assert(c.vHome().includes('data-f="homePid"'));
+  var el={getAttribute:k=>k==='data-act'?'dashSwitch':k==='data-id'?'__all':null};assert.equal(c.directAction(el),true);assert.equal(c.U.homePid,'__all');assert.equal(storage.get('area-ledger-home-pid'),'__all');});
+reset();test('home handover targets selected project and delivered shortcut clears search',()=>{
+  c.U.homePid='__all';assert(!c.vHome().includes('data-act="handoverOpen"'));
+  c.U.homePid='p';c.U.view='home';
+  assert(c.vHome().includes('data-act="handoverOpen" data-id="p"'));
+  c.directAction({getAttribute:k=>({'data-act':'handoverOpen','data-id':'p'})[k]});
+  assert.equal(c.saveHandover('p',c.today()),'');
+  const html=c.vHome();
+  assert(!html.includes('data-act="handoverOpen"'));
+  assert(html.includes('ส่งมอบแล้ว</small><b>1 <span>โครงการ</span>'));
+  assert(html.includes('data-act="projectStatusShortcut" data-v="delivered"'));
+  const go=c.go;
+  try{
+    c.go=v=>assert.equal(v,'projects');c.U.projectHubQuery='old';
+    c.directAction({getAttribute:k=>({'data-act':'projectStatusShortcut','data-v':'delivered'})[k]});
+    assert.equal(c.U.projectHubStatus,'delivered');assert.equal(c.U.projectHubQuery,'');
+  }finally{c.go=go;}
+});
 reset();test('project dashboard lifecycle counts reuse directory status groups and shortcuts filter safely',()=>{c.S.projects=[{id:'a',name:'A',status:'active'},{id:'b',name:'B',status:'waiting'},{id:'c',name:'C',status:'delivered'},{id:'d',name:'D',status:'closed'}];var markup=c.vHome();assert(markup.includes('กำลังดำเนินการ</small><b>2 <span>โครงการ</span>'));assert(markup.includes('ปิดโครงการแล้ว</small><b>1 <span>โครงการ</span>'));assert(markup.includes('data-act="projectStatusShortcut" data-v="current"'));assert(markup.includes('data-act="projectStatusShortcut" data-v="closed"'));assert.equal(c.projectHubStatusKey(c.S.projects[1]),'current');var seen='';c.go=v=>{seen=v};c.U.projectHubQuery='old filter';var el={getAttribute:k=>k==='data-act'?'projectStatusShortcut':k==='data-v'?'closed':null};assert.equal(c.directAction(el),true);assert.equal(seen,'projects');assert.equal(c.U.projectHubStatus,'closed');assert.equal(c.U.projectHubQuery,'');});
 
 reset();test('v1048 old OCR headings are warned in transaction list without changing the stored record',()=>{const header='ว/ด/ป รายการ / ค่าแรง จำนวน ราคา/หน่วย รวม หมายเหตุ',t={id:'old-ocr',pid:'p',type:'out',date:'2026-09-25',amount:54600,paid:false,cat:'ค่าประกัน/ค่างาน',sub:header,partner:header};c.S.tx=[t];const row=c.rowTx(t,true);assert(!row.includes(header));assert(row.includes('ตรวจสอบข้อความ OCR'));assert(row.includes('ค่าประกัน/ค่างาน'));assert.equal(t.sub,header);assert.equal(t.partner,header);assert.equal(t.amount,54600);});

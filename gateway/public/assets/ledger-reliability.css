@@ -662,3 +662,26 @@ Shared screen interaction contract across ledger workspaces. */
  .ledger-budget[open]>summary em:after{content:" ▴"}
  .ledger-budget>summary strong{clear:both;overflow-wrap:anywhere}
 }
+@media screen{
+ body[data-view] :is(.project-command-grid,.project-hub-actions) button.handover-action{grid-column:1/-1!important;min-height:46px!important;background:#116550!important;color:#fff!important;border:0!important;border-radius:12px;font-weight:700}
+ .handover-sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px;overflow-wrap:anywhere;line-height:1.55}
+ .handover-sheet :is(h3,p){margin:0}
+ .handover-sheet input{box-sizing:border-box;min-width:0;width:100%;font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink);background:var(--surface)}
+ #handoverPreview{padding:12px;border-radius:12px;background:#edf5ff;color:#183f67;font-size:14px}
+ #handoverError:not(:empty){padding:8px;color:#902412;background:#fff1eb}
+ .handover-sheet .btn{min-width:0;min-height:48px;white-space:normal}
+}
+@media screen{
+  body[data-view="home"] .home-scope{display:grid;gap:10px;min-width:0;padding:12px;margin:8px 0 12px;border:1px solid var(--line,#d5e3f4);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#123558)}
+  .home-scope h2{font-size:1.05rem;margin:0;overflow-wrap:anywhere}
+  .home-scope select{width:100%;min-width:0;min-height:44px;font-size:16px;color:inherit;background:transparent;border:1px solid var(--line,#d5e3f4);border-radius:10px;padding:4px 8px}
+  .home-scope .scope-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .home-scope .scope-actions>*{flex:1 0 auto;display:grid;place-items:center;margin:0;min-height:46px;padding:6px 9px;font-size:14px;font-weight:600;border-radius:10px;background:#edf4fa;color:#153c65;border:0}
+  .home-scope .scope-actions>span{background:transparent;color:inherit}
+  body[data-view="home"] .scope-actions>.handover-action{background:#116550!important;color:#fff!important}
+  body[data-view="home"] .project-lifecycle-grid b span{display:none}
+  body[data-view="home"] .project-lifecycle-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+  body[data-view="home"] .project-lifecycle-grid>button{padding:8px 5px;white-space:normal;overflow-wrap:anywhere;border-top:3px solid #e9ad26!important}
+  body[data-view="home"] .project-lifecycle-grid>button:nth-child(2){border-top-color:#168465!important}
+  body[data-view="home"] .project-lifecycle-grid>button:last-child{border-top-color:#53677e!important}
+}
