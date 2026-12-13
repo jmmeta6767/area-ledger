@@ -116,6 +116,19 @@ async function fixture(page,view,count){
     if(width===390&&mode==='browser'){
      await page.unroute('**/*');await page.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({status:200,contentType:'text/html',body:prepare(current,true)}):r.abort());await page.goto('http://area-ledger.test/');
       await fixture(page,'projects',0);
+      await page.evaluate(()=>{U.view='home';U.homePid='p';render()});
+      const send=page.locator('.scope-actions [data-act="handoverOpen"]');
+      assert.equal(await send.innerText(),'ส่งมอบงาน');
+      assert.equal(await send.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 101, 80)');
+      await send.click();
+      assert(await page.locator('#handoverError').isHidden());
+      await page.locator('#handoverDate').fill('');
+      await page.locator('[data-act="handoverConfirm"]').click();
+      assert(await page.locator('#handoverError').isVisible());
+      await page.evaluate(()=>{U.sheet={kind:'apPay',id:'pending-fixture'};render()});
+      await page.locator('[data-act="apPaySave"]').scrollIntoViewIfNeeded();
+      assert(await page.locator('[data-act="apPaySave"]').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));
+      await fixture(page,'projects',0);
       const beforeDelivery=await page.evaluate(()=>JSON.stringify(S));
       await page.locator('.project-hub-actions [data-act="handoverOpen"]').first().click();
       assert(await page.locator('#handoverDate').isVisible());

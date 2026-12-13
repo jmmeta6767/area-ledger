@@ -685,3 +685,21 @@ Shared screen interaction contract across ledger workspaces. */
   body[data-view="home"] .project-lifecycle-grid>button:nth-child(2){border-top-color:#168465!important}
   body[data-view="home"] .project-lifecycle-grid>button:last-child{border-top-color:#53677e!important}
 }
+
+@media screen {
+  body[data-view] #app button.handover-action,
+  body[data-view] button.handover-action[data-act="handoverOpen"] {
+    background:#116550!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+    min-height:46px!important;font-weight:700;border-radius:12px;border:0!important;
+  }
+  .home-scope .scope-actions>button.handover-action{flex-basis:100%}
+  #handoverError:empty{display:none!important}
+  body[data-view] .master-sheet.creditor-payment .field{margin:8px 0!important;gap:4px!important}
+  body[data-view] .master-sheet.creditor-payment .field label{margin:0!important;padding:0!important}
+  body[data-view] .master-sheet.creditor-payment .kv{padding:6px 0!important}
+  body[data-view] .master-sheet.creditor-payment .stack:has([data-act="apPaySave"]){
+    display:grid!important;grid-template-columns: minmax(0,1.6fr) minmax(0,1fr);gap:8px;
+    position:sticky;bottom:0;background:var(--surface,#fff);padding:8px 0;z-index:3;
+  }
+  .creditor-payment .stack button{min-width:0;min-height:46px;white-space:normal}
+}

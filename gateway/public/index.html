@@ -6514,13 +6514,20 @@ function canHandOver(p){
   return S.role==='owner'&&p&&(!p.status||p.status==='active'||p.status==='waiting');
 }
 function handoverButton(p){
-  return canHandOver(p)?'<button type="button" class="btn handover-action" data-act="handoverOpen" data-id="'+esc(p.id)+'" aria-label="ส่งมอบงาน '+esc(p.name)+'">ส่งมอบงาน</button>':'';
+  return canHandOver(p)?'<button type="button" class="handover-action" data-act="handoverOpen" data-id="'+esc(p.id)+'" aria-label="ส่งมอบงาน '+esc(p.name)+'">ส่งมอบงาน</button>':'';
 }
 function handoverPreview(p,date){
   if(!validIsoDate(date)||date>today()||p.startDate&&date<p.startDate)return 'ตรวจสอบวันที่ส่งมอบ';
-  var due=p.retDue||addYearsIso(date,2);
-  return (p.retAmt>0&&!p.retRecv?(p.retDue?'คงกำหนดรับคืนเดิม ':'ครบกำหนดรับคืนเงินประกัน ')+dstr(due)+' · ':'')+
-    'หลักประกันที่นับจากวันส่งมอบและยังไม่มีกำหนด จะครบ 2 ปีวันที่ '+dstr(addYearsIso(date,2));
+  var due=addYearsIso(date,2),existing=p.retAmt>0&&!p.retRecv&&p.retDue;
+  function fullDay(d){return new Date(d+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});}
+  var linked=(S.guarantees||[]).some(function(g){
+    return g.pid===p.id&&!g.returned&&!g.dueDate&&(!g.followupBase||g.followupBase==='delivery')&&g.method!=='หนังสือค้ำประกันธนาคาร'&&/ประกันสัญญา|ประกันผลงาน|เงินหัก\s*10%/.test(g.type||'');
+  });
+  var lines=[];
+  if(existing)lines.push('กำหนดรับคืนเงินประกันเดิม '+fullDay(existing));
+  if(linked&&existing!==due)lines.push('หลักประกันที่นับจากวันส่งมอบครบกำหนด '+fullDay(due));
+  else if(!existing&&p.retAmt>0&&!p.retRecv)lines.push('ครบกำหนดรับคืนเงินประกัน '+fullDay(due));
+  return lines.join(' · ')||'ส่งมอบวันที่ '+fullDay(date);
 }
 function handoverSheet(p){
   if(!canHandOver(p))return '<button class="btn" data-act="closeSheet">ปิด</button>';
@@ -6528,7 +6535,7 @@ function handoverSheet(p){
   return '<div class="handover-sheet"><h3>ส่งมอบงาน</h3><b>'+esc(p.name)+'</b>'+
     '<label for="handoverDate">วันที่ส่งมอบจริง</label><input type="date" id="handoverDate" max="'+today()+'" min="'+esc(p.startDate||'')+'" value="'+esc(date)+'" required>'+
     '<p id="handoverPreview" aria-live="polite">'+esc(handoverPreview(p,date))+'</p>'+
-    '<p>ย้ายไปกลุ่มส่งมอบแล้ว โดยไม่ปิดโครงการหรือบันทึกรับจ่ายเงิน</p>'+
+    '<p>ย้ายไป “ส่งมอบแล้ว” โครงการยังเปิดอยู่ ยอดรับจ่ายคงเดิม</p>'+
     '<div role="alert" id="handoverError"></div><div class="ledger-pair"><button class="btn" data-act="closeSheet">ยกเลิก</button><button class="btn pri" data-act="handoverConfirm" data-id="'+esc(p.id)+'">ยืนยันส่งมอบ</button></div></div>';
 }
 function saveHandover(id,date){
@@ -8454,7 +8461,7 @@ function sheetHtml(){
       '<div class="field"><label>มูลค่าเหมาตกลง (บาท)</label><input id="contractorAmount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="50000"></div>'+
       '<p class="muted">กำหนดชำระเมื่อส่งมอบ/จบโครงการ (ไม่มีวันครบกำหนดจนกว่าจะระบุจริง) · หากเคยบันทึกค่าเหมานี้ในรายจ่ายแล้ว ไม่ต้องสร้างซ้ำ</p>'+
       '<div class="stack"><button class="btn pri" data-act="contractorPackageSave" data-id="'+sh.pid+'">บันทึกค่าเหมาค้างจ่าย</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div>';
-  }else if(sh.kind==='apPay'){var apt=(S.tx||[]).find(function(x){return x.id===sh.id&&x.type==='out';});if(!apt){U.sheet=null;return '';}var aps=txPaymentState(apt);b='<h3>'+(apt.contractorPackage===true?'ช่างเบิกเงินค่างวด':'ชำระเจ้าหนี้')+'</h3><div class="muted">'+esc(apt.partner||apt.sub||apt.cat||'')+'</div><div class="kv"><span>ยอดสุทธิ</span><b>'+fmt(net(apt),1)+'</b></div><div class="kv"><span>จ่ายแล้ว</span><b>'+fmt(aps.paid,1)+'</b></div><div class="kv"><span>คงเหลือ</span><b class="out">'+fmt(aps.remain,1)+'</b></div><div class="field"><label>จำนวนที่จ่ายครั้งนี้</label><input id="apPayAmount" type="number" inputmode="decimal" min="0.01" step="0.01" max="'+aps.remain+'" value="'+aps.remain+'"></div><div class="field"><label>วันที่จ่าย</label><input id="apPayDate" type="date" value="'+today()+'"></div><div class="field"><label>ช่องทาง</label><select id="apPayMethod"><option value="transfer">โอน</option><option value="cash">เงินสด</option></select></div><div class="stack"><button class="btn pri" data-act="apPaySave" data-id="'+apt.id+'">บันทึกการชำระ</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div>';
+  }else if(sh.kind==='apPay'){var apt=(S.tx||[]).find(function(x){return x.id===sh.id&&x.type==='out';});if(!apt){U.sheet=null;return '';}var aps=txPaymentState(apt);b='<h3>'+(apt.contractorPackage===true?'ช่างเบิกเงินค่างวด':'ชำระเจ้าหนี้')+'</h3><div class="muted">'+esc(apt.partner||apt.sub||apt.cat||'')+'</div><div class="kv"><span>ยอดสุทธิ</span><b>'+fmt(net(apt),1)+'</b></div><div class="kv"><span>จ่ายแล้ว</span><b>'+fmt(aps.paid,1)+'</b></div><div class="kv"><span>คงเหลือ</span><b class="out">'+fmt(aps.remain,1)+'</b></div><div class="field"><label for="apPayAmount">จำนวนที่จ่ายครั้งนี้</label><input id="apPayAmount" type="number" inputmode="decimal" min="0.01" step="0.01" max="'+aps.remain+'" value="'+aps.remain+'"></div><div class="field"><label for="apPayDate">วันที่จ่าย</label><input id="apPayDate" type="date" value="'+today()+'"></div><div class="field"><label for="apPayMethod">ช่องทาง</label><select id="apPayMethod"><option value="transfer">โอน</option><option value="cash">เงินสด</option></select></div><div class="stack"><button class="btn pri" data-act="apPaySave" data-id="'+apt.id+'">บันทึกการชำระ</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div>';
   }else if(sh.kind==='tx'){
     var t=S.tx.find(function(x){return x.id===sh.id;});if(!t){U.sheet=null;return '';}
     var owner=S.role==='owner',d=dueInfo(t);
@@ -8865,7 +8872,7 @@ function sheetHtml(){
   }else if(sh.kind==='csv'){
     b='<h3>ข้อมูล CSV</h3><p class="muted" style="margin:4px 0 10px;font-size:.9rem">คัดลอกแล้ววางลงใน Excel หรือ Google Sheets</p><textarea class="csv" id="csvbox" readonly>'+esc(csvText())+'</textarea><div class="stack"><button class="btn pri" data-act="copyCsv">คัดลอก</button><button class="btn" data-act="closeSheet">ปิด</button></div>';
   }
-  return '<div class="scrim master-scrim'+(sh.kind==='proj'?' project-edit-scrim mobile-editor-scrim':((sh.kind==='profileEdit'||sh.kind==='feedback'||sh.kind==='expenseBatch')?' mobile-editor-scrim':''))+'" data-act="scrim"><div class="sheet master-sheet'+(sh.kind==='settings'?' settings-sheet':'')+(sh.kind==='googleWorkspace'?' google-workspace-sheet':'')+(sh.kind==='proj'?' project-sheet':'')+(sh.kind==='profileEdit'?' profile-editor-sheet':'')+(sh.kind==='feedback'?' feedback-editor-sheet':'')+(sh.kind==='expenseBatch'?' expense-review-sheet':'')+((sh.kind==='quote'||sh.kind==='bizdoc')?' document-sheet':'')+(sh.kind==='billPay'?' payment-sheet':'')+(sh.kind==='accounting'?' accounting-sheet':'')+(anim?' up':'')+'" role="dialog" aria-modal="true"><div class="master-sheet-handle" aria-hidden="true"></div>'+b+'</div></div>';
+  return '<div class="scrim master-scrim'+(sh.kind==='proj'?' project-edit-scrim mobile-editor-scrim':((sh.kind==='profileEdit'||sh.kind==='feedback'||sh.kind==='expenseBatch')?' mobile-editor-scrim':''))+'" data-act="scrim"><div class="sheet master-sheet'+(sh.kind==='settings'?' settings-sheet':'')+(sh.kind==='googleWorkspace'?' google-workspace-sheet':'')+(sh.kind==='proj'?' project-sheet':'')+(sh.kind==='profileEdit'?' profile-editor-sheet':'')+(sh.kind==='feedback'?' feedback-editor-sheet':'')+(sh.kind==='expenseBatch'?' expense-review-sheet':'')+((sh.kind==='quote'||sh.kind==='bizdoc')?' document-sheet':'')+(sh.kind==='apPay'?' creditor-payment':'')+(sh.kind==='billPay'?' payment-sheet':'')+(sh.kind==='accounting'?' accounting-sheet':'')+(anim?' up':'')+'" role="dialog" aria-modal="true"><div class="master-sheet-handle" aria-hidden="true"></div>'+b+'</div></div>';
 }
 function csvText(){
   var rows=[['วันที่','ประเภท','หมวด','รายละเอียด','โครงการ','คู่ค้า','จำนวนเงิน','ก่อน VAT','VAT','หัก ณ ที่จ่าย','สุทธิ','สถานะ','ช่องทางชำระ','ครบกำหนด','หมายเหตุ']];
