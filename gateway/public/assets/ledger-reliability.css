@@ -622,3 +622,17 @@ Shared screen interaction contract across ledger workspaces. */
  @media(prefers-reduced-motion:reduce) {body[data-view] :is(.app-topbar-action,.app-menu-btn,.mitem,.btn,.nav button) {transition:none!important;animation:none!important}body[data-view] {scroll-behavior:auto}}
  @media(forced-colors:active) {body[data-view] [aria-pressed="true"] {outline:2px solid Highlight;outline-offset:-3px}}
 }
+
+@media screen {
+  body[data-view] .app-drawer :is(button,div,details)[hidden]{display:none!important}
+  .ledger-menu-search{padding:10px 2px 2px}
+  .ledger-menu-search input{display:block;width:100%;min-width:0;min-height:46px;padding:8px 12px;border:1px solid #8496ac;border-radius:12px;font:inherit;font-size:16px;background:var(--surface,#fff);color:var(--ink,#142e4b)}
+  .ledger-menu-search [role=status]:not(:empty){padding:8px 4px;color:var(--ink,#142e4b);font-size:14px}
+  body[data-view] .app-drawer-docs button{min-height:44px;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+  body[data-view] .mtabs button{white-space:normal!important;overflow-wrap:anywhere;line-height:1.45}
+  body[data-view] .mtabs button:focus-visible{outline-offset:-3px}
+}
+@media screen and (max-width:768px){
+  body[data-view] :is(#listQuickSearch,#projectHubSearch,#boqQuickFind,#docQuickSearch,#guaranteeQuickSearch){min-width:0;min-height:44px;font-size:16px!important}
+  body[data-view] :is(#listQuickClear,#projectHubClear,.boq-clear-btn,#docQuickClear){min-height:44px;min-width:44px}
+}

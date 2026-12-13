@@ -19,6 +19,7 @@ const all=['accounting','contract','house-materials','documents','boq','overview
     const u=new URL(route.request().url());
     if(u.hostname!=='ledger-icons.test')return route.abort();
     if(u.pathname==='/')return route.fulfill({status:200,contentType:'text/html;charset=utf-8',body:html});
+    if(u.pathname==='/assets/ledger-reliability.css')return route.fulfill({status:200,contentType:'text/css',body:fs.readFileSync(path.join(web,'assets/ledger-reliability.css'),'utf8')});
     if(u.pathname==='/assets/area-ledger-menu-icons.css')return route.fulfill({status:200,contentType:'text/css',body:css});
     if(u.pathname==='/assets/area-ledger-menu-icons.webp')return route.fulfill({status:200,contentType:'image/webp',body:image});
     return route.abort();
@@ -40,6 +41,18 @@ const all=['accounting','contract','house-materials','documents','boq','overview
    assert(state.sprite.includes('area-ledger-menu-icons.webp'),'real WebP must be loaded via CSS');
    assert(state.scroll<=state.client+1,'page must not overflow '+width+': '+JSON.stringify(state));
    assert(state.drawerRight<=width+2&&state.drawerLeft>=-2,'menu fits device '+width);
+   const search=page.locator('#ledgerMenuSearch');
+   await search.fill('ค่าแรง');
+   assert(await page.locator('.app-drawer [data-act="payrollOpen"]').isVisible());
+   await search.fill('สำรองข้อมูล');
+   assert(await page.locator('.app-drawer [data-act="settings"]').isVisible());
+   await search.fill('xyz12345');
+   assert.equal(await page.locator('.app-drawer-menu button:visible').count(),0);
+   assert.match(await page.locator('.ledger-menu-search [role=status]').innerText(),/ไม่พบ/);
+   await search.fill('นั่งร้าน');
+   assert(await page.locator('.area-shortcuts-grid [data-q="นั่งร้าน"]').isVisible());
+   await search.fill('');
+   assert(await page.locator('.area-shortcuts').evaluate(el=>el.open));
    await page.locator('[data-act="menuExpenseShortcut"][data-cat="ค่าเช่าอื่นๆ"]').first().click();
    const nav=await page.evaluate(()=>({view:U.view,cat:U.filter.cat,type:U.filter.type,open:U.appMenu}));
    assert.deepEqual(nav,{view:'list',cat:'ค่าเช่าอื่นๆ',type:'out',open:false},'equipment shortcut routes to existing expense filter');

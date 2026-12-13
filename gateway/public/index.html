@@ -6120,7 +6120,7 @@ function vHome(){
 
 
 var hf=U.homeFilter||'all',cnt={all:all.length,in:inCount,out:outCount,pend:inW.length+outW.length};
-  h+='<div class="mtabs">'+[['all','ทั้งหมด'],['in','รับเงิน'],['out','จ่ายเงิน'],['pend','ค้าง']].map(function(x){return '<button class="'+(hf===x[0]?'on':'')+'" aria-pressed="'+(hf===x[0]?'true':'false')+'" data-act="homeFilter" data-v="'+x[0]+'">'+x[1]+' ('+cnt[x[0]]+')</button>';}).join('')+'</div>';
+  h+='<div class="mtabs" role="group" aria-label="กรองรายการล่าสุด">'+[['all','ทั้งหมด'],['in','รับเงิน'],['out','จ่ายเงิน'],['pend','ค้าง']].map(function(x){return '<button class="'+(hf===x[0]?'on':'')+'" aria-pressed="'+(hf===x[0]?'true':'false')+'" data-act="homeFilter" data-v="'+x[0]+'">'+x[1]+' ('+cnt[x[0]]+')</button>';}).join('')+'</div>';
 
   var list=all.filter(function(t){return hf==='all'||(hf==='pend'?txOutstandingNet(t)>.01:t.type===hf);}).sort(function(a,b){var ad=a.date||'',bd=b.date||'';if(!ad&&!bd)return 0;if(!ad)return 1;if(!bd)return -1;return ad<bd?1:-1;});
   if(!list.length)return h+'<div class="empty" role="status">'+(all.length?'ไม่พบรายการตามตัวกรองนี้<br><button class="btn" data-act="homeFilter" data-v="all">แสดงรายการทั้งหมด</button>':'ยังไม่มีรายการ<br><button class="btn" data-act="newTx">เพิ่มรายการแรก</button>')+'</div>';
@@ -6208,7 +6208,7 @@ function vList(){
   h+='<div class="list-status-tabs">'+[['all','ทุกสถานะ'],['pending','ค้าง'],['paid','ชำระครบ']].map(function(x){return '<button class="'+(fs===x[0]?'on':'')+'" data-act="fstatus" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div>';
   h+='<div class="list-audit-summary"><div><small>ค่าของ · '+audit.materialCount+' รายการ</small><b>'+fmt(audit.material,true)+'</b></div><div><small>ค่าแรง · '+audit.laborCount+' รายการ</small><b>'+fmt(audit.labor,true)+'</b></div><div><small>หมวดอื่น · '+audit.otherCount+' รายการ</small><b>'+fmt(audit.other,true)+'</b></div><div class="'+(audit.review?'warn':'')+'"><small>ควรรีเช็คหมวด</small><b>'+audit.review+' รายการ</b></div></div>';
   h+='<div class="list-audit-tabs">'+[['','ทุกหมวด'],['material','ค่าของ'],['labor','ค่าแรง'],['other','หมวดอื่น'],['review','ต้องตรวจ']].map(function(x){return '<button class="'+(F.auditCat===x[0]?'on':'')+(x[0]==='review'&&audit.review?' warn':'')+'" data-act="listAuditCat" data-v="'+x[0]+'">'+x[1]+(x[0]==='review'&&audit.review?' '+audit.review:'')+'</button>';}).join('')+'</div>';
-  if(showSearch)h+='<div class="list-quick-search"><input id="listQuickSearch" type="search" inputmode="search" autocomplete="off" placeholder="ค้นหารายการ / ร้านค้า / โครงการ / วดป" value="'+esc(F.q||'')+'"><button id="listQuickClear" data-act="listQuickClear" style="'+(F.q?'':'display:none')+'">ล้าง</button></div><div class="list-quick-result" id="listQuickResult">'+visible.length+' รายการ</div>';
+  if(showSearch)h+='<div class="list-quick-search"><input id="listQuickSearch" type="search" aria-label="ค้นหารายการ ร้านค้า โครงการ หรือวันที่" inputmode="search" autocomplete="off" placeholder="ค้นหารายการ / ร้านค้า / โครงการ / วันที่" value="'+esc(F.q||'')+'"><button id="listQuickClear" data-act="listQuickClear" style="'+(F.q?'':'display:none')+'">ล้าง</button></div><div class="list-quick-result" id="listQuickResult" aria-live="polite" aria-atomic="true">'+visible.length+' รายการ</div>';
   h+='<details class="list-filter-fold"'+((U.listFilterOpen||activeAdvanced)?' open':'')+'><summary><span>ตัวกรองเพิ่มเติม<small>โครงการ · หมวด · รายละเอียด'+(activeAdvanced?' · ใช้อยู่ '+activeAdvanced:'')+'</small></span></summary><div class="list-filter-body"><div class="master-list-selects">'+
    '<select data-f="fpid" aria-label="กรองตามโครงการ"><option value="">ทุกโครงการ</option>'+S.projects.map(function(p){return '<option value="'+p.id+'"'+(F.pid===p.id?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select>'+
    '<select data-f="fcat" aria-label="กรองตามหมวด"><option value="">ทุกหมวด</option>'+CAT_OUT.concat(CAT_IN).filter(function(c,i,a){return a.indexOf(c)===i;}).map(function(c){return '<option'+(F.cat===c?' selected':'')+'>'+c+'</option>';}).join('')+'</select></div>';
@@ -6557,7 +6557,7 @@ function vProjects(){
   h+='<div class="project-status-tabs">'+[
     ['current','กำลังทำ',counts.current],['delivered','ส่งมอบ',counts.delivered],['closed','ปิด',counts.closed],['all','ทั้งหมด',counts.all]
   ].map(function(x){return '<button class="'+(status===x[0]?'on':'')+'" data-act="projectHubStatus" data-v="'+x[0]+'">'+x[1]+' <span>'+x[2]+'</span></button>';}).join('')+'</div>';
-  if(showSearch)h+='<div class="project-hub-search"><input id="projectHubSearch" type="search" inputmode="search" autocomplete="off" placeholder="ค้นหาชื่อโครงการ / สถานที่ / ลูกค้า" value="'+esc(query)+'"><button id="projectHubClear" data-act="projectHubClear" style="'+(query?'':'display:none')+'">ล้าง</button></div>';
+  if(showSearch)h+='<div class="project-hub-search"><input id="projectHubSearch" type="search" aria-label="ค้นหาโครงการ สถานที่ หรือลูกค้า" inputmode="search" autocomplete="off" placeholder="ค้นหาชื่อโครงการ / สถานที่ / ลูกค้า" value="'+esc(query)+'"><button id="projectHubClear" data-act="projectHubClear" style="'+(query?'':'display:none')+'">ล้าง</button></div>';
   h+='<div class="project-hub-result" id="projectHubResult">'+visible+' / '+S.projects.length+' โครงการ</div>';
   h+='<div class="empty project-hub-empty" id="projectHubEmpty" style="'+(visible?'display:none':'')+'">ไม่พบโครงการในตัวกรองนี้</div>';
   ordered.forEach(function(p){
@@ -7447,7 +7447,7 @@ function vBoq(){
 
   if(!rows.length)return h+'<div class="empty boq-empty">ยังไม่มีรายการ BOQ ในโครงการนี้</div>';
 
-  if(showFind)h+='<div class="boq-find-shell"><div class="boq-search"><input id="boqQuickFind" type="search" inputmode="search" autocomplete="off" placeholder="ค้นหา BOQ / หมวด / ราคา" value="'+esc(q)+'">'+(q?'<button class="boq-clear-btn" data-act="boqQuickClear">ล้าง</button>':'')+'</div><div id="boqQuickCount" class="boq-find-count">'+(tokens.length?'พบ <b>'+matched.length+'</b> จาก '+rows.length+' รายการ':'ทั้งหมด '+rows.length+' รายการ')+'</div></div>';
+  if(showFind)h+='<div class="boq-find-shell"><div class="boq-search"><input id="boqQuickFind" type="search" aria-label="ค้นหา BOQ หมวด หรือราคา" inputmode="search" autocomplete="off" placeholder="ค้นหา BOQ / หมวด / ราคา" value="'+esc(q)+'">'+(q?'<button class="boq-clear-btn" data-act="boqQuickClear">ล้าง</button>':'')+'</div><div id="boqQuickCount" aria-live="polite" aria-atomic="true" class="boq-find-count">'+(tokens.length?'พบ <b>'+matched.length+'</b> จาก '+rows.length+' รายการ':'ทั้งหมด '+rows.length+' รายการ')+'</div></div>';
 
   var lastSec='',sectionNo=0,sectionId='';
   boqDisplayRows.forEach(function(x,di){
@@ -7649,7 +7649,7 @@ function vGuarantees(){
   h+='<div class="guarantee-mobile-tabs" role="group" aria-label="กรองสถานะหลักประกัน">'+[
     ['all','ทั้งหมด',counts.all],['action','≤30 วัน',counts.action],['near','31–90 วัน',counts.near],['wait','รอ',counts.wait],['done','รับคืนแล้ว',counts.done]
   ].map(function(x){return '<button data-act="guaranteeFilter" aria-pressed="'+(gf===x[0]?'true':'false')+'" data-v="'+x[0]+'" class="'+(gf===x[0]?'on':'')+'">'+x[1]+' <span>'+x[2]+'</span></button>';}).join('')+'</div>';
-  h+='<div class="guarantee-register-head"><span><b>ทะเบียนหลักประกัน</b><small id="guaranteeShownCount">'+shown.length+' รายการ</small></span></div><div class="guarantee-register-tools"><input id="guaranteeQuickSearch" type="search" inputmode="search" autocomplete="off" aria-label="ค้นหาโครงการหรือรายการหลักประกัน" placeholder="ค้นชื่อโครงการ / ผู้ถือ" value="'+esc(U.guaranteeQuery||'')+'"><button id="guaranteeQuickClear" data-act="guaranteeQuickClear" aria-label="ล้างคำค้น" style="'+(U.guaranteeQuery?'':'display:none')+'">ล้าง</button><button data-act="exportGuarantees" aria-label="ส่งออกทะเบียนหลักประกันเป็น CSV">ส่งออก CSV</button></div>';
+  h+='<div class="guarantee-register-head"><span><b>ทะเบียนหลักประกัน</b><small id="guaranteeShownCount" aria-live="polite" aria-atomic="true">'+shown.length+' รายการ</small></span></div><div class="guarantee-register-tools"><input id="guaranteeQuickSearch" type="search" inputmode="search" autocomplete="off" aria-label="ค้นหาโครงการหรือรายการหลักประกัน" placeholder="ค้นชื่อโครงการ / ผู้ถือ" value="'+esc(U.guaranteeQuery||'')+'"><button id="guaranteeQuickClear" data-act="guaranteeQuickClear" aria-label="ล้างคำค้น" style="'+(U.guaranteeQuery?'':'display:none')+'">ล้าง</button><button data-act="exportGuarantees" aria-label="ส่งออกทะเบียนหลักประกันเป็น CSV">ส่งออก CSV</button></div>';
   h+='<div class="empty" id="guaranteeEmpty" style="'+(shown.length?'display:none':'')+'">ไม่มีรายการในตัวกรองนี้</div>';
   filtered.forEach(function(g){
     var p=proj(g.pid),bucket=guaranteeMobileBucket(g),cash=g.method==='เงินสด/โอน',show=guaranteeQueryMatch(g,U.guaranteeQuery);
@@ -8093,14 +8093,14 @@ function vDocList(){
   var kind=U.docListKind||'quote',projectFilter=U.docProjectPid||'',projectName=projectFilter?pname(projectFilter):'',filter=kind==='bill'?(U.docBillFilter||'all'):'all';
   var scoped=docKindList(kind).filter(function(q){return (!projectFilter||q.pid===projectFilter||q.project===projectName)&&(kind!=='bill'||docBillFilterMatch(q,filter));}).slice().sort(function(a,b){return (a.date||'')<(b.date||'')?1:-1;});
   var list=scoped.filter(function(d){return docQueryMatch(d,kind,U.docQuery);}),label=docKindLabel(kind),act=kind==='bill'?'newBill':kind==='receipt'?'newReceipt':'newQuote',showSearch=scoped.length>=8||!!U.docQuery;
-  var h='<section class="doc-list-mobile"><div class="doc-list-head compact"><div><small>'+(projectFilter?esc(projectName):'เอกสารธุรกิจ')+'</small><h2>'+label+'</h2><span id="docShownCount">'+list.length+' ฉบับ</span></div><button class="doc-new-compact" data-act="'+act+'"'+(projectFilter?' data-pid="'+projectFilter+'"':'')+'>+ สร้าง</button></div>';
+  var h='<section class="doc-list-mobile"><div class="doc-list-head compact"><div><small>'+(projectFilter?esc(projectName):'เอกสารธุรกิจ')+'</small><h2>'+label+'</h2><span id="docShownCount" aria-live="polite" aria-atomic="true">'+list.length+' ฉบับ</span></div><button class="doc-new-compact" data-act="'+act+'"'+(projectFilter?' data-pid="'+projectFilter+'"':'')+'>+ สร้าง</button></div>';
   if(S.projects.length>1)h+='<label class="doc-project-filter"><span>โครงการ</span><select id="docProjectFilter"><option value="">ทุกโครงการ</option>'+S.projects.map(function(p){return '<option value="'+p.id+'"'+(projectFilter===p.id?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select></label>';
   if(kind==='bill'){
     var allScoped=docKindList('bill').filter(function(q){return !projectFilter||q.pid===projectFilter||q.project===projectName;}),fc={all:allScoped.length,open:0,overdue:0,paid:0};
     allScoped.forEach(function(b){if(docBillFilterMatch(b,'open'))fc.open++;if(docBillFilterMatch(b,'overdue'))fc.overdue++;if(docBillFilterMatch(b,'paid'))fc.paid++;});
     h+='<div class="doc-bill-tabs">'+[['all','ทั้งหมด'],['open','ค้างรับ'],['overdue','เลยกำหนด'],['paid','รับครบ']].map(function(x){return '<button data-act="docBillFilter" data-v="'+x[0]+'" class="'+(filter===x[0]?'on':'')+'">'+x[1]+' <span>'+fc[x[0]]+'</span></button>';}).join('')+'</div>';
   }
-  if(showSearch)h+='<div class="doc-quick-search"><input id="docQuickSearch" type="search" inputmode="search" autocomplete="off" placeholder="ค้นหาเลขที่ / ลูกค้า / โครงการ" value="'+esc(U.docQuery||'')+'"><button id="docQuickClear" data-act="docQuickClear" style="'+(U.docQuery?'':'display:none')+'">ล้าง</button></div>';
+  if(showSearch)h+='<div class="doc-quick-search"><input id="docQuickSearch" type="search" aria-label="ค้นหาเลขที่เอกสาร ลูกค้า หรือโครงการ" inputmode="search" autocomplete="off" placeholder="ค้นหาเลขที่ / ลูกค้า / โครงการ" value="'+esc(U.docQuery||'')+'"><button id="docQuickClear" data-act="docQuickClear" style="'+(U.docQuery?'':'display:none')+'">ล้าง</button></div>';
   h+='<div class="empty" id="docListEmpty" style="'+(list.length?'display:none':'')+'">ไม่พบ'+label+'ในตัวกรองนี้</div><div class="doc-mobile-register">';
   scoped.forEach(function(q){var calc=docCalc(q),st=kind==='bill'?billStatus(q):null,show=docQueryMatch(q,kind,U.docQuery),sm=kind==='bill'?billPaymentSummary(q):null;h+='<div class="doc-mobile-row" data-doc-search="'+esc(docSearchText(q,kind))+'" style="'+(show?'':'display:none')+'"><button class="doc-mobile-main" data-act="docView" data-kind="'+kind+'" data-id="'+q.id+'"><span><b>'+esc(q.no||'-')+'</b><small>'+esc(q.customer||'-')+(q.project?' · '+esc(q.project):'')+'</small><em>'+dstr(q.date)+'</em></span><span><strong>'+fmt(calc.total)+'</strong>'+(st?'<small class="doc-status '+st.cls+'">'+esc(st.text)+'</small>':'<small>เปิดเอกสาร ›</small>')+'</span></button>'+(kind==='bill'&&sm.remain>.01?'<button class="doc-mobile-pay" data-act="billPay" data-id="'+q.id+'">รับเงิน</button>':'')+'</div>';});
   return h+'</div></section>';
@@ -9055,6 +9055,37 @@ function vProfile(){
   });
   return h+'</section>';
 }
+// Search only rendered actions so role-specific menus stay scoped.
+function filterLedgerMenu(input){
+  var drawer=input.closest('.app-drawer'), terms=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean), count=0;
+  var synonyms={payrollOpen:'ค่าแรง เงินเดือน payroll ลงเวลา เบิกเงิน คนงาน',settings:'สำรองข้อมูล กู้คืน backup google drive ซิงก์',boq:'ถอดแบบ ประมาณราคา ocr',due:'ลูกหนี้ เจ้าหนี้ ค้างชำระ',list:'รายการ รับจ่าย บัญชี',newTx:'บันทึกรายรับ บันทึกรายจ่าย',projects:'หน้างาน งบประมาณ'};
+  var shortcuts=drawer.querySelector('.area-shortcuts');
+  if(terms.length&&!shortcuts.hasAttribute('data-before-search'))shortcuts.dataset.beforeSearch=String(shortcuts.open);
+  drawer.querySelectorAll('.app-drawer-menu>button,.area-shortcuts-grid button,.app-drawer-docs button,.app-drawer-quick button').forEach(function(button){
+    var key=button.dataset.v||button.dataset.act;
+    var text=(button.textContent+' '+(synonyms[key]||'')).toLowerCase();
+    button.hidden=!terms.every(function(term){return text.includes(term);});
+    if(!button.hidden)count++;
+  });
+  drawer.querySelectorAll('.app-drawer-group-label').forEach(function(label){
+    var next=label.nextElementSibling;
+    while(next&&next.matches('button[hidden]'))next=next.nextElementSibling;
+    label.hidden=!next||!next.matches('button');
+  });
+  drawer.querySelectorAll('.area-shortcuts,.app-drawer-docs,.app-drawer-quick').forEach(function(section){
+    section.hidden=!section.querySelector('button:not([hidden])');
+  });
+  if(terms.length)shortcuts.open=!shortcuts.hidden;
+  else if(shortcuts.hasAttribute('data-before-search')){
+    shortcuts.open=shortcuts.dataset.beforeSearch==='true';
+    delete shortcuts.dataset.beforeSearch;
+  }
+  drawer.querySelector('[role="status"]').textContent=!terms.length?'':count?'พบ '+count+' เมนู':'ไม่พบเมนู ลองใช้คำสั้นลงหรือล้างคำค้น';
+  drawer.scrollTop=0;
+}
+document.addEventListener('input',function(e){
+  if(e.target.id==='ledgerMenuSearch')filterLedgerMenu(e.target);
+});
 function appMenuHtml(){
   if(!U.appMenu)return '';
   var due=urgentCount(),gDue=(S.guarantees||[]).filter(function(g){var s=guaranteeRecordStatus(g);return !g.returned&&(s.key==='ready'||s.key==='near');}).length;
@@ -9100,6 +9131,7 @@ function appMenuHtml(){
   }
   return '<div class="app-drawer-wrap"><button class="app-drawer-scrim" data-act="appMenuClose" aria-label="ปิดเมนู"></button><aside class="app-drawer" role="dialog" aria-modal="true" aria-label="เมนูหลัก">'+
     '<div class="app-drawer-head"><div class="app-drawer-logo">AREA</div><div><b>AREA MAIBAB</b><small>บัญชีหน้างาน</small></div><button data-act="appMenuClose" aria-label="ปิด">×</button></div>'+
+    '<div class="ledger-menu-search"><input id="ledgerMenuSearch" type="search" autocomplete="off" aria-label="ค้นหาเมนูและทางลัด" placeholder="ค้นหาเมนู เช่น ค่าแรง หรือ BOQ"><div role="status" aria-live="polite"></div></div>'+
     '<div class="app-drawer-menu">'+groups.map(function(g){return '<div class="app-drawer-group-label"><span>'+g.label+'</span><small>'+g.hint+'</small></div>'+g.items.map(itemHtml).join('');}).join('')+'</div>'+extraHtml+
     '<div class="app-drawer-docs"><b>สร้างเอกสารด่วน</b><div><button data-act="drawerDocList" data-kind="quote">'+ic('quote')+'<span>ใบเสนอราคา</span></button><button data-act="drawerDocList" data-kind="bill">'+ic('bill')+'<span>ใบวางบิล</span></button><button data-act="drawerDocList" data-kind="receipt">'+ic('receipt')+'<span>ใบเสร็จ</span></button></div></div>'+
     '<div class="app-drawer-quick"><button data-act="newTx">'+ic('plus')+'<span>เพิ่มรายการ</span></button><button data-act="settings">'+ic('settings')+'<span>ตั้งค่า / ระบบ</span></button></div>'+
@@ -9563,7 +9595,7 @@ document.addEventListener('click',function(e){
   else if(a==='homePending'){var hpr=U.homePid==='__all'?null:(proj(U.homePid)||S.projects[0]);U.filter={type:v||'in',pid:hpr?hpr.id:'',cat:'',sub:'',status:'pending',paidOnly:false,q:''};go('list');}
   else if(a==='homeExpense'){var hpe=U.homePid==='__all'?null:(proj(U.homePid)||S.projects[0]);U.filter={type:'out',pid:hpe?hpe.id:'',cat:'',sub:'',status:'all',paidOnly:false,q:''};go('list');}
   else if(a==='clearPaidFilter'){U.filter.paidOnly=false;U.filter.status='all';render();}
-  else if(a==='homeFilter'){U.homeFilter=v||'all';render();}
+  else if(a==='homeFilter'){U.homeFilter=v||'all';render();var selectedFilter=document.querySelector('.mtabs button.on');if(selectedFilter)selectedFilter.focus({preventScroll:true});}
   else if(a==='guaranteeFilter'){U.guaranteeFilter=v||'all';saveNavSession();render();}
   else if(a==='projectGuarantees'){U.guaranteeProjectPid=id;U.guaranteeFilter='all';go('guarantees');}
   else if(a==='clearGuaranteeProject'){U.guaranteeProjectPid='';render();}
