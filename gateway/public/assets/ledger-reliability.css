@@ -671,3 +671,10 @@ Shared screen interaction contract across ledger workspaces. */
  #handoverError:not(:empty){padding:8px;color:#902412;background:#fff1eb}
  .handover-sheet .btn{min-width:0;min-height:48px;white-space:normal}
 }
+@media screen{
+  body[data-view="home"] .master-ref-body>.handover-action{width:100%;min-height:46px!important;margin-top:8px;background:#116550!important;color:white!important;border:1px solid #86d6be!important;border-radius:12px;font-weight:700}
+  body[data-view="home"] .project-lifecycle-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+  body[data-view="home"] .project-lifecycle-grid>button{padding:8px 5px;white-space:normal;overflow-wrap:anywhere;border-top:3px solid #e9ad26!important}
+  body[data-view="home"] .project-lifecycle-grid>button:nth-child(2){border-top-color:#168465!important}
+  body[data-view="home"] .project-lifecycle-grid>button:last-child{border-top-color:#53677e!important}
+}
