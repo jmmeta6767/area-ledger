@@ -662,3 +662,12 @@ Shared screen interaction contract across ledger workspaces. */
  .ledger-budget[open]>summary em:after{content:" ▴"}
  .ledger-budget>summary strong{clear:both;overflow-wrap:anywhere}
 }
+@media screen{
+ body[data-view] :is(.project-command-grid,.project-hub-actions) button.handover-action{grid-column:1/-1!important;min-height:46px!important;background:#116550!important;color:#fff!important;border:0!important;border-radius:12px;font-weight:700}
+ .handover-sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px;overflow-wrap:anywhere;line-height:1.55}
+ .handover-sheet :is(h3,p){margin:0}
+ .handover-sheet input{box-sizing:border-box;min-width:0;width:100%;font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink);background:var(--surface)}
+ #handoverPreview{padding:12px;border-radius:12px;background:#edf5ff;color:#183f67;font-size:14px}
+ #handoverError:not(:empty){padding:8px;color:#902412;background:#fff1eb}
+ .handover-sheet .btn{min-width:0;min-height:48px;white-space:normal}
+}

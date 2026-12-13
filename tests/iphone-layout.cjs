@@ -105,6 +105,19 @@ async function fixture(page,view,count){
         const x=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
         assert(x<=1,'real banking CSS overflow at '+v+': '+x);
       }
+      await fixture(page,'projects',0);
+      const beforeDelivery=await page.evaluate(()=>JSON.stringify(S));
+      await page.locator('.project-hub-actions [data-act="handoverOpen"]').first().click();
+      assert(await page.locator('#handoverDate').isVisible());
+      assert(await page.evaluate(()=>document.querySelector('.handover-sheet').scrollWidth<=document.querySelector('.handover-sheet').clientWidth+1));
+      await page.locator('.handover-sheet [data-act="closeSheet"]').click();
+      assert.equal(await page.evaluate(()=>JSON.stringify(S)),beforeDelivery);
+      await fixture(page,'project',0);
+      await page.locator('[data-act="handoverOpen"]').first().click();
+      await page.locator('#handoverDate').fill('2026-01-01');
+      await page.locator('[data-act="handoverConfirm"]').click();
+      assert.equal(await page.evaluate(()=>proj('p').status),'delivered');
+      assert.equal(await page.evaluate(()=>proj('p').deliveryDate),'2026-01-01');
       await fixture(page,'add',0);
       const touch=await page.evaluate(()=>{
         const nav=document.querySelector('.nav button');

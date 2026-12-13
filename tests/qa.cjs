@@ -343,6 +343,34 @@ reset();test('v343 dashboard pin safely merges UI metadata after stale-tab confl
 reset();test('v344 due page shows positive outstanding and partial-payment remainder',()=>{c.S.tx=[{id:'d344',pid:'p',type:'out',amount:100,date:c.today(),due:c.addDays(7),cat:'ค่าแรง',sub:'วิศวะคุมงาน',paid:false,pay:'transfer',payments:[{id:'pay344',date:c.today(),amount:40,pay:'transfer'}]}];const out=c.vDue();assert(out.includes('฿60'));assert(!out.includes('−60'));assert(out.includes('วิศวะคุมงาน'))});
 reset();test('v345 mobile bugfix keeps frozen storage and clean dashboard contract',()=>{assert(code.includes("APP_RELEASE=800"));assert(code.includes("sw.js?v=800"));assert.equal(c.KEY,'site-ledger-v1');assert.equal(c.IDB_NAME,'site-ledger-db');assert(!c.vHome().includes('Owner Operations 1.1'))});
 
+function openHandover(){
+  c.U.view='projects';c.directAction({getAttribute:k=>({'data-act':'handoverOpen','data-id':'p'})[k]});
+}
+reset();test('project handover confirms once, preserves money and switches to delivered',()=>{
+  c.S.tx=[{id:'keep',pid:'p',type:'out',amount:50,paid:true,date:c.today()}];
+  c.S.guarantees=[{pid:'p',id:'g1',type:'ประกันผลงาน',followupBase:'delivery'},{pid:'p',id:'g2',type:'ประกันสัญญา',dueDate:'2031-02-01'},{pid:'p',id:'g3',type:'ประกันผลงาน',returned:true}];
+  const money=JSON.stringify(c.S.tx),day=c.addDays(-3);
+  assert(c.vProjects().includes('handoverOpen'));assert(c.vProject().includes('handoverOpen'));
+  openHandover();assert(c.sheetHtml().includes('handoverConfirm'));
+  assert.equal(c.saveHandover('p',day),'');assert.equal(c.proj('p').status,'delivered');
+  assert.equal(c.proj('p').deliveryDate,day);assert.equal(c.U.projectHubStatus,'delivered');
+  assert.equal(c.S.guarantees[0].dueDate,c.addYearsIso(day,2));
+  assert.equal(c.S.guarantees[1].dueDate,'2031-02-01');assert(!c.S.guarantees[2].dueDate);
+  assert.equal(JSON.stringify(c.S.tx),money);assert(c.saveHandover('p',day));assert(!c.handoverButton(c.proj('p')));
+});
+reset();test('handover rejects future, invalid, early, stale, closed and foreman requests',()=>{
+  c.proj('p').startDate=c.addDays(-2);openHandover();
+  for(const date of ['', '2025-02-30', c.addDays(-3),c.addDays(1)])assert(c.saveHandover('p',date));
+  c.proj('p').contract=2000;assert(c.saveHandover('p',c.today()));
+  c.S.role='foreman';assert(!c.handoverButton(c.proj('p')));assert(c.saveHandover('p',c.today()));
+  c.S.role='owner';c.proj('p').status='closed';assert(!c.handoverButton(c.proj('p')));
+});
+reset();test('handover restores original status and guarantees on storage failure',()=>{
+  c.S.guarantees=[{pid:'p',id:'g1',type:'ประกันผลงาน'}];openHandover();
+  const before=JSON.stringify(c.S);fail=true;
+  try{assert(c.saveHandover('p',c.today()));assert.equal(JSON.stringify(c.S),before);}finally{fail=false;}
+});
+reset();c.U.view='home';c.U.projectHubStatus='current';
 reset();test('cash and project margins remain distinct, including missing contracts',()=>{
   c.S.tx=[{id:'exp',pid:'p',type:'out',amount:1250,paid:false,cat:'ค่าของ'}];
   assert(c.cashOverview(100,40).includes('฿60.00'));
