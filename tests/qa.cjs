@@ -1117,7 +1117,14 @@ reset();test('Facebook-inspired app bar keeps menu and real add, search and due 
 reset();test('Facebook-style profile menu floats over the cover with working edit search and share actions',()=>{const bar=c.appTopBar('โปรไฟล์บริษัท');assert(bar.includes('profile-overlay-topbar'));assert(bar.includes('data-act="appMenu"'));assert(bar.includes('data-act="profileEdit"'));assert(bar.includes('data-act="openList"'));assert(bar.includes('data-act="profileShareCompany"'));assert(!bar.includes('data-act="newTx"'));assert(html.includes('body.view-profile .app-social-topbar{position:absolute'));assert(html.includes('body.view-profile .app-topbar-menu span{background:#fff}'));assert(html.includes("classList.toggle('view-profile',v==='profile')"));});
 reset();test('v1069 every screen uses a full-width Facebook-style app shell and keeps safe-area spacing',()=>{assert.match(html,/#app,#app\.nonav\{width:100%;max-width:none;min-width:0/);assert.match(html,/#app:not\(\.nonav\) main\{width:100%;max-width:none!important;min-width:0/);assert.match(html,/body\.force-mobile main,body\.force-desktop main\{width:100%!important;max-width:none!important/);assert(html.includes('body.view-profile #app main{padding-top:0!important;'));assert(html.includes('env(safe-area-inset-bottom,0px)'));assert(html.includes('.nav-in{width:100%;max-width:none;'));});
 
-reset();test('project dashboard building shortcut returns to the all-project overview',()=>{c.U.homePid='project-b';var markup=c.vHome();assert(markup.includes('class="master-ref-photo" data-act="dashSwitch" data-id="__all"'));assert(markup.includes('aria-label="กลับไปภาพรวมทุกโครงการ"'));assert(html.includes('.master-ref-photo>span.master-ref-building{display:grid!important;position:static!important'));var el={getAttribute:k=>k==='data-act'?'dashSwitch':k==='data-id'?'__all':null};assert.equal(c.directAction(el),true);assert.equal(c.U.homePid,'__all');assert.equal(storage.get('area-ledger-home-pid'),'__all');});
+reset();test('dashboard keeps one all-project shortcut and shows a picker only for unpinned projects',()=>{
+  c.U.homePid='p';c.S.ui.dashboardPids=['p','q'];
+  const markup=c.vHome();
+  assert.equal(markup.split('data-act="dashSwitch" data-id="__all"').length-1,1);
+  assert(!markup.includes('data-f="homePid"'));assert(!markup.includes('master-ref-more'));
+  assert(markup.includes('data-act="openProj" data-id="p"'));
+  c.S.ui.dashboardPids=[];assert(c.vHome().includes('data-f="homePid"'));
+  var el={getAttribute:k=>k==='data-act'?'dashSwitch':k==='data-id'?'__all':null};assert.equal(c.directAction(el),true);assert.equal(c.U.homePid,'__all');assert.equal(storage.get('area-ledger-home-pid'),'__all');});
 reset();test('home handover targets selected project and delivered shortcut clears search',()=>{
   c.U.homePid='__all';assert(!c.vHome().includes('data-act="handoverOpen"'));
   c.U.homePid='p';c.U.view='home';

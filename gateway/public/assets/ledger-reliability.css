@@ -672,7 +672,14 @@ Shared screen interaction contract across ledger workspaces. */
  .handover-sheet .btn{min-width:0;min-height:48px;white-space:normal}
 }
 @media screen{
-  body[data-view="home"] .master-ref-body>.handover-action{width:100%;min-height:46px!important;margin-top:8px;background:#116550!important;color:white!important;border:1px solid #86d6be!important;border-radius:12px;font-weight:700}
+  body[data-view="home"] .home-scope{display:grid;gap:10px;min-width:0;padding:12px;margin:8px 0 12px;border:1px solid var(--line,#d5e3f4);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#123558)}
+  .home-scope h2{font-size:1.05rem;margin:0;overflow-wrap:anywhere}
+  .home-scope select{width:100%;min-width:0;min-height:44px;font-size:16px;color:inherit;background:transparent;border:1px solid var(--line,#d5e3f4);border-radius:10px;padding:4px 8px}
+  .home-scope .scope-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .home-scope .scope-actions>*{flex:1 0 auto;display:grid;place-items:center;margin:0;min-height:46px;padding:6px 9px;font-size:14px;font-weight:600;border-radius:10px;background:#edf4fa;color:#153c65;border:0}
+  .home-scope .scope-actions>span{background:transparent;color:inherit}
+  body[data-view="home"] .scope-actions>.handover-action{background:#116550!important;color:#fff!important}
+  body[data-view="home"] .project-lifecycle-grid b span{display:none}
   body[data-view="home"] .project-lifecycle-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
   body[data-view="home"] .project-lifecycle-grid>button{padding:8px 5px;white-space:normal;overflow-wrap:anywhere;border-top:3px solid #e9ad26!important}
   body[data-view="home"] .project-lifecycle-grid>button:nth-child(2){border-top-color:#168465!important}
