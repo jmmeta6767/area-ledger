@@ -6616,10 +6616,10 @@ function vProjects(){
   var status=projectHubStatusValue(),showSearch=S.projects.length>=5;
   if(!showSearch)U.projectHubQuery='';
   var query=U.projectHubQuery||'',visible=ordered.filter(function(p){return projectHubMatch(p,query,status);}).length;
-  var h='<section class="project-directory-focus"><div class="project-list-toolbar"><div><b>เลือกโครงการ</b><small>แตะโครงการเพื่อดูรายละเอียด · BOQ และเพิ่มรายการอยู่ด้านล่างแต่ละใบ</small></div><button data-act="newProj">+ เพิ่มโครงการ</button></div>';
+  var h='<section class="project-directory-focus"><div class="project-list-toolbar"><div><b>เลือกโครงการ</b><small>แตะชื่อเพื่อดูรายละเอียด</small></div><button data-act="newProj">+ เพิ่มโครงการ</button></div>';
   if(!S.projects.length)return h+'<div class="empty">ยังไม่มีโครงการ</div></section>';
   h+='<div class="project-status-tabs">'+[
-    ['current','กำลังทำ',counts.current],['delivered','ส่งมอบ',counts.delivered],['closed','ปิด',counts.closed],['all','ทั้งหมด',counts.all]
+    ['current','กำลังทำ',counts.current],['delivered','ส่งมอบแล้ว',counts.delivered],['closed','ปิด',counts.closed],['all','ทั้งหมด',counts.all]
   ].map(function(x){return '<button class="'+(status===x[0]?'on':'')+'" data-act="projectHubStatus" data-v="'+x[0]+'">'+x[1]+' <span>'+x[2]+'</span></button>';}).join('')+'</div>';
   if(showSearch)h+='<div class="project-hub-search"><input id="projectHubSearch" type="search" aria-label="ค้นหาโครงการ สถานที่ หรือลูกค้า" inputmode="search" autocomplete="off" placeholder="ค้นหาชื่อโครงการ / สถานที่ / ลูกค้า" value="'+esc(query)+'"><button id="projectHubClear" data-act="projectHubClear" style="'+(query?'':'display:none')+'">ล้าง</button></div>';
   h+='<div class="project-hub-result" id="projectHubResult">'+visible+' / '+S.projects.length+' โครงการ</div>';
@@ -6627,6 +6627,7 @@ function vProjects(){
   ordered.forEach(function(p){
     var st=stats(p.id),budget=boqSummary(p.id),x=budget.pct,statusText=projectHubStatusText(p),key=projectHubStatusKey(p),alerts=projectHubAttention(p,st),show=projectHubMatch(p,query,status);
     h+='<article class="project-hub-card project-list-card" data-project-status="'+key+'" data-project-search="'+esc(projectHubSearchText(p))+'" style="'+(show?'':'display:none')+'"><button class="project-hub-main" data-act="openProj" data-id="'+p.id+'"><div class="project-hub-top"><div><b>'+esc(p.name)+'</b><small>'+esc(p.location||p.client||'ไม่ระบุสถานที่')+'</small></div><span class="mini-status">'+esc(statusText)+'</span></div>'+
+      (key==='delivered'?'<small class="delivery-stamp">'+(validIsoDate(p.deliveryDate)?'ส่งมอบเมื่อ '+esc(dstr(p.deliveryDate)):'ยังไม่ระบุวันส่งมอบ')+'</small>':'')+
       '<div class="bar '+barCls(x)+'"><i style="width:'+Math.min(100,x*100)+'%"></i></div>'+
       '<div class="project-hub-glance"><span class="project-budget-glance"><small>ใช้งบ BOQ</small><b>'+(budget.budget>0?Math.round(x*100)+'%':'—')+'</b><em>'+(budget.budget>0?'ต้นทุน '+fmt(budget.actual)+' / งบ '+fmt(budget.budget)+' · รวมค้างจ่าย':'ยังไม่มีงบ BOQ · เพิ่ม BOQ เพื่อคำนวณ')+'</em></span><span><small>รับแล้ว</small><b class="in">'+fmt(st.recd)+'</b></span><span><small>จ่ายแล้ว</small><b class="out">'+fmt(st.paidOut)+'</b></span></div>'+
       projectMarginLine(p)+
