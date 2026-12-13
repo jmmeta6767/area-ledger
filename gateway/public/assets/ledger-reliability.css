@@ -653,3 +653,12 @@ Shared screen interaction contract across ledger workspaces. */
  body[data-view] .ledger-summary>small,.due-urgent-head small:last-child{display:block;font-size:13px;margin-top:6px;line-height:1.5}
  @media(max-width:370px){body[data-view] .ledger-summary.ledger-pair,body[data-view] .ledger-summary>.ledger-pair{grid-template-columns:1fr}}
 }
+@media screen {
+ .ledger-budget>summary{list-style:none;cursor:pointer;min-height:44px}
+ .ledger-budget>summary::-webkit-details-marker{display:none}
+ .ledger-budget>summary span{color:#fff}
+ .ledger-budget>summary em{float:right;font-style:normal;font-weight:700;color:#ffdc86}
+ .ledger-budget>summary em:after{content:" ▾"}
+ .ledger-budget[open]>summary em:after{content:" ▴"}
+ .ledger-budget>summary strong{clear:both;overflow-wrap:anywhere}
+}

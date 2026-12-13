@@ -7453,14 +7453,14 @@ function vBoq(){
   h+='<section class="boq-hero" aria-label="สรุป BOQ โครงการ">'+
     '<div class="boq-hero-top"><div class="boq-hero-copy"><span class="boq-eyebrow">BOQ โครงการ</span><h2>'+esc(p.name)+'</h2><p>'+rows.length+' รายการ · '+sectionCount+' หมวดงาน</p></div>'+
     '<button class="boq-change-btn" data-act="boqBackProjects">เปลี่ยนโครงการ</button></div>'+
-    '<div class="boq-total-block"><span>มูลค่า BOQ รวม</span><strong>'+fmt(total)+'</strong></div>'+
+    (S.role==='foreman'?'<div class="boq-total-block"><span>มูลค่า BOQ รวม</span><strong>'+fmt(total)+'</strong></div>':
+    '<details class="ledger-budget"><summary class="boq-total-block"><span>มูลค่า BOQ รวม <em>เทียบต้นทุน</em></span><strong>'+fmt(total)+'</strong></summary><div id="budgetComparisonPanel"></div></details>')+
     '<div class="boq-summary-grid">'+
       '<div><small>ค่าวัสดุ</small><b>'+fmt(materialTotal)+'</b></div>'+
       '<div><small>ค่าแรง</small><b>'+fmt(laborTotal)+'</b></div>'+
     '</div>'+
     '<div class="boq-hero-actions"><button class="boq-action primary" data-act="newBoq" data-id="'+pid+'">'+ic('plus')+'<span>เพิ่มรายการ</span></button><button class="boq-action secondary" data-act="boqImport" data-id="'+pid+'">'+ic('documents')+'<span>นำเข้าไฟล์</span></button><button class="boq-action google" data-act="googleWorkspaceOpen" data-id="'+pid+'">'+ic('box')+'<span>Google Drive / Sheets</span></button></div>'+
   '</section>';
-  if(S.role!=='foreman')h+='<details class="ledger-horizon ledger-summary"><summary>เทียบงบ BOQ กับต้นทุนโครงการ</summary><div id="budgetComparisonPanel"></div></details>';
   h+='<details class="boq-process-guide"><summary>ขั้นตอนนำเข้า BOQ</summary><div class="workspace-flow boq-flow" aria-label="ขั้นตอนเมื่อนำเข้าไฟล์ BOQ"><span><i>1</i><b>นำเข้า</b></span><span><i>2</i><b>AI / OCR อ่าน</b></span><span><i>3</i><b>ตรวจสอบ</b></span><span><i>4</i><b>จัดการ BOQ</b></span></div><p>นำเข้าไฟล์ แล้วตรวจรายการและยอดก่อนยืนยัน หรือเพิ่มรายการเองได้จากปุ่มเพิ่มรายการ</p></details>';
 
   if(!rows.length)return h+'<div class="empty boq-empty">ยังไม่มีรายการ BOQ ในโครงการนี้</div>';
@@ -9945,7 +9945,7 @@ document.addEventListener('change',function(e){legacyRetentionImportFieldChanged
 ['dragleave','drop'].forEach(function(ev){document.addEventListener(ev,function(e){var z=e.target&&e.target.closest?e.target.closest('#boqDropZone'):null;if(!z)return;e.preventDefault();e.stopPropagation();z.style.opacity='1';if(ev==='drop'&&e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0])boqHandleFile(e.dataTransfer.files[0],U.sheet&&U.sheet.pid);});});
 document.addEventListener('toggle',function(e){
   var d=e.target;if(!d||!d.classList)return;
-  if(U.view==='boq'&&d.open&&d.classList.contains('ledger-horizon')&&S.role!=='foreman'&&proj(U.boqProjectPid)){
+  if(U.view==='boq'&&d.open&&d.classList.contains('ledger-budget')&&S.role!=='foreman'&&proj(U.boqProjectPid)){
     var panel=d.querySelector('#budgetComparisonPanel');
     if(panel)panel.innerHTML=budgetComparison(U.boqProjectPid);
     return;
