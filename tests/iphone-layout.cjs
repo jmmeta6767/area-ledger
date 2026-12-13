@@ -105,6 +105,16 @@ async function fixture(page,view,count){
         const x=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
         assert(x<=1,'real banking CSS overflow at '+v+': '+x);
       }
+      await fixture(page,'add',0);
+      const touch=await page.evaluate(()=>{
+        const nav=document.querySelector('.nav button');
+        return nav?parseFloat(getComputedStyle(nav).minHeight):0;
+      });
+      assert(touch>=44,'Mobile navigation needs a 44px target with loaded banking CSS');
+    }
+    if(version==='after'){
+    if(width===390&&mode==='browser'){
+     await page.unroute('**/*');await page.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({status:200,contentType:'text/html',body:prepare(current,true)}):r.abort());await page.goto('http://area-ledger.test/');
       await fixture(page,'projects',0);
       const beforeDelivery=await page.evaluate(()=>JSON.stringify(S));
       await page.locator('.project-hub-actions [data-act="handoverOpen"]').first().click();
@@ -118,16 +128,8 @@ async function fixture(page,view,count){
       await page.locator('[data-act="handoverConfirm"]').click();
       assert.equal(await page.evaluate(()=>proj('p').status),'delivered');
       assert.equal(await page.evaluate(()=>proj('p').deliveryDate),'2026-01-01');
-      await fixture(page,'add',0);
-      const touch=await page.evaluate(()=>{
-        const nav=document.querySelector('.nav button');
-        return nav?parseFloat(getComputedStyle(nav).minHeight):0;
-      });
-      assert(touch>=44,'Mobile navigation needs a 44px target with loaded banking CSS');
-    }
-    if(version==='after'){
-    if(width===390&&mode==='browser'){
-     await page.unroute('**/*');await page.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({status:200,contentType:'text/html',body:prepare(current,true)}):r.abort());await page.goto('http://area-ledger.test/');
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(KEY)).projects[0].status),'delivered');
+      await page.reload();
      await page.evaluate(()=>{S=emptyState();S.ui.wallpaper=false;S.projects=[{id:'p',name:'โครงการทดสอบ A'},{id:'p2',name:'โครงการทดสอบ B'}];S.bank='บัญชีทดสอบจริง';S.tx=[];U.storageReadBlocked=false;U.view='add';U.pid='p';U.from='home';U.draft=newDraft('out','p');render();committedState=JSON.stringify(S);localStorage.setItem(KEY,committedState);});
      await page.locator('#pid').selectOption('p2');
      await page.locator('#amt').fill('1234.56');await page.locator('#par').fill('ร้านทดสอบ');await page.locator('#dt').fill('2026-10-13');
