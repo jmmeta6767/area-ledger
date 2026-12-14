@@ -115,6 +115,22 @@ async function fixture(page,view,count){
     if(version==='after'){
     if(width===390&&mode==='browser'){
      await page.unroute('**/*');await page.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({status:200,contentType:'text/html',body:prepare(current,true)}):r.abort());await page.goto('http://area-ledger.test/');
+      // Dedicated test origin. Trigger the real browser quota without changing the layout fixtures.
+      await page.goto('http://ledger-quota.test/');
+      const proof=await page.evaluate(async()=>{
+        S=emptyState();S.projects=[{id:'p',name:'งานทดสอบ'}];
+        const blocks=[];
+        for(let i=0;i<94;i++)blocks.push(btoa(String.fromCharCode.apply(null,crypto.getRandomValues(new Uint8Array(45000)))));
+        S.tx=[{id:'proof',pid:'p',type:'out',amount:123.45,paid:true,date:'2026-12-14',sub:'ใบเสร็จ',photo:'data:image/jpeg;base64,'+blocks.join('')}];
+        if(!persist({skipCloud:true}))throw Error('quota fallback failed');
+        await mirrorQueue;
+        const saved=localStorage.getItem(KEY);
+        return {packed:saved.startsWith('ALZ1:'),hash:backupChecksumText(S.tx[0].photo),exact:ledgerReadLocal()===JSON.stringify(S)};
+      });
+      assert(proof.packed&&proof.exact);
+      await page.reload();
+      assert.deepEqual(await page.evaluate(()=>{const t=loadLS().tx[0];return [t.amount,backupChecksumText(t.photo)];}),[123.45,proof.hash]);
+      await page.goto('http://area-ledger.test/');
       await fixture(page,'projects',0);
       await page.evaluate(()=>{U.view='home';U.homePid='p';render()});
       const send=page.locator('.scope-actions [data-act="handoverOpen"]');

@@ -138,6 +138,29 @@ reset();test('contractor package rejects duplicate and invalid amounts',()=>{
   action('contractorPackageSave','p',{contractorName:'ทีม B',contractorScope:'โครงสร้าง',contractorAmount:'-1'});
   assert.equal(c.S.tx.length,1,'invalid amount must be rejected');
 });
+reset();test('quota fallback round-trips Thai, receipt bytes and revision; rejects damaged data and competing writes',()=>{
+  const original=c.localStorage.setItem;
+  try{
+    const photo='data:image/jpeg;base64,'+require('node:crypto').randomBytes(550000).toString('base64');
+    c.S.tx=[{id:'quota',pid:'p',type:'out',amount:10800.25,paid:true,sub:'ค่าช่าง 🏗️ ซ่อมหลังคา',date:'2026-12-14',photo}];
+    c.localStorage.setItem=(k,v)=>{if(k===c.KEY&&v.length>450000)throw Object.assign(Error('full'),{name:'QuotaExceededError'});original(k,v);};
+    assert(c.persist({skipCloud:true}));
+    const stored=storage.get(c.KEY),json=JSON.stringify(c.S);
+    assert(stored.startsWith('ALZ1:'));assert.equal(c.ledgerReadLocal(),json);
+    assert.equal(c.loadLS().tx[0].photo,photo);
+    assert.equal(JSON.parse(c.backupJson()).state.tx[0].amount,10800.25);
+    assert.throws(()=>c.ledgerUnpack(stored.slice(0,-1)));
+    assert.throws(()=>c.ledgerUnpack(stored.slice(0,-1)+'!'));
+    c.S.tx[0].amount=7400;assert(c.persist({skipCloud:true}));
+    assert.equal(c.loadLS().tx[0].amount,7400);
+    const latest=storage.get(c.KEY);
+    c.localStorage.setItem=()=>{throw Object.assign(Error('full'),{code:22});};
+    c.S.tx[0].amount=111;assert(!c.persist({skipCloud:true}));
+    assert.equal(storage.get(c.KEY),latest);assert.equal(c.S.tx[0].amount,7400);
+    storage.set(c.KEY,stored);assert(!c.persist({skipCloud:true}));assert(c.U.storageConflict);
+    assert.equal(storage.get(c.KEY),stored);
+  }finally{c.localStorage.setItem=original;}
+});
 reset();test('v815 Safari first save accepts exact raw localStorage baseline after migration',()=>{
   const raw=JSON.stringify({projects:[],tx:[],role:'owner',opening:0});
   storage.set(c.KEY,raw);

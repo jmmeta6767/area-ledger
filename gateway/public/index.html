@@ -4354,7 +4354,7 @@ async function cloudOffloadOneTxPhoto(id,silent){
   }
   // Detect same-tab edits and other-tab writes before changing the ledger state.
   var current='';
-  try{current=localStorage.getItem(KEY)||'';}catch(_){return false;}
+  try{current=ledgerReadLocal()||'';}catch(_){return false;}
   if(!cloudSyncEnabled()||cloudLedgerKey(false)!==cloudKey||JSON.stringify(S)!==source||current!==committedState){
     if(!silent)toast('ข้อมูลเปลี่ยนระหว่างย้ายรูป · ไม่แก้บัญชี');return false;
   }
@@ -4501,8 +4501,8 @@ function cloudSyncInfo(){
 }
 function cloudCacheExact(next,meta){
   var json='',prev='';try{
-    next=migrate(next);json=JSON.stringify(next);prev=localStorage.getItem(KEY)||committedState||'';
-    localStorage.setItem(KEY,json);if(localStorage.getItem(KEY)!==json)throw new Error('cache verify');
+    next=migrate(next);json=JSON.stringify(next);prev=ledgerReadLocal()||committedState||'';
+    ledgerWriteLocal(json,prev);if(ledgerReadLocal()!==json)throw new Error('cache verify');
     if(prev&&prev!==json){try{var po=JSON.parse(prev);if(Array.isArray(po.projects)&&Array.isArray(po.tx))localStorage.setItem(BACKUP_KEY,prev);}catch(_){}}
   }catch(_){return false;}
   S=next;committedState=json;U.storageConflict=false;U.storageReadBlocked=false;
@@ -4533,7 +4533,7 @@ async function cloudSyncPull(apply){
   var source=JSON.stringify(S),sourceKey=cloudLedgerKey(false),sourceLocal='';
   U.cloudSyncBusy=true;U.cloudStatus='syncing';workspaceRefreshStatus();
   try{
-    try{sourceLocal=localStorage.getItem(KEY)||'';}catch(_){U.cloudStatus='error';return {ok:false,error:'CACHE'};}
+    try{sourceLocal=ledgerReadLocal()||'';}catch(_){U.cloudStatus='error';return {ok:false,error:'CACHE'};}
     var r=await cloudGateway('GET','/v1/ledger/state');
     if(!r.ok){U.cloudStatus='error';return {ok:false,error:r.data&&r.data.error||'NETWORK'};}
     if(!r.data||!r.data.hit||!r.data.state){U.cloudStatus='ready';return {ok:false,error:'EMPTY'};}
@@ -4543,7 +4543,7 @@ async function cloudSyncPull(apply){
     if(!apply)return {ok:true,state:next,meta:r.data.meta};
     mirrorQueue=mirrorQueue.catch(function(){}).then(function(){return storageCompactRecovery(true);});
     await mirrorQueue;
-    if(JSON.stringify(S)!==source||cloudLedgerKey(false)!==sourceKey||(localStorage.getItem(KEY)||'')!==sourceLocal){U.cloudConflict=true;return {ok:false,error:'CONFLICT'};}
+    if(JSON.stringify(S)!==source||cloudLedgerKey(false)!==sourceKey||(ledgerReadLocal()||'')!==sourceLocal){U.cloudConflict=true;return {ok:false,error:'CONFLICT'};}
     if(!cloudCacheExact(next,r.data.meta))return {ok:false,error:'CACHE'};
     U.cloudConflict=false;U.cloudRemote=null;U.cloudStatus='synced';return {ok:true,state:next,meta:r.data.meta};
   }catch(_){U.cloudStatus='error';return {ok:false,error:'NETWORK'};}
@@ -4633,7 +4633,7 @@ function repairStateSafe(){
   if(!persist()){S=snap;return {ok:false,fixed:0};}
   return {ok:true,fixed:fix};
 }
-function loadLS(){try{var raw=localStorage.getItem(KEY);if(raw){var o=JSON.parse(raw);if(!o||!Array.isArray(o.tx)||!Array.isArray(o.projects))throw new Error('Invalid stored state');return migrate(o);}}catch(e){U.storageReadBlocked=true;}return null;}
+function loadLS(){try{var raw=ledgerReadLocal();if(raw){var o=JSON.parse(raw);if(!o||!Array.isArray(o.tx)||!Array.isArray(o.projects))throw new Error('Invalid stored state');return migrate(o);}}catch(e){U.storageReadBlocked=true;}return null;}
 function seed(){
   var P=[
    {id:'p1',name:'บ้านคุณสมชาย 2 ชั้น',client:'คุณสมชาย ใจดี',contract:3200000,budget:2600000,contractNo:'001/2569',contractDate:addDays(-90),startDate:addDays(-80),endDate:addDays(150),retAmt:160000,retDue:addDays(120),retRecv:false},
@@ -4795,20 +4795,86 @@ function mergeThaSalaPr4Boq(){
   return true;
 }
 
+/* Local quota fallback only. Keep IndexedDB, cloud and portable backups as JSON.
+   UTF-16 stream: direct low literals, paired ASCII, length/distance copies,
+   or an escaped code unit split into two bytes. No unpaired surrogate tokens. */
+function ledgerPack(raw){
+  var last=new Int32Array(65536),buf=new Uint16Array(raw.length+16),n=0;
+  for(var i=0;i<raw.length;){
+    var a=raw.charCodeAt(i),b=raw.charCodeAt(i+1),len=0;
+    var key=((a*251+b)*251+raw.charCodeAt(i+2))&65535,pos=last[key]-1;
+    last[key]=i+1;
+    if(pos>=0&&i-pos<=32767){
+      while(len<16383&&i+len<raw.length&&raw.charCodeAt(pos+len)===raw.charCodeAt(i+len))len++;
+    }
+    if(len>=6){buf[n++]=32768+len;buf[n++]=i-pos+32;i+=len;}
+    else if(a<128&&b<128){buf[n++]=16384+a*128+b;i+=2;}
+    else if(a<16384){buf[n++]=a;i++;}
+    else{buf[n++]=49152+(a>>8);buf[n++]=32+(a&255);i++;}
+    if(n>=raw.length)return raw;
+  }
+  return 'ALZ1:'+raw.length+':'+backupChecksumText(raw)+':'+ledgerUnits(buf,n);
+}
+function ledgerUnits(buf,n){
+  var parts=[];
+  for(var i=0;i<n;i+=8192)parts.push(String.fromCharCode.apply(null,buf.subarray(i,Math.min(n,i+8192))));
+  return parts.join('');
+}
+function ledgerUnpack(value){
+  if(!value||value.slice(0,5)!=='ALZ1:')return value;
+  var m=/^ALZ1:([1-9][0-9]{0,7}):([0-9a-f]{8}):/.exec(value);
+  if(!m||+m[1]>25165824)throw Error('LEDGER_PACK_HEADER');
+  var size=+m[1],out=new Uint16Array(size),n=0;
+  for(var i=m[0].length;i<value.length;i++){
+    var c=value.charCodeAt(i);
+    if(c<16384)out[n++]=c;
+    else if(c<32768){out[n++]=(c-16384)>>7;out[n++]=c&127;}
+    else{
+      var d=value.charCodeAt(++i)-32;
+      if(c<49152){
+        var len=c-32768;
+        if(!(d>=1&&d<=n&&d<=32767&&len>=6&&n+len<=size))throw Error('LEDGER_PACK_COPY');
+        while(len--){out[n]=out[n-d];n++;}
+      }else{
+        if(!(c<49408&&d>=0&&d<=255))throw Error('LEDGER_PACK_LITERAL');
+        out[n++]=(c-49152)*256+d;
+      }
+    }
+    if(n>size)throw Error('LEDGER_PACK_OVERFLOW');
+  }
+  var raw=ledgerUnits(out,n);
+  if(n!==size||backupChecksumText(raw)!==m[2])throw Error('LEDGER_PACK_CHECKSUM');
+  return raw;
+}
+function ledgerWriteLocal(json,baseline){
+  try{localStorage.setItem(KEY,json);}
+  catch(e){
+    if(!e||!(e.name==='QuotaExceededError'||e.code===22||e.code===1014)||json.length<65536||json.length>25165824)throw e;
+    var packed=ledgerPack(json);
+    if(packed.length>=json.length||ledgerUnpack(packed)!==json)throw e;
+    if((ledgerReadLocal()||'')!==baseline)throw Error('LEDGER_CHANGED');
+    localStorage.setItem(KEY,packed);
+  }
+}
+
 var mirrorQueue=Promise.resolve(),committedState='';
 /* Reclaim only a byte-verified recovery copy; never rewrite the primary ledger. */
 async function storageCompactRecovery(force){
   try{
-    var current=localStorage.getItem(KEY)||'',backup=localStorage.getItem(BACKUP_KEY)||'';
+    var current=ledgerReadLocal()||'',backup=localStorage.getItem(BACKUP_KEY)||'';
     if((!force&&current.length<524288)||!backup||current!==committedState)return false;
     var parsed=JSON.parse(backup);
     if(!parsed||!Array.isArray(parsed.projects)||!Array.isArray(parsed.tx))return false;
     if(!await idbPut('state-backup',backup))return false;
     if(await idbRead('state-backup')!==backup)return false;
-    if(localStorage.getItem(KEY)!==current||committedState!==current||localStorage.getItem(BACKUP_KEY)!==backup)return false;
+    if(ledgerReadLocal()!==current||committedState!==current||localStorage.getItem(BACKUP_KEY)!==backup)return false;
     localStorage.removeItem(BACKUP_KEY);
     return true;
   }catch(_){return false;}
+}
+function ledgerReadLocal(){
+  var raw=localStorage.getItem(KEY);
+  return raw&&raw.slice(0,5)==='ALZ1:'?ledgerUnpack(raw):raw;
 }
 function storagePrepareSpace(){
   if(U.storagePreparing)return mirrorQueue;
@@ -4824,12 +4890,12 @@ function storageSpaceHtml(){
   var raw='',recovery='';try{raw=localStorage.getItem(KEY)||'';recovery=localStorage.getItem(BACKUP_KEY)||'';}catch(_){}
   var photos=(S.tx||[]).reduce(function(n,t){return n+String(t.photo||'').length;},0);
   function size(n){return (n*2/1048576).toFixed(2)+' MB';}
-  return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4><p>ขนาดข้อความโดยประมาณ ไม่ใช่พื้นที่ว่างของ Safari</p><dl><dt>บัญชีหลัก (รวมรูป)</dt><dd>'+size(raw.length)+'</dd><dt>รูปใบเสร็จในบัญชีหลัก</dt><dd>'+size(photos)+'</dd><dt>สำเนากู้คืนซ้ำ</dt><dd>'+size(recovery.length)+'</dd></dl><p>คืนพื้นที่สำเนาซ้ำหลังตรวจสำเนาที่เก็บแยกสำเร็จ รายการและยอดบัญชีคงเดิม</p><button class="btn" data-act="storagePrepare"'+(U.storagePreparing?' disabled':'')+'>ตรวจและคืนพื้นที่สำเนาซ้ำ</button><p>หากรูปแนบใช้พื้นที่มาก ให้ดาวน์โหลดไฟล์สำรองพร้อมรูปก่อน แล้วใช้เมนูย้ายรูปไป Cloudflare ด้านล่าง</p></section>';
+  return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4><p>ขนาดข้อความโดยประมาณ ไม่ใช่พื้นที่ว่างของ Safari</p><dl><dt>บัญชีหลัก (รวมรูป)</dt><dd>'+size(raw.length)+(raw.slice(0,5)==='ALZ1:'?' · บีบอัดแล้ว':'')+'</dd><dt>รูปใบเสร็จก่อนบีบอัด</dt><dd>'+size(photos)+'</dd><dt>สำเนากู้คืนซ้ำ</dt><dd>'+size(recovery.length)+'</dd></dl><p>คืนพื้นที่สำเนาซ้ำหลังตรวจสำเนาที่เก็บแยกสำเร็จ รายการและยอดบัญชีคงเดิม</p><button class="btn" data-act="storagePrepare"'+(U.storagePreparing?' disabled':'')+'>ตรวจและคืนพื้นที่สำเนาซ้ำ</button><p>หากรูปแนบใช้พื้นที่มาก ให้ดาวน์โหลดไฟล์สำรองพร้อมรูปก่อน แล้วใช้เมนูย้ายรูปไป Cloudflare ด้านล่าง</p></section>';
 }
 function storageCommitBaseline(best,ls){
   if(!best)return '';
   var rawCurrent='';
-  try{rawCurrent=localStorage.getItem(KEY)||'';}catch(_){}
+  try{rawCurrent=ledgerReadLocal()||'';}catch(_){}
   return (best===ls&&rawCurrent)?rawCurrent:JSON.stringify(best);
 }
 function persist(opts){
@@ -4837,7 +4903,7 @@ function persist(opts){
   if(U.storageReadBlocked&&!committedState){U.storageWriteError='read';toast('ยังอ่านข้อมูลเดิมไม่สำเร็จ กรุณาปิดแท็บอื่นแล้วเปิดใหม่ก่อนบันทึก');return false;}
   var prev='',json='',stamp=S.updatedAt,revStamp=+S.dataRevision||0,current='';
   try{
-    current=localStorage.getItem(KEY)||'';
+    current=ledgerReadLocal()||'';
     if(!opts.recovery&&committedState&&current!==committedState){
       U.storageConflict=true;U.storageWriteError='conflict';
       if(!opts.silentConflict)toast('พบข้อมูลใหม่จากอีกแท็บ · หยุดบันทึกเพื่อป้องกันข้อมูลถูกเขียนทับ กรุณาโหลดแอปใหม่');
@@ -4847,8 +4913,8 @@ function persist(opts){
     if(!opts.metaOnly)S.dataRevision=revStamp+1;
     S.updatedAt=Math.max(Date.now(),(+S.updatedAt||0)+1);
     json=JSON.stringify(S);
-    localStorage.setItem(KEY,json);
-    if(localStorage.getItem(KEY)!==json)throw new Error('Storage verification failed');
+    ledgerWriteLocal(json,current);
+    if(ledgerReadLocal()!==json)throw new Error('Storage verification failed');
   }catch(e){
     S.updatedAt=stamp;S.dataRevision=revStamp;
     if(prev){try{S=JSON.parse(prev);}catch(ignore){}}
@@ -5993,7 +6059,7 @@ function dashPids(){
   return S.ui.dashboardPids;
 }
 function dashboardPinStored(id){
-  try{var raw=localStorage.getItem(KEY),o=raw?JSON.parse(raw):null;return !!(o&&o.ui&&Array.isArray(o.ui.dashboardPids)&&o.ui.dashboardPids.indexOf(id)>=0);}catch(_){return false;}
+  try{var raw=ledgerReadLocal(),o=raw?JSON.parse(raw):null;return !!(o&&o.ui&&Array.isArray(o.ui.dashboardPids)&&o.ui.dashboardPids.indexOf(id)>=0);}catch(_){return false;}
 }
 function dashboardPinProject(id){
   if(!proj(id))return false;
@@ -6001,7 +6067,7 @@ function dashboardPinProject(id){
   if(!persist({metaOnly:true,silentConflict:true})){
     if(!U.storageConflict)return false;
     try{
-      var raw=localStorage.getItem(KEY)||'',fresh=raw?migrate(JSON.parse(raw)):null;
+      var raw=ledgerReadLocal()||'',fresh=raw?migrate(JSON.parse(raw)):null;
       if(!fresh||!(fresh.projects||[]).some(function(p){return p.id===id;}))return false;
       fresh.ui=fresh.ui||{};var fp=Array.isArray(fresh.ui.dashboardPids)?fresh.ui.dashboardPids.filter(function(pid){return fresh.projects.some(function(p){return p.id===pid;});}):[];
       if(fp.indexOf(id)<0)fp.push(id);fresh.ui.dashboardPids=fp;
@@ -7941,7 +8007,7 @@ async function backupPortableJson(){
     row.photo=originalPhoto;
   }
   var disk='';
-  try{disk=localStorage.getItem(KEY)||'';}catch(_){throw new Error('BACKUP_STORAGE_UNAVAILABLE');}
+  try{disk=ledgerReadLocal()||'';}catch(_){throw new Error('BACKUP_STORAGE_UNAVAILABLE');}
   if(JSON.stringify(S)!==original||disk!==committedState)throw new Error('BACKUP_STATE_CHANGED');
   var e=backupEnvelope();
   e.state=state;
@@ -8362,13 +8428,13 @@ function expenseBatchSaveMessage(){
 }
 async function storageArchiveRecoveryCopy(isCurrent){
   await mirrorQueue.catch(function(){});
-  var backup=localStorage.getItem(BACKUP_KEY)||'',current=localStorage.getItem(KEY)||'';
+  var backup=localStorage.getItem(BACKUP_KEY)||'',current=ledgerReadLocal()||'';
   if(current!==committedState){U.storageWriteError='conflict';return false;}
   if(!backup||!isCurrent())return false;
   try{var parsed=JSON.parse(backup);if(!parsed||!Array.isArray(parsed.tx)||!Array.isArray(parsed.projects))return false;}catch(_){return false;}
   var saved=await idbPut('state-backup',backup),verified=saved&&await idbRead('state-backup');
   if(!isCurrent())throw Error('ร่างเปลี่ยนระหว่างเตรียมพื้นที่ กรุณาตรวจแล้วบันทึกใหม่');
-  if(localStorage.getItem(KEY)!==current){U.storageWriteError='conflict';return false;}
+  if(ledgerReadLocal()!==current){U.storageWriteError='conflict';return false;}
   if(verified!==backup||localStorage.getItem(BACKUP_KEY)!==backup)return false;
   localStorage.removeItem(BACKUP_KEY);return true;
 }
@@ -10111,7 +10177,8 @@ function saveTx(more,quotaRetried){
   else go('list');
   toast(was?'บันทึกการแก้ไขแล้ว':'บันทึกรายการแล้ว');
 }
-window.addEventListener('storage',function(e){if(e&&e.key===KEY&&committedState&&e.newValue!==committedState){U.storageConflict=true;toast('ข้อมูลถูกอัปเดตจากอีกแท็บ · การบันทึกในแท็บนี้ถูกพักจนกว่าจะโหลดใหม่');}});
+function ledgerStorageEventMatches(value){try{return ledgerUnpack(value)===committedState;}catch(_){return false;}}
+window.addEventListener('storage',function(e){if(e&&e.key===KEY&&committedState&&!ledgerStorageEventMatches(e.newValue)){U.storageConflict=true;toast('ข้อมูลถูกอัปเดตจากอีกแท็บ · การบันทึกในแท็บนี้ถูกพักจนกว่าจะโหลดใหม่');}});
 window.addEventListener('error',function(e){try{console.error('AREA Ledger runtime error',e.error||e.message);}catch(x){}});
 window.addEventListener('unhandledrejection',function(e){try{console.error('AREA Ledger promise rejection',e.reason);}catch(x){}});
 function boot(){
