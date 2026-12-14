@@ -157,6 +157,7 @@ async function fixture(page,view,count){
       await page.locator('#remainingCost').fill('250.50');
       assert.match(await page.locator('#estimatePreview').innerText(),/กำไรคาดการณ์/);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await page.screenshot({path:path.join(out,'project-estimate.png')});
       await page.locator('[data-act="estimateSave"]').click();
       assert.equal(await page.evaluate(()=>proj('p').remainingCost),250.50);
       assert.equal(await page.evaluate(()=>financeMetrics('p').completion),99695262.69);

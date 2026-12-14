@@ -722,7 +722,12 @@ Shared screen interaction contract across ledger workspaces. */
   .ledger-snapshot .ledger-ar {display:grid; gap:4px; width:100%; background:none; color:inherit;
     text-align:left; padding:0; margin:0; font:inherit; border:none; min-height:48px}
   .ledger-snapshot .ledger-ar small {color:#13715f;font-weight:700}
-  .ledger-snapshot .ledger-ar span {font-size:13px}
+  body[data-view] #workspace-main .ledger-snapshot .ledger-ar>span {
+    font-size:13px!important; line-height:1.5!important; color:#35465f!important; opacity:1!important
+  }
+  :root[data-theme="dark"] body[data-view] #workspace-main .ledger-snapshot .ledger-ar>span {
+    color:#dbeaff!important
+  }
   .ledger-snapshot .ledger-ar b {font-variant-numeric:tabular-nums;font-size:clamp(16px,4.3vw,24px)}
   body[data-view] #workspace-main .ledger-snapshot>div b {font-variant-numeric:tabular-nums;letter-spacing:-.025em;font-size:clamp(15px,4.35vw,24px)!important}
   .ledger-estimate>div:nth-child(2) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}
