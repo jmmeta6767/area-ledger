@@ -106,5 +106,36 @@ let n=0;async function check(name,fn){await fn();n++;console.log('PASS',name);}
   ctx.fetch=async()=>({ok:true,headers:{get:()=>null},arrayBuffer:async()=>Buffer.from('wrong receipt')});
   await assert.rejects(ctx.backupPortableJson(),/RECEIPT_EVIDENCE_MISSING/);
  });
+ await check('read back linked originals without mutating active ledger, metadata or remote storage',async()=>{
+   fixture();const before=JSON.stringify(ctx.S),data=await ctx.backupPortableJson(),beforeDisk=storage.get(ctx.KEY);
+   ctx.portableImageOpens=async value=>value===png;
+   ctx.fetch=async()=>{throw Error('UNEXPECTED_NETWORK')};
+   const read=(raw,valid=()=>true)=>ctx.portableReadback(new Blob([raw]),valid,()=>{});
+   const result=await read(data);
+   assert.deepEqual([result.projects,result.tx,result.boq,result.images],[1,1,0,1]);assert.equal(readCount,1);
+   await assert.rejects(read('bad json'));
+   await assert.rejects(read(data.replace('Synthetic project','changed')),/CHECKSUM/);
+   await assert.rejects(read(data,()=>false),/STALE/);
+   const copy=JSON.parse(data);
+   function altered(overrides){
+     Object.assign(copy.state.tx[0],overrides);copy.stateChecksum=ctx.backupStateChecksum(copy.state);return JSON.stringify(copy);
+   }
+   await assert.rejects(read(altered({photo:''})),/PHOTO/);
+   await assert.rejects(read(altered({photo:jpg})),/PHOTO/);
+   await assert.rejects(read(altered({photo:png,amount:600})),/DIFFERENT/);
+   ctx.portableImageOpens=async()=>false;await assert.rejects(read(data),/PHOTO/);
+   await assert.rejects(ctx.portableReadback({size:20*1024*1024+1}),/SIZE/);
+   assert.equal(JSON.stringify(ctx.S),before);assert.equal(storage.get(ctx.KEY),beforeDisk);
+ });
+ await check('preview stays empty until requested and does not record a successful backup',async()=>{
+   fixture(false);ctx.U.sheet={kind:'backup'};
+   assert(!ctx.sheetHtml().includes(png));
+   assert.equal(await ctx.backupPortableAction('preview'),true);
+   assert.equal(JSON.parse(elements.bkbox.value).state.tx[0].photo,png);assert(!ctx.S.lastBackup);
+ });
+ await check('a new edit during file sharing cannot mark the current revision as backed up',async()=>{
+   fixture(false);ctx.saveFile=async()=>{ctx.S.dataRevision++;return true;};
+   assert.equal(await ctx.backupPortableAction('download'),false);assert(!ctx.S.lastBackup);
+ });
  console.log(n+' portable receipt backup safety tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
