@@ -35,7 +35,11 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
    S.projects=[{id:'p',name:'สัญญาแรก',contract:500000,status:'active',remainingCost:10000},{id:'q',name:'ส่งมอบแล้ว',contract:1500000,status:'delivered',remainingCost:250000}];
    S.tx=[{id:'one',pid:'p',type:'out',amount:520000,paid:false},{id:'two',pid:'q',type:'out',amount:1000000,paid:true}];
    window.marginBefore=JSON.stringify(S);render();});
- const panel=page.locator('.margin-panel');assert.match(await panel.innerText(),/11[.]00%/);
+ const panel=page.locator('.margin-panel');
+ // Open summaries can be outside the viewport after changing from the Sheets dialog.
+ await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ await page.waitForFunction(()=>document.querySelector('.margin-panel')?.getBoundingClientRect().height>0);
+ assert.match(await panel.innerText(),/11[.]00%/);
  await page.locator('[data-act=marginScope][data-v=active]').click();assert.match(await panel.innerText(),/-6[.]00%/);
  await page.locator('[data-act=marginScope][data-v=waiting]').click();assert.match(await panel.innerText(),/ยังประเมินไม่ได้/);
  await page.locator('[data-act=marginScope][data-v=all]').click();
