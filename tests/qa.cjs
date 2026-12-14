@@ -789,7 +789,30 @@ reset();test('v1021 unbooked retention guarantee is added to management cost',()
 reset();test('v1021 guarantee already booked as expense is not double counted',()=>{c.S.projects=[{id:'p',name:'P',contract:1000,budget:800,deliveryDate:'2026-10-01'}];var g={id:'g',pid:'p',type:'ประกันสัญญา',method:'เงินสด/โอน',amount:100,paidDate:'2026-09-01',returned:false};c.S.guarantees=[g];c.S.tx=[];c.syncGuaranteeRecord(g);var x=c.projectCostWithGuarantees('p');assert.equal(x.bookedExpense,100);assert.equal(x.pendingGuarantee,100);assert.equal(x.pendingGuaranteeAdd,0);assert.equal(x.total,100);});
 reset();test('v1021 returned unbooked retention stops adding temporary management cost',()=>{c.S.projects=[{id:'p',name:'P',contract:1000,budget:800,deliveryDate:'2026-10-01'}];c.S.tx=[{id:'e',pid:'p',type:'out',amount:400,date:'2026-09-01',cat:'ค่าของ',sub:'วัสดุ',paid:true,pay:'cash'}];c.S.guarantees=[{id:'g',pid:'p',type:'ประกันผลงาน',method:'อื่นๆ',amount:50,returned:true,returnedDate:'2028-10-01'}];var x=c.projectCostWithGuarantees('p');assert.equal(x.pendingGuarantee,0);assert.equal(x.pendingGuaranteeAdd,0);assert.equal(x.total,400);});
 reset();test('v1021 guarantee due date defaults to delivery plus two years',()=>{c.S.projects=[{id:'p',name:'P',deliveryDate:'2026-10-01'}];var g={pid:'p',type:'ประกันผลงาน',method:'อื่นๆ',amount:50,dueDate:''};assert.equal(c.guaranteeDueFromDelivery(g),'2028-10-01');assert.equal(c.guaranteeEffectiveDueDate(g),'2028-10-01');});
-reset();test('v1021 dashboard cost copy explicitly includes guarantee awaiting return',()=>{var s=c.vHome.toString();assert(s.includes('ต้นทุน · รวมเงินประกันรอคืน'));assert(s.includes('dashGuarantee'));assert(s.includes('ส่วนที่ลงรายจ่ายแล้วไม่บวกซ้ำ'));});
+reset();test('reviewed forecast separates future costs, contract changes, paid and unpaid balances',()=>{
+  c.S.contractChanges=[{pid:'p',status:'approved',amount:200},{pid:'p',status:'pending',amount:900}];
+  c.S.tx=[{id:'a',pid:'p',type:'out',amount:300,payments:[{amount:100}]},{id:'b',pid:'p',type:'in',amount:400,payments:[{amount:50}]}];
+  const before=JSON.stringify(c.S.tx),base=c.financeMetrics('p');
+  assert.equal(base.contract,1200);assert.equal(base.cost,300);assert.equal(base.cashBalance,-50);
+  assert.equal(base.completion,null);assert.equal(c.remainingInput(''),null);assert.equal(c.remainingInput('0'),0);
+  for(const input of ['-1','1.009','10x','1e6','Infinity'])assert(Number.isNaN(c.remainingInput(input)));
+  action('estimateOpen');assert.equal(c.U.sheet.kind,'estimate');action('estimateSave','p',{remainingCost:'250.50'});
+  assert.equal(c.financeMetrics('p').completion,649.50);assert.equal(c.projectProfitControl('p').profitAtCompletion,649.50);assert.equal(JSON.parse(storage.get(c.KEY)).projects[0].remainingCost,250.50);
+  assert.equal(c.googleProjectFinanceSnapshot('p').profit.find(r=>r[0]==='กำไรคาดการณ์')[1],649.50);
+  assert.equal(JSON.stringify(c.S.tx),before);
+  assert.equal(c.completionEstimate({remainingCost:0},1200,300),900);
+  assert.equal(c.completionEstimate({remainingCost:1000},1200,300),-100);
+  assert.equal(c.completionEstimate({remainingCost:0},0,300),null);
+  assert(c.homeFinancialCards(c.S.projects,1400,300,350,1).includes('รอประมาณต้นทุน 1 โครงการ'));
+  c.S.role='foreman';c.U.sheet=null;action('estimateOpen');assert.equal(c.U.sheet,null);
+});
+reset();test('stale forecast edits and failed writes preserve project',()=>{
+  action('estimateOpen');c.S.projects[0].contract=400;
+  action('estimateSave','p',{remainingCost:'40'});assert.equal(c.S.projects[0].remainingCost,undefined);
+  c.U.runtimeActionStamps=Object.create(null);action('estimateOpen');fail=true;
+  action('estimateSave','p',{remainingCost:'40'});assert.equal(c.S.projects[0].remainingCost,undefined);assert.equal(c.U.saveLock,false);fail=false;
+});
+reset();test('v1021 dashboard cost copy explicitly includes guarantee awaiting return',()=>{var s=c.vHome.toString();assert(s.includes('homeFinancialCards'));assert(c.homeFinancialCards.toString().includes('รวมค้างจ่ายและประกันรอคืน'));assert(s.includes('dashGuarantee'));assert(s.includes('ส่วนที่ลงรายจ่ายแล้วไม่บวกซ้ำ'));});
 
 reset();test('v1022 portfolio guarantee summary totals all selected projects',()=>{c.S.projects=[{id:'p1',name:'A',deliveryDate:'2026-01-01'},{id:'p2',name:'B',deliveryDate:'2026-02-01'}];c.S.tx=[];c.S.guarantees=[{id:'g1',pid:'p1',type:'ประกันผลงาน',method:'อื่นๆ',amount:100,returned:false,dueDate:''},{id:'g2',pid:'p2',type:'เงินหัก 10%',method:'อื่นๆ',amount:50,returned:false,dueDate:''}];var x=c.portfolioGuaranteeSummary(c.S.projects);assert.equal(x.amount,150);assert.equal(x.count,2);assert.equal(x.projects,2);});
 reset();test('v1022 all-project dashboard exposes dedicated guarantee receivable card',()=>{var s=c.vHome.toString();assert(s.includes('home-guarantee-receivable'));assert(s.includes('เงินประกันค้างรับ'));assert(s.includes('dashGuaranteeSummary'));assert(s.includes("data-v=\"guarantees\""));assert(s.includes('นับรวมในต้นทุนจนกว่าจะได้รับคืน'));});
