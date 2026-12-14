@@ -766,3 +766,13 @@ Shared screen interaction contract across ledger workspaces. */
     body[data-view] main .project-finance-kpis.ledger-snapshot {grid-template-columns:minmax(0,1fr)!important}
   }
 }
+
+@media screen {
+  .portable-check {border-block:1px solid var(--line,#d5e0eb);padding:14px 0;margin:14px 0;min-width:0}
+  .portable-check .btn {display:flex;width:100%;align-items:center;justify-content:center;min-height:46px;white-space:normal}
+  .portable-check input[hidden] {display:none!important}
+  #portableCheckResult:empty {display:none}
+  #portableCheckResult[data-tone] {background:#edf4fc;color:#183859!important;padding:12px;border-radius:10px;font-weight:600;overflow-wrap:anywhere}
+  #portableCheckResult[data-tone="success"] {color:#06533d!important;background:#e7faf2}
+  #portableCheckResult[data-tone="error"] {color:#93291f!important;background:#fff0ea}
+}

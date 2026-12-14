@@ -30,6 +30,23 @@ const script=fs.readFileSync('gateway/public/assets/ledger-primary-store.js','ut
    return route.abort();
  });
  await app.goto('https://ledger-move.test/');
+ const checked=await app.evaluate(()=>{
+   S=emptyState();S.projects=[{id:'p',name:'ตรวจสำเนา',status:'active'}];
+   const canvas=document.createElement('canvas');canvas.width=3;canvas.height=3;
+   S.tx=[{id:'r',pid:'p',type:'out',amount:500,cat:'ค่าของ',paid:true,date:'2026-12-11',photo:canvas.toDataURL('image/png')}];
+   committedState=JSON.stringify(S);localStorage.setItem(KEY,ledgerPack(committedState));
+   U.sheet={kind:'backup'};render();return {data:backupJson(),before:committedState};
+ });
+ assert.equal(await app.locator('#bkbox').inputValue(),'');
+ const pick=async payload=>app.locator('#portableCheckFile').setInputFiles({name:'ledger.json',mimeType:'application/json',buffer:Buffer.from(payload)});
+ await pick(checked.data);
+ await app.waitForFunction(()=>document.querySelector('#portableCheckResult').dataset.tone==='success');
+ assert.match(await app.locator('#portableCheckResult').innerText(),/เปิดรูปใบเสร็จได้ 1/);
+ await pick(checked.data.replace('ตรวจสำเนา','changed'));
+ await app.waitForFunction(()=>document.querySelector('#portableCheckResult').dataset.tone==='error');
+ assert.equal(await app.evaluate(()=>JSON.stringify(S)),checked.before);
+ assert.equal(await app.evaluate(()=>storageCurrentRaw()),checked.before);
+ console.log('PASS read-only backup file picker, decoded PNG and invalid checksum, no automatic restore');
  const oldHash=await app.evaluate(async()=>{
    S=emptyState();S.projects=[{id:'p',name:'งานทดสอบ',status:'active'}];
    S.tx=[{id:'r',pid:'p',type:'out',sub:'ใบเสร็จ',amount:704.5,paid:true,date:'2026-12-10',photo:'data:image/png;base64,'+'AAAA'.repeat(40000)}];
