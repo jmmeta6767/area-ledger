@@ -31,6 +31,20 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
  await page.waitForFunction(()=>!U.googleWorkspace.bulkSyncBusy&&U.googleWorkspace.bulkSyncResults?.length===6&&U.googleWorkspace.bulkSyncResults.every(x=>x.state==='success'));
  assert.deepEqual(await page.evaluate(()=>bulkCalls.slice().sort()),['__organization__','closed','delivered','p','q','waiting']);
  assert(await page.evaluate(()=>JSON.stringify(S)===bulkLedgerBefore&&document.documentElement.scrollWidth<=innerWidth+1));
+ await page.evaluate(()=>{U.sheet=null;U.view='home';U.homePid='__all';U.homeOpen={projects:true};
+   S.projects=[{id:'p',name:'สัญญาแรก',contract:500000,status:'active',remainingCost:10000},{id:'q',name:'ส่งมอบแล้ว',contract:1500000,status:'delivered',remainingCost:250000}];
+   S.tx=[{id:'one',pid:'p',type:'out',amount:520000,paid:false},{id:'two',pid:'q',type:'out',amount:1000000,paid:true}];
+   window.marginBefore=JSON.stringify(S);render();});
+ const panel=page.locator('.margin-panel');
+ // Open summaries can be outside the viewport after changing from the Sheets dialog.
+ await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ await page.waitForFunction(()=>document.querySelector('.margin-panel')?.getBoundingClientRect().height>0);
+ assert.match(await panel.innerText(),/11[.]00%/);
+ await page.locator('[data-act=marginScope][data-v=active]').click();assert.match(await panel.innerText(),/-6[.]00%/);
+ await page.locator('[data-act=marginScope][data-v=waiting]').click();assert.match(await panel.innerText(),/ยังประเมินไม่ได้/);
+ await page.locator('[data-act=marginScope][data-v=all]').click();
+ assert(await page.evaluate(()=>JSON.stringify(S)===marginBefore&&document.documentElement.scrollWidth<=innerWidth+1));
+ if(width===390){await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await page.screenshot({path:path.join(out,'forecast-weighted.png'),animations:'disabled'});}
  await context.close();console.log('PASS v1080 all 15 views, repeat field edits, scan/mic placement and backup at',width);
  }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
