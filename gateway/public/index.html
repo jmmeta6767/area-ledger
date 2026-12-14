@@ -4965,7 +4965,7 @@ function storageSpaceHtml(){
   var raw='',recovery='';try{raw=localStorage.getItem(KEY)||'';recovery=localStorage.getItem(BACKUP_KEY)||'';}catch(_){}
   var photos=(S.tx||[]).reduce(function(n,t){return n+String(t.photo||'').length;},0);
   function size(n){return (n*2/1048576).toFixed(2)+' MB';}
-  return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4>'+(S.role==='owner'?'<p>หากพื้นที่เต็ม ให้สำรองไฟล์พร้อมรูป ปิดแท็บอื่น แล้วเปิดใช้ IndexedDB เครื่องนี้จะเก็บรูปแยกจากบัญชีและคงข้อมูลเดิมไว้</p><button class="btn pri" data-act="primaryEnable">ย้ายไปใช้ IndexedDB</button>':'')+'<p>ขนาดข้อความโดยประมาณ ไม่ใช่พื้นที่ว่างของ Safari</p><dl><dt>บัญชีหลัก (รวมรูป)</dt><dd>'+size(raw.length)+(raw.slice(0,5)==='ALZ1:'?' · บีบอัดแล้ว':'')+'</dd><dt>รูปใบเสร็จก่อนบีบอัด</dt><dd>'+size(photos)+'</dd><dt>สำเนากู้คืนซ้ำ</dt><dd>'+size(recovery.length)+'</dd></dl><p>คืนพื้นที่สำเนาซ้ำหลังตรวจสำเนาที่เก็บแยกสำเร็จ รายการและยอดบัญชีคงเดิม</p><button class="btn" data-act="storagePrepare"'+(U.storagePreparing?' disabled':'')+'>ตรวจและคืนพื้นที่สำเนาซ้ำ</button><p>หากรูปแนบใช้พื้นที่มาก ให้ดาวน์โหลดไฟล์สำรองพร้อมรูปก่อน แล้วใช้เมนูย้ายรูปไป Cloudflare ด้านล่าง</p></section>';
+  return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4>'+(S.role==='owner'?'<p>สำรองไฟล์พร้อมรูป แล้วเลือกไฟล์ตรวจสอบด้านล่างก่อนย้าย ปิดแท็บอื่น แล้วเปิดใช้ IndexedDB เครื่องนี้จะเก็บรูปแยกจากบัญชีและคงข้อมูลเดิมไว้</p><button class="btn pri" data-act="primaryEnable">ย้ายไปใช้ IndexedDB</button>':'')+'<p>ขนาดข้อความโดยประมาณ ไม่ใช่พื้นที่ว่างของ Safari</p><dl><dt>บัญชีหลัก (รวมรูป)</dt><dd>'+size(raw.length)+(raw.slice(0,5)==='ALZ1:'?' · บีบอัดแล้ว':'')+'</dd><dt>รูปใบเสร็จก่อนบีบอัด</dt><dd>'+size(photos)+'</dd><dt>สำเนากู้คืนซ้ำ</dt><dd>'+size(recovery.length)+'</dd></dl><p>คืนพื้นที่สำเนาซ้ำหลังตรวจสำเนาที่เก็บแยกสำเร็จ รายการและยอดบัญชีคงเดิม</p><button class="btn" data-act="storagePrepare"'+(U.storagePreparing?' disabled':'')+'>ตรวจและคืนพื้นที่สำเนาซ้ำ</button><p>หากรูปแนบใช้พื้นที่มาก ให้ดาวน์โหลดไฟล์สำรองพร้อมรูปก่อน แล้วใช้เมนูย้ายรูปไป Cloudflare ด้านล่าง</p></section>';
 }
 function storageCommitBaseline(best,ls){
   if(!best)return '';
@@ -8150,9 +8150,10 @@ async function primaryPreviousDownload(){
   }catch(_){toast('ตรวจสอบสำเนาหรือรูปไม่ครบ จึงหยุดดาวน์โหลด');}
 }
 async function backupPortableJson(previous){
+  var source=previous||S;
+  if(!previous&&!primaryActive&&!(source.tx||[]).some(function(t){return t.photoRef&&!/^data:image\//i.test(String(t.photo||''));}))return backupJson();
   var original=JSON.stringify(S),state=JSON.parse(previous?JSON.stringify(previous):original);
   var offloaded=(state.tx||[]).filter(function(t){return !!t.photoRef&&!/^data:image\//i.test(String(t.photo||''));});
-  if(!offloaded.length&&!previous&&!primaryActive)return backupJson();
   for(var i=0;i<offloaded.length;i++){
     var row=offloaded[i],originalPhoto=await idbRead('receipt-original-v1:'+String(row.id));
     if(!/^data:image\/(?:jpeg|png|webp);base64,/i.test(String(originalPhoto||''))||
@@ -8172,6 +8173,89 @@ async function backupPortableJson(previous){
   e.stateChecksum=backupStateChecksum(state);
   e.portableReceiptImages=offloaded.length;
   return JSON.stringify(e,null,2);
+}
+var portableFileLimit=20*1024*1024;
+function portableCheckHtml(){
+  if(S.role!=='owner')return '';
+  return '<div class="portable-check"><b>ตรวจไฟล์ก่อนย้ายข้อมูล</b>'+
+    '<p>เลือกไฟล์ .json ที่ดาวน์โหลดไว้เพื่อตรวจบัญชีและเปิดรูปใบเสร็จทีละรูปในเครื่อง ไม่มีการส่งไฟล์หรือกู้คืน</p>'+
+    '<button type="button" class="btn" data-act="choosePortableFile">เลือกไฟล์เพื่อตรวจสอบ</button>'+
+    '<input id="portableCheckFile" aria-label="ไฟล์สำรองที่จะตรวจสอบ" type="file" accept=".json,application/json" hidden>'+
+    '<p id="portableCheckResult" role="status" aria-live="polite"></p></div>';
+}
+async function portableImageOpens(data){
+  if(typeof data!=='string'||!/^data:image\/(?:jpeg|png|webp);base64,/i.test(data))return false;
+  var image=new Image();
+  try{image.src=data;await image.decode();return image.naturalWidth>0&&image.naturalHeight>0;}
+  catch(_){return false;}
+  finally{image.removeAttribute('src');}
+}
+// Compare the financial records, excluding device preferences and backup timestamps.
+// A portable copy can add a verified original to a transaction stored by reference.
+function portableMatches(snapshot,live){
+  var a=migrationCoreSnapshot(snapshot),b=migrationCoreSnapshot(live);
+  if(a.tx.length!==b.tx.length)return false;
+  return Object.keys(a).every(function(k){
+    if(k!=='tx')return JSON.stringify(a[k])===JSON.stringify(b[k]);
+    return a.tx.every(function(t,i){
+      var row=b.tx[i];
+      if(!t||!row||row.id!==t.id)return false;
+      if(t.photo!==row.photo){
+        if(!row.photoRef||row.photo||!row.photoHash||expensePhotoFingerprint(t.photo)!==row.photoHash)return false;
+        t=Object.assign({},t);
+        if(row.photo===undefined)delete t.photo;else t.photo=row.photo;
+      }
+      return JSON.stringify(t)===JSON.stringify(row);
+    });
+  });
+}
+async function portableReadback(file,current,progress){
+  if(!file||!file.size||file.size>portableFileLimit)throw Error('SIZE');
+  var data=JSON.parse(await file.text());
+  if(!current())throw Error('STALE');
+  if(!data||data.backupFormat!==2||!data.state)throw Error('FORMAT');
+  var state=data.state;
+  if(!Array.isArray(state.tx)||!Array.isArray(state.projects)||backupStateChecksum(state)!==data.stateChecksum)throw Error('CHECKSUM');
+  if(data.dataRevision!==(Number(state.dataRevision)||0)||data.dataRevision!==(Number(S.dataRevision)||0))throw Error('DIFFERENT');
+  var receipts=state.tx.filter(function(t){return t&&(t.photo||t.photoRef||t.photoHash);});
+  for(var i=0;i<receipts.length;i++){
+    var t=receipts[i];
+    if(!current())throw Error('STALE');
+    if(!t.photo||(t.photoRef&&!t.photoHash)||(t.photoHash&&expensePhotoFingerprint(t.photo)!==t.photoHash))throw Error('PHOTO');
+    progress(i+1,receipts.length);
+    if(!await portableImageOpens(t.photo))throw Error('PHOTO');
+  }
+  if(!current())throw Error('STALE');
+  if(!portableMatches(state,S))throw Error('DIFFERENT');
+  // Exercise restore validation on the parsed copy only. Release media first to avoid
+  // creating another base64 copy in migrate(). The originals were checked above.
+  receipts.forEach(function(t){t.photo='';});
+  var isolated=migrate(state);
+  if(!stateHealth(isolated).ok||isolated.projects.length!==state.projects.length||isolated.tx.length!==state.tx.length||(isolated.boq||[]).length!==(state.boq||[]).length)throw Error('HEALTH');
+  if(!current())throw Error('STALE');
+  return {projects:isolated.projects.length,tx:isolated.tx.length,boq:isolated.boq.length,images:receipts.length};
+}
+async function checkPortableSelection(input){
+  if(S.role!=='owner'||!U.sheet||U.sheet.kind!=='backup'||!input.files||!input.files[0])return;
+  var status=document.getElementById('portableCheckResult'),file=input.files[0],sheet=U.sheet;
+  input.value='';
+  if(!status||input.disabled)return;
+  var revision=S.dataRevision,baseline=committedState,head=primaryHead&&primaryHead.id;
+  function visible(){return sheet===U.sheet&&document.getElementById('portableCheckResult')===status;}
+  function current(){return visible()&&S.role==='owner'&&!U.storageConflict&&!U.storageReadBlocked&&!U.saveLock&&!U.primaryWriteBusy&&!primaryStale&&revision===S.dataRevision&&committedState===baseline&&(primaryHead&&primaryHead.id)===head;}
+  function print(text,tone){if(visible()){status.dataset.tone=tone;status.textContent=text;}}
+  input.disabled=true;
+  try{
+    if(!current()||U.portableBackupBusy)throw Error('STALE');
+    print('กำลังอ่านไฟล์ในเครื่อง…','pending');
+    var r=await portableReadback(file,current,function(n,total){print('ตรวจรูปใบเสร็จ '+n+' / '+total,'pending');});
+    if(!current()||(!primaryActive&&(storageCurrentRaw()||'')!==(baseline||'')))throw Error('STALE');
+    if(primaryActive&&((await primaryStore.load()).head.id!==head||!current()))throw Error('STALE');
+    print('ตรวจตรงกับบัญชีในเครื่อง · '+r.projects+' โครงการ · '+r.tx+' รายการ · BOQ '+r.boq+' รายการ · เปิดรูปใบเสร็จได้ '+r.images+' รายการ','success');
+  }catch(e){
+    var errors={SIZE:'เลือกไฟล์ที่มีข้อมูลและขนาดไม่เกิน 20 MB',FORMAT:'กรุณาดาวน์โหลดไฟล์สำรองรุ่นปัจจุบันเพื่อตรวจสอบ',CHECKSUM:'ข้อมูลในไฟล์เสียหายหรือไม่ครบ',DIFFERENT:'ข้อมูลในไฟล์ไม่ตรงกับบัญชีปัจจุบัน กรุณาสร้างสำเนาใหม่',PHOTO:'รูปใบเสร็จไม่ครบ เปิดไม่ได้ หรือไม่ตรงกับต้นฉบับ',STALE:'ข้อมูลเปลี่ยนหรือกำลังบันทึก กรุณาเลือกไฟล์ตรวจอีกครั้ง',HEALTH:'พบรายการที่ต้องตรวจสอบก่อนย้ายข้อมูล'};
+    print((errors[e.message]||'อ่านไฟล์ไม่สำเร็จ กรุณาเลือกไฟล์สำรองใหม่')+' · ไม่มีการกู้คืน','error');
+  }finally{input.disabled=false;}
 }
 function backupPortableFeedback(){
   var feedback=U.portableBackupFeedback,stale=S.lastBackup&&+S.lastBackupRevision!==+S.dataRevision;
@@ -8199,17 +8283,25 @@ async function backupPortableAction(mode){
   try{
     var payload=await backupPortableJson();
     if(mode==='download'){
-      var ok=await saveFile('AREA-Ledger-backup-'+today()+'.json',new Blob([payload],{type:'application/json'}));
+      var fileBlob=new Blob([payload],{type:'application/json'});
+      var ok=await saveFile('AREA-Ledger-backup-'+today()+'.json',fileBlob);
       if(!ok)backupPortableUi(true,'ยังไม่ได้บันทึกไฟล์สำรอง · กดดาวน์โหลดเพื่อลองใหม่','warning');
       if(!ok)return false;
+      if(fileBlob.size>portableFileLimit){
+        backupPortableUi(true,'ไฟล์เกิน 20 MB · เก็บไฟล์ไว้ แต่ยังใช้กู้คืนผ่านหน้าจอนี้ไม่ได้ อย่าเพิ่งย้ายหรือล้างข้อมูล','warning');return false;
+      }
+      if(revision!==(Number(S.dataRevision)||0)||U.storageConflict||U.primaryWriteBusy){
+        backupPortableUi(true,'บัญชีเปลี่ยนระหว่างดาวน์โหลด กรุณาสำรองอีกครั้ง','warning');return false;
+      }
       S.lastBackup=Date.now();S.lastBackupRevision=revision;
       if(!(await persist({metaOnly:true}))){backupPortableUi(true,'ได้ไฟล์สำรองแล้ว แต่บันทึกสถานะในเครื่องไม่สำเร็จ · เก็บไฟล์ที่ดาวน์โหลดไว้','warning');return false;}
-      backupPortableUi(true,'บันทึกไฟล์สำรองพร้อมรูปใบเสร็จแล้ว · '+workspaceTime(S.lastBackup),'success');
-      render();toast('บันทึกไฟล์สำรองพร้อมรูปหลักฐานครบแล้ว · เก็บไฟล์เพื่อกู้คืนหรือย้ายเครื่อง');
+      backupPortableUi(true,'ส่งไฟล์ให้บันทึกแล้ว · เลือกไฟล์ตรวจสอบก่อนย้ายข้อมูล','success');
+      render();toast('โปรดตรวจไฟล์ที่บันทึกไว้ก่อนย้ายข้อมูล');
     }else{
       var box=document.getElementById('bkbox');
       if(!box)return false;
       box.value=payload;
+      if(mode==='preview'){backupPortableUi(true,'เตรียมข้อความแล้ว ยังไม่ได้บันทึกไฟล์','ready');return true;}
       doCopy('bkbox',function(){return storageRun((function*(){
         S.lastBackup=Date.now();S.lastBackupRevision=revision;
         if(!(yield persist({metaOnly:true}))){backupPortableUi(true,'คัดลอกสำเนาแล้ว แต่บันทึกสถานะในเครื่องไม่สำเร็จ','warning');return;}
@@ -9073,7 +9165,7 @@ function sheetHtml(){
   }else if(sh.kind==='backup'){
     var csi=cloudSyncInfo(),csm=csi.meta;
     b='<h3>สำรองและกู้คืนข้อมูล</h3><p class="muted">เลือกวิธีเก็บสำเนาข้อมูล หรือเรียกข้อมูลที่เคยสำรองกลับมาใช้</p>'+storageSpaceHtml()+
-      '<section class="backup-section"><h4>1. สำรองลงเครื่อง</h4><p>ดาวน์โหลดไฟล์ .json พร้อมรูปใบเสร็จ เก็บใน Files, iCloud หรือคอมพิวเตอร์ เพื่อกู้คืนหรือย้ายเครื่อง</p>'+backupPortableStatusHtml()+'<div class="stack"><button class="btn pri" data-act="backupFile">ดาวน์โหลดไฟล์สำรอง (.json)</button><button class="btn" data-act="copyBk">คัดลอกข้อมูลสำรอง</button></div><details><summary>ดูข้อมูลในไฟล์สำรอง</summary><label for="bkbox">ข้อมูลสำหรับคัดลอกหรือเก็บเป็นไฟล์</label><textarea class="csv" id="bkbox" readonly>'+esc((S.tx||[]).some(function(t){return t.photoRef&&!/^data:image\//i.test(String(t.photo||''));})?'มีรูปใบเสร็จบน R2: กดดาวน์โหลดหรือคัดลอกข้อมูลสำรองเพื่อรวมรูปต้นฉบับจาก IndexedDB ให้ครบก่อนใช้งานไฟล์':backupJson())+'</textarea></details></section>'+
+      '<section class="backup-section"><h4>1. สำรองลงเครื่อง</h4><p>ดาวน์โหลดไฟล์ .json พร้อมรูปใบเสร็จ เก็บใน Files, iCloud หรือคอมพิวเตอร์ เพื่อกู้คืนหรือย้ายเครื่อง</p>'+backupPortableStatusHtml()+'<div class="stack"><button class="btn pri" data-act="backupFile">ดาวน์โหลดไฟล์สำรอง (.json)</button><button class="btn" data-act="copyBk">คัดลอกข้อมูลสำรอง</button></div>'+portableCheckHtml()+'<details><summary>ดูข้อความสำรอง</summary><button class="btn" data-act="previewBackup">เตรียมข้อความ</button><label for="bkbox">ข้อความสำหรับคัดลอก</label><textarea class="csv" id="bkbox" readonly></textarea></details></section>'+
       '<section class="backup-section"><h4>2. ซิงค์คลาวด์</h4><p>ซิงค์ข้อมูลระหว่างเครื่องนี้กับ Cloudflare เมื่อเปิดใช้งาน · ควรเก็บไฟล์สำรองลงเครื่องแยกไว้ด้วย</p><div class="kv"><span>สถานะคลาวด์</span><b class="'+(U.cloudConflict?'out':csi.enabled?'in':'')+'">'+esc(csi.label)+'</b></div>'+
       (csi.enabled&&csm.savedAt?'<div class="kv"><span>ซิงก์ล่าสุด</span><small>'+esc(workspaceTime(csm.savedAt))+'</small></div>':'')+
       '<div class="stack">'+(!csi.enabled?'<button class="btn pri" data-act="cloudEnable">เปิดสำรองบนคลาวด์</button>':'<button class="btn pri'+(U.confirm==='cloudPushForce'?' dng sure':'')+'" data-act="cloudPush">'+(U.confirm==='cloudPushForce'?'ยืนยันแทนที่ข้อมูลบนคลาวด์ด้วยข้อมูลเครื่องนี้':'ส่งข้อมูลเครื่องนี้ขึ้นคลาวด์')+'</button><button class="btn'+(U.confirm==='cloudPull'?' dng sure':'')+'" data-act="cloudPull">'+(U.confirm==='cloudPull'?'ยืนยันแทนที่ข้อมูลในเครื่องด้วยข้อมูลคลาวด์':'นำข้อมูลคลาวด์มาใช้ในเครื่องนี้')+'</button><button class="btn" data-act="cloudHistory">ดูประวัติสำรองบนคลาวด์</button>')+'</div>'+
@@ -10037,8 +10129,13 @@ document.addEventListener('click',function(e){return storageRun((function*(){
     if(U.confirm!=='cloudRestorePrevious'){U.confirm='cloudRestorePrevious';toast('ระบบจะเก็บข้อมูล Cloud ปัจจุบันเป็นรุ่นก่อนหน้า แล้วสร้าง revision ใหม่จากชุดก่อนหน้า · แตะยืนยันอีกครั้ง');render();return true;}
     U.confirm=null;cloudSyncRestorePrevious().then(function(r){if(r.ok){render();toast('กู้ Cloudflare รุ่นก่อนหน้าแล้ว · สร้าง revision ใหม่เรียบร้อย');}else toast(r.error==='LEDGER_PREVIOUS_NOT_FOUND'?'ยังไม่มีรุ่น Cloudflare ก่อนหน้า':'กู้รุ่นก่อนหน้าไม่สำเร็จ · ข้อมูลปัจจุบันยังอยู่');});
   }
+  else if(a==='choosePortableFile'){
+    var checkInput=document.getElementById('portableCheckFile');
+    if(checkInput&&S.role==='owner'&&!checkInput.disabled)checkInput.click();
+  }
   else if(a==='backupFile'){backupPortableAction('download');}
   else if(a==='restoreOpen'){U.sheet={kind:'restore'};U.rsText='';U.restoreInfo='';U.confirm=null;render();}
+  else if(a==='previewBackup'){backupPortableAction('preview');}
   else if(a==='copyBk'){backupPortableAction('copy');}
   else if(a==='migrationCertificateOpen'){U.sheet={kind:'migrationCertificate'};render();}
   else if(a==='migrationDrillCheck'){var mdp=restoreParse(U.rsText||'');if(!mdp.ok){toast(mdp.error==='BACKUP_CHECKSUM'?'Migration Drill ไม่ผ่าน · checksum ไม่ตรง':'Migration Drill ไม่ผ่าน · ไฟล์ไม่ถูกต้อง');return;}var md=migrationDrill(mdp);S.ops=S.ops||{};S.ops.migrationDrill={at:Date.now(),ok:md.ok,digest:md.digest,sourceOrigin:md.sourceOrigin,sourceRevision:md.sourceRevision,summary:md.summary,healthIssues:md.health.issues.length};(yield persist({metaOnly:true}));U.restoreInfo=(md.ok?'Migration Drill ผ่าน':'Migration Drill พบปัญหา')+' · '+md.summary.projects+' โครงการ · '+md.summary.tx+' รายการ · digest '+md.digest;render();return;}
@@ -10307,8 +10404,9 @@ document.addEventListener('change',function(e){
   if(e.target&&e.target.id==='guaranteeProjectFilter'){var gp=e.target.value||'';U.guaranteeProjectPid=gp&&proj(gp)?gp:'';U.guaranteeQuery='';saveNavSession();render();return;}
   if(e.target&&e.target.id==='dueProjectFilter'){var dp=e.target.value||'';U.dueProjectPid=dp&&proj(dp)?dp:'';U.dueOpen={};saveNavSession();render();return;}
   if(e.target&&e.target.id==='googleDriveFiles'&&e.target.files&&e.target.files[0]){googleWorkspaceUploadFiles(e.target.files,U.sheet&&U.sheet.pid||U.boqProjectPid||'');return;}
+  if(e.target&&e.target.id==='portableCheckFile'){checkPortableSelection(e.target);return;}
   if(e.target&&e.target.id==='restoreFile'&&e.target.files&&e.target.files[0]){
-    var rf=e.target.files[0];if(rf.size>20*1024*1024){toast('ไฟล์สำรองใหญ่เกิน 20 MB');return;}
+    var rf=e.target.files[0];if(rf.size>portableFileLimit){toast('ไฟล์สำรองใหญ่เกิน 20 MB');return;}
     var rr=new FileReader();rr.onerror=function(){toast('อ่านไฟล์สำรองไม่ได้');};rr.onload=function(){var raw=String(rr.result||''),parsed=restoreParse(raw);if(!parsed.ok){U.restoreInfo='ไฟล์ไม่ผ่าน validation';U.rsText='';U.confirm=null;render();toast('ไฟล์สำรองไม่ถูกต้อง');return;}U.rsText=raw;U.confirm=null;U.restoreInfo='พร้อมกู้คืน · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ · '+parsed.summary.boq+' BOQ'+(parsed.meta.sourceOrigin&&parsed.meta.sourceOrigin!==location.origin?' · ต้นทาง '+parsed.meta.sourceOrigin:'');render();toast('อ่านไฟล์สำรองแล้ว · ตรวจยอดก่อนยืนยัน');};rr.readAsText(rf);return;
   }
   if(e.target&&e.target.id==='govEventPhoto'&&e.target.files&&e.target.files[0]){var gf=e.target.files[0],gr=new FileReader();gr.onload=function(){var gi=new Image();gi.onload=function(){var M=1000,k=Math.min(1,M/Math.max(gi.width,gi.height)),c=document.createElement('canvas');c.width=Math.round(gi.width*k);c.height=Math.round(gi.height*k);c.getContext('2d').drawImage(gi,0,0,c.width,c.height);U.govEventPhoto=c.toDataURL('image/jpeg',.68);toast('แนบรูปหลักฐานแล้ว');};gi.src=gr.result;};gr.readAsDataURL(gf);return;}
