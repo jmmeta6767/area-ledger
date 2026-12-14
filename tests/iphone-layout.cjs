@@ -153,6 +153,14 @@ async function fixture(page,view,count){
       await page.locator('.handover-sheet [data-act="closeSheet"]').click();
       assert.equal(await page.evaluate(()=>JSON.stringify(S)),beforeDelivery);
       await fixture(page,'project',0);
+      await page.locator('[data-act="estimateOpen"]').click();
+      await page.locator('#remainingCost').fill('250.50');
+      assert.match(await page.locator('#estimatePreview').innerText(),/กำไรคาดการณ์/);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await page.screenshot({animations:'disabled',path:path.join(out,'project-estimate.png')});
+      await page.locator('[data-act="estimateSave"]').click();
+      assert.equal(await page.evaluate(()=>proj('p').remainingCost),250.50);
+      assert.equal(await page.evaluate(()=>financeMetrics('p').completion),99695262.69);
       await page.locator('[data-act="handoverOpen"]').first().click();
       await page.locator('#handoverDate').fill('2026-01-01');
       await page.locator('[data-act="handoverConfirm"]').click();

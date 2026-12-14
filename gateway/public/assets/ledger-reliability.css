@@ -703,3 +703,43 @@ Shared screen interaction contract across ledger workspaces. */
   }
   .creditor-payment .stack button{min-width:0;min-height:46px;white-space:normal}
 }
+
+@media screen {
+  .google-sync-scope .sheet-scope-grid {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin:10px 0;
+  }
+  .google-sync-scope .sheet-scope-grid button {
+    border:1px solid var(--line,#ccd6e2); background:var(--surface,#fff); color:var(--ink,#183955);
+    border-radius:11px; min-width:0; min-height:46px; padding:6px; font:inherit; font-size:14px;
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  .google-sync-scope .sheet-scope-grid button[aria-pressed="true"] {
+    background:#123e70!important; color:#fff!important; border-color:#123e70!important; font-weight:700;
+  }
+  .google-sync-scope .sheet-scope-grid button:disabled {opacity:.6}
+  .google-sync-scope details summary {padding:10px 0;min-height:44px;cursor:pointer}
+  .google-sync-scope details li {overflow-wrap:anywhere}
+  .ledger-snapshot .ledger-ar {display:grid; gap:4px; width:100%; background:none; color:inherit;
+    text-align:left; padding:0; margin:0; font:inherit; border:none; min-height:48px}
+  .ledger-snapshot .ledger-ar small {color:#13715f;font-weight:700}
+  body[data-view] #workspace-main .ledger-snapshot .ledger-ar>span {
+    font-size:13px!important; line-height:1.5!important; color:#35465f!important; opacity:1!important
+  }
+  :root[data-theme="dark"] body[data-view] #workspace-main .ledger-snapshot .ledger-ar>span {
+    color:#dbeaff!important
+  }
+  .ledger-snapshot .ledger-ar b {font-variant-numeric:tabular-nums;font-size:clamp(16px,4.3vw,24px)}
+  body[data-view] #workspace-main .ledger-snapshot>div b {font-variant-numeric:tabular-nums;letter-spacing:-.025em;font-size:clamp(15px,4.35vw,24px)!important}
+  .ledger-estimate>div:nth-child(2) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}
+  .ledger-estimate span,.ledger-estimate small {display:block;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+  .ledger-estimate span b {display:block;font-size:16px;font-variant-numeric:tabular-nums}
+  .ledger-estimate button {margin:12px 0 0;min-height:46px;width:100%}
+  .estimate-sheet {display:grid;gap:12px;min-width:0;padding:12px;overflow-wrap:anywhere}
+  .estimate-sheet input {width:100%;min-height:48px;box-sizing:border-box;border:1px solid var(--line,#becbda);border-radius:10px;font-size:18px;padding:10px}
+  .estimate-sheet :is(p,h3) {margin:0}
+  #estimatePreview {background:#eaf3ff;color:#133e69;padding:12px;border-radius:12px;font-weight:700}
+  .estimate-sheet .btn {min-height:48px;min-width:0;white-space:normal}
+  @media(max-width:370px) {
+    body[data-view] main .project-finance-kpis.ledger-snapshot {grid-template-columns:minmax(0,1fr)!important}
+  }
+}
