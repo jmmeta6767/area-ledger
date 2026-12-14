@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync('gateway/public/index.html','utf8');
-const code=html.slice(html.indexOf('async function storageCompactRecovery('),html.indexOf('function storageCommitBaseline'));
+const code='var primaryActive=false;'+html.slice(html.indexOf('function storageCurrentRaw('),html.indexOf('function primaryProgress('))+html.slice(html.indexOf('async function storageCompactRecovery('),html.indexOf('function storageCommitBaseline'));
 async function check(mode){
  const raw=JSON.stringify({projects:[],tx:[],padding:'x'.repeat(530000)}),backup=JSON.stringify({projects:[],tx:[{amount:6430}]});
  const ls=new Map([['primary',raw],['backup',backup]]),db=new Map();

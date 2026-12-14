@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync('gateway/public/index.html','utf8');
-const code=html.slice(html.indexOf('function ledgerReadLocal('),html.indexOf('function storagePrepareSpace('))+
+const code='var primaryActive=false;'+html.slice(html.indexOf('function storageCurrentRaw('),html.indexOf('function primaryProgress('))+html.slice(html.indexOf('function ledgerReadLocal('),html.indexOf('function storagePrepareSpace('))+
  html.slice(html.indexOf('function ledgerPack('),html.indexOf('function ledgerWriteLocal('))+
  html.slice(html.indexOf('function backupChecksumText('),html.indexOf('function backupStateChecksum('))+
  html.slice(html.indexOf('async function cloudSyncPull(apply)'),html.indexOf('async function cloudSyncEnableCurrent'));

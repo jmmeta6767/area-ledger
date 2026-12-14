@@ -99,5 +99,12 @@ let n=0;async function check(name,fn){await fn();n++;console.log('PASS',name);}
   fixture();ctx.U.portableBackupBusy=true;assert.equal(await ctx.backupPortableAction('download'),false);
   assert.equal(downloaded,null);
  });
+ await check('explicit sync permits verified remote original when local copy is missing',async()=>{
+  fixture();originals.clear();ctx.cloudSyncEnabled=()=>true;ctx.cloudLedgerKey=()=> 'fixture';ctx.cloudHeaders=()=>({});ctx.gatewayApiUrl=x=>x;ctx.btoa=btoa;
+  ctx.fetch=async()=>({ok:true,headers:{get:()=>null},arrayBuffer:async()=>Buffer.from('synthetic original evidence')});
+  const out=JSON.parse(await ctx.backupPortableJson());assert.equal(out.state.tx[0].photo,png);assert.equal(ctx.S.tx[0].photo,'');
+  ctx.fetch=async()=>({ok:true,headers:{get:()=>null},arrayBuffer:async()=>Buffer.from('wrong receipt')});
+  await assert.rejects(ctx.backupPortableJson(),/RECEIPT_EVIDENCE_MISSING/);
+ });
  console.log(n+' portable receipt backup safety tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
