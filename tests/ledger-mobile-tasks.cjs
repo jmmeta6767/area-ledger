@@ -51,6 +51,7 @@ module.exports=async function checkLedgerTasks(page,width,out){
       const sheet=document.querySelector('.ledger-task'),body=sheet.querySelector('.ledger-task-body');
       const field=body.querySelector(selector),box=body.getBoundingClientRect();
       const errors=[];
+      if(sheet.querySelector('.system-dialog-header').getBoundingClientRect().top<top-1)errors.push('header behind status bar');
       if(body.scrollWidth>body.clientWidth+1||sheet.scrollWidth>sheet.clientWidth+1)errors.push('overflow');
       if(field!==document.activeElement)errors.push('focus');
       const controls=Array.from(sheet.querySelectorAll('.system-dialog-close,.ledger-task-actions button'));
@@ -91,6 +92,24 @@ module.exports=async function checkLedgerTasks(page,width,out){
     }
     await page.evaluate(()=>{delete window.visualViewport;syncProjectViewport();});
     if(kind==='apPay'){
+      // Combine the browser's safe-area insets with a shifted keyboard viewport.
+      // The tablet's centered dialog must honor the top inset too.
+      if(width===430||width===768){
+        const [height,top,bottom]=width===430?[245,59,34]:[500,24,20];
+        const cdp=await page.context().newCDPSession(page);
+        try{
+          await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,bottom,left:0,right:0}});
+          await page.evaluate(height=>{
+            Object.defineProperty(window,'visualViewport',{configurable:true,value:{height,width:innerWidth,offsetTop:30,offsetLeft:0}});
+            syncProjectViewport();
+          },height);
+          await reachable(selector,30+top,30+height-bottom);
+        }finally{
+          await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{}});
+          await cdp.detach();
+          await page.evaluate(()=>{delete window.visualViewport;syncProjectViewport();});
+        }
+      }
       await page.evaluate(()=>{
         Object.defineProperty(navigator,'standalone',{configurable:true,value:true});
         syncProjectViewport();
