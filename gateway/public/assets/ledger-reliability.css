@@ -791,6 +791,3 @@ Shared screen interaction contract across ledger workspaces. */
   .estimate-sheet input {min-width:0}
   .estimate-sheet .ledger-pair {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
 }
-@media print {
-  .ledger-evidence,.ledger-separate {display:none!important}
-}

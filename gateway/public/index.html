@@ -6862,7 +6862,7 @@ function evidencePanel(p){
   var rows=evidenceRows(p),revision=evidenceRevision(p);
   if(S.role!=='owner'||!revision&&!rows.length)return '';
   var cloud=revision&&evidenceCloudReady();
-  return '<details class="sec ledger-evidence"'+(U.evidenceOpen===p.id?' open':'')+'><summary>หลักฐานส่งมอบ · '+rows.length+' ไฟล์</summary>'+
+  return '<details class="sec ledger-evidence no-print"'+(U.evidenceOpen===p.id?' open':'')+'><summary>หลักฐานส่งมอบ · '+rows.length+' ไฟล์</summary>'+
     rows.map(function(x,i){
       return '<button class="btn" data-act="evidenceDownload" data-id="'+esc(p.id)+'" data-v="'+i+'">'+
         esc(evidenceKinds[x.kind]||'เอกสาร')+' · '+esc(dstr(x.date))+(x.revision!==revision?' · รอบก่อน':'')+' · '+(x.key?'R2 และเครื่อง':'ในเครื่อง')+' · ดาวน์โหลด</button>';
@@ -8486,7 +8486,7 @@ async function appendEvidencePayload(envelope){
   envelope.handoverFiles=originals;
 }
 function separateEvidencePicker(){
-  return '<label class="ledger-separate">หาก JSON แยกหลักฐานส่งมอบ ให้เลือกต้นฉบับทั้งหมดที่นี่ก่อนตรวจหรือยืนยันกู้คืน<input type="file" id="separateEvidence" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label>';
+  return '<label class="ledger-separate no-print">หาก JSON แยกหลักฐานส่งมอบ ให้เลือกต้นฉบับทั้งหมดที่นี่ก่อนตรวจหรือยืนยันกู้คืน<input type="file" id="separateEvidence" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label>';
 }
 function chosenEvidence(){
   var picker=document.getElementById('separateEvidence');
