@@ -789,6 +789,118 @@ reset();test('v1021 unbooked retention guarantee is added to management cost',()
 reset();test('v1021 guarantee already booked as expense is not double counted',()=>{c.S.projects=[{id:'p',name:'P',contract:1000,budget:800,deliveryDate:'2026-10-01'}];var g={id:'g',pid:'p',type:'ประกันสัญญา',method:'เงินสด/โอน',amount:100,paidDate:'2026-09-01',returned:false};c.S.guarantees=[g];c.S.tx=[];c.syncGuaranteeRecord(g);var x=c.projectCostWithGuarantees('p');assert.equal(x.bookedExpense,100);assert.equal(x.pendingGuarantee,100);assert.equal(x.pendingGuaranteeAdd,0);assert.equal(x.total,100);});
 reset();test('v1021 returned unbooked retention stops adding temporary management cost',()=>{c.S.projects=[{id:'p',name:'P',contract:1000,budget:800,deliveryDate:'2026-10-01'}];c.S.tx=[{id:'e',pid:'p',type:'out',amount:400,date:'2026-09-01',cat:'ค่าของ',sub:'วัสดุ',paid:true,pay:'cash'}];c.S.guarantees=[{id:'g',pid:'p',type:'ประกันผลงาน',method:'อื่นๆ',amount:50,returned:true,returnedDate:'2028-10-01'}];var x=c.projectCostWithGuarantees('p');assert.equal(x.pendingGuarantee,0);assert.equal(x.pendingGuaranteeAdd,0);assert.equal(x.total,400);});
 reset();test('v1021 guarantee due date defaults to delivery plus two years',()=>{c.S.projects=[{id:'p',name:'P',deliveryDate:'2026-10-01'}];var g={pid:'p',type:'ประกันผลงาน',method:'อื่นๆ',amount:50,dueDate:''};assert.equal(c.guaranteeDueFromDelivery(g),'2028-10-01');assert.equal(c.guaranteeEffectiveDueDate(g),'2028-10-01');});
+reset();test('forecast separates reviewed cost to finish, approved variations and partial contractor payments',()=>{
+  c.S.projects=[{id:'p',contract:470000,remainingCost:100000,status:'active'}];
+  c.S.contractChanges=[{pid:'p',amount:30000,status:'approved'},{pid:'p',amount:80000,status:'submitted'}];
+  c.S.tx=[{id:'work',pid:'p',type:'out',amount:250000,paid:false},{id:'crew',pid:'p',type:'out',amount:50000,contractorPackage:true,payments:[{amount:30000,pay:'cash'}]},
+    {id:'office',pid:'',organizationExpense:true,type:'out',amount:999}];
+  const before=JSON.stringify(c.S),m=c.financeMetrics('p');
+  assert.equal(m.estimate.currentGrossSpread,200000);assert.equal(m.estimate.eac,400000);
+  assert.equal(m.forecastProfit,100000);assert.equal(m.forecastMarginPercent,20);assert.equal(m.cashBalance,-30000);
+  assert.equal(c.stats('p').payPend,270000);assert.equal(c.googleProjectFinanceSnapshot('p').profit.find(r=>r[0]==='อัตรากำไรคาดการณ์ (%)')[1],20);
+  assert.equal(JSON.stringify(c.S),before);
+  c.S.tx[1].payments.push({amount:20000});assert.equal(c.financeMetrics('p').forecastMarginPercent,20);
+  assert.equal(c.stats('p').payPend,250000);
+});
+reset();test('signed weighted margins never assume missing contract or future cost is zero',()=>{
+  const first=c.forecastFromAmounts(500000,520000,10000),second=c.forecastFromAmounts(1500000,1000000,250000);
+  assert.equal(first.forecastProfit,-30000);assert.equal(first.forecastMarginPercent,-6);assert.equal(c.marginStatus(first),'คาดว่าขาดทุน');
+  assert.equal(c.forecastPortfolio([first,second]).forecastMarginPercent,11);
+  for(const missing of [c.forecastFromAmounts(0,1000,0),c.forecastFromAmounts(500000,300000,null),c.forecastFromAmounts(1,1,-1),c.forecastFromAmounts(10,NaN,0)]){
+    assert.equal(missing.forecastProfit,null);assert.equal(missing.forecastMarginPercent,null);
+    const total=c.forecastPortfolio([first,missing]);assert.equal(total.forecastMarginPercent,null);assert.equal(total.complete,1);
+  }
+  assert.equal(c.forecastPortfolio([]).forecastMarginPercent,null);
+  assert.equal(c.forecastFromAmounts(500000,300000,0).forecastMarginPercent,40);
+  assert.equal(c.forecastFromAmounts(500000,500000,0).forecastMarginPercent,0);
+  assert.equal(c.forecastFromAmounts(10,40,2).forecastMarginPercent,-320);
+  assert.equal(c.marginText(c.forecastFromAmounts(10.25,4.44,2.22).forecastMarginPercent),'35.02%');
+});
+reset();test('retain recoverable security in cash controls but exclude matched principal from profit even after return',()=>{
+  c.S.projects=[{id:'p',contract:1000,remainingCost:100}];
+  c.S.guarantees=[{id:'g',pid:'p',amount:50,method:'เงินสด/โอน',dueDate:'2020-01-01'}];
+  c.S.tx=[{id:'goods',pid:'p',amount:400,type:'out',paid:true}];
+  assert.equal(c.financeMetrics('p').forecastMarginPercent,50);
+  c.S.tx.push({id:'guarantee-v2-expense-g',pid:'p',type:'out',amount:50,paid:true});
+  let m=c.financeMetrics('p');assert.equal(m.cost,450);assert.equal(m.cashBalance,-450);assert.equal(m.estimate.guaranteePrincipal,50);
+  assert.equal(m.forecastMarginPercent,50);assert.equal(c.projectProfitControl('p').profitAtCompletion,500);
+  c.S.guarantees[0].returned=true;
+  c.S.tx.push({id:'guarantee-v2-refund-g',pid:'p',type:'in',amount:50,paid:true});
+  m=c.financeMetrics('p');assert.equal(m.cashBalance,-400);assert.equal(m.forecastMarginPercent,50);
+  c.S.tx.push({id:'bankfee',pid:'p',type:'out',amount:5,paid:true,cat:'ค่าประกัน/ค่างาน'});
+  assert.equal(c.financeMetrics('p').forecastMarginPercent,49.5);
+});
+reset();test('registered business confirms VAT basis before forecast and WHT affects cash separately',()=>{
+  c.S.projects=[{id:'p',contract:107000,remainingCost:10000}];c.S.business.vatRegistered=false;
+  c.S.tx=[{id:'m',pid:'p',amount:74900,type:'out',paid:true,vat:true,wht:true}];
+  assert.equal(c.financeMetrics('p').estimate.netContractValue,107000);
+  c.S.business.vatRegistered=true;
+  assert.equal(c.financeMetrics('p').forecastProfit,null);
+  assert(c.estimateBasisHtml(c.S.projects[0]).includes('gross7'));
+  c.S.projects[0].estimateBasis='gross7';const m=c.financeMetrics('p');
+  assert.equal(m.forecastProfit,20000);assert.equal(m.forecastMarginPercent,20);assert.notEqual(m.cashBalance,-70000);
+  c.S.projects[0].estimateBasis='net';assert.equal(c.financeMetrics('p').forecastProfit,27000);
+});
+reset();test('accounting dashboard and export do not publish a proxy when estimates are missing',()=>{
+  c.S.projects=[{id:'p',name:'P',contract:500000,remainingCost:100000},{id:'q',name:'Q',contract:200000}];
+  c.S.tx=[{id:'a',type:'out',pid:'p',amount:300000,paid:true,date:c.today()}];
+  const x=c.projectProfitabilityCommandCenter(),report=c.businessAccountingReport(c.today().slice(0,7));
+  assert.equal(x.totalProfit,null);assert.equal(x.forecastMarginPercent,null);
+  assert.equal(report.projects[0].profit,100000);assert.equal(report.projects[1].profit,null);
+  const rows=c.accountingExportSheets(c.today().slice(0,7)).find(x=>x.name==='Project Cost').rows;
+  assert.equal(rows[1][8],20);assert.equal(rows[2][8],'');assert.equal(rows[1].length,rows[0].length);
+  assert.equal(c.reviewedRemaining({remainingCost:0.001}),null);
+});
+reset();test('owner target is optional, tracks changes and never changes AP or cash',()=>{
+  const p=c.proj('p'),before=JSON.stringify(c.S.tx);
+  p.contract=500000;p.remainingCost=400000;
+  assert.equal(c.marginTarget(p),null);
+  assert.equal(c.profitAlerts('p').length,0);
+  p.marginTarget=20;assert.equal(c.profitAlerts('p').length,0);
+  action('estimateOpen');action('estimateSave','p',{remainingCost:'400000',marginTarget:'22.5',estimateNote:'ราคาวัสดุ <ขึ้น>'});
+  assert.equal(c.proj('p').marginTarget,22.5);
+  assert.equal(c.profitAlerts('p')[0].rank,2);
+  assert(c.vDue().includes('ต่ำกว่าเป้า 2.50 จุดเปอร์เซ็นต์'));
+  assert(c.estimateChanges(p).includes('&lt;ขึ้น&gt;'));
+  assert.equal(c.S.auditLog.at(-1).before.marginTarget,20);
+  assert.equal(JSON.stringify(c.S.tx),before);
+  assert.equal(c.googleProjectFinanceSnapshot('p').profit.find(r=>r[0]==='เป้ากำไร (%)')[1],22.5);
+  assert.equal(c.profitAlertsHtml('q').includes('ต่ำกว่าเป้า'),false);
+  c.S.role='foreman';assert.equal(c.profitAlertsHtml('p'),'');
+});
+reset();test('loss, break-even and missing estimates stay distinct at zero target',()=>{
+  const p=c.proj('p');p.marginTarget=0;p.remainingCost=p.contract;
+  assert.equal(c.profitAlerts('p')[0].rank,1);p.remainingCost+=1;
+  assert.equal(c.profitAlerts('p')[0].rank,0);p.remainingCost=null;
+  assert.equal(c.profitAlerts('p')[0].rank,3);p.status='closed';assert.equal(c.profitAlerts('p').length,0);
+  for(const v of ['-1','100.01','1.234','1e1','<x>'])assert(Number.isNaN(c.targetInput(v)));
+  assert.equal(c.targetInput('100'),100);assert.equal(c.targetInput(''),null);
+});
+reset();test('bell and project filter share 30 day guarantees and respect explicit dates and bases',()=>{
+  const p=c.proj('p');p.deliveryDate=c.addYearsIso(c.addDays(30),-2);
+  const initial=c.urgentCount(),base={pid:'p',type:'ประกันผลงาน',amount:300};
+  c.S.guarantees=[{...base,id:'a'},{...base,id:'b',dueDate:c.addDays(31)},{...base,id:'c',followupBase:'income'},
+    {...base,id:'d',returned:true},{...base,id:'e',method:'หนังสือค้ำประกันธนาคาร'},{...base,id:'f',dueDate:c.addDays(-5)}];
+  const before=JSON.stringify(c.S),sum=c.dueCommandSummary('p');
+  assert.equal(sum.urgentGuarantee.length,2);assert.equal(c.urgentCount(),initial+2);
+  assert.equal(c.dueCommandSummary('q').urgentGuarantee.length,0);
+  assert.equal(c.dueUrgentItems(sum)[0].title,'หลักประกันเลยกำหนด 5 วัน');
+  assert.equal(JSON.stringify(c.S),before);
+  p.retAmt=300;assert.equal(c.dueCommandSummary('p').legacy.length,0);
+  c.S.guarantees=[];assert.equal(c.dueCommandSummary('p').urgentLegacy.length,1);
+  p.retRecv=true;assert.equal(c.urgentCount(),initial);
+});
+reset();test('today-only dismissal suppresses reminders and keeps registered balances intact',()=>{
+  const p=c.proj('p'),initial=c.urgentCount();
+  c.S.guarantees=[{id:'cash',pid:'p',amount:150,method:'เงินสด/โอน',dueDate:c.addDays(30)},
+    {id:'bank',pid:'p',amount:750,method:'หนังสือค้ำประกันธนาคาร',dueDate:c.addDays(60)}];
+  assert.equal(c.dueCommandSummary('p').guaranteeTotal,150);
+  assert.equal(c.urgentCount(),initial+1);assert(c.homeUrgentAlert(false,p,[]).includes('30 วัน'));
+  c.S.ui.guaranteeDismissed={cash:c.today()};
+  assert.equal(c.urgentCount(),initial);assert.equal(c.homeUrgentAlert(false,p,[]),'');
+  assert.equal(c.dueCommandSummary('p').guaranteeTotal,150);
+  c.S.ui.guaranteeDismissed.cash=c.addDays(-1);assert.equal(c.urgentCount(),initial+1);
+});
 reset();test('same partial settlements in scoped PDF, CSV, Excel and Sheets',()=>{
   c.U.exportPid='p';c.S.tx=[
     {id:'expense',pid:'p',type:'out',amount:25800,cat:'ค่าแรง',sub:'=1+2',date:'2026-12-13',payments:[{amount:15000,pay:'transfer'}]},
@@ -1188,6 +1300,15 @@ reset();test('Facebook-inspired app bar keeps menu and real add, search and due 
 reset();test('Facebook-style profile menu floats over the cover with working edit search and share actions',()=>{const bar=c.appTopBar('โปรไฟล์บริษัท');assert(bar.includes('profile-overlay-topbar'));assert(bar.includes('data-act="appMenu"'));assert(bar.includes('data-act="profileEdit"'));assert(bar.includes('data-act="openList"'));assert(bar.includes('data-act="profileShareCompany"'));assert(!bar.includes('data-act="newTx"'));assert(html.includes('body.view-profile .app-social-topbar{position:absolute'));assert(html.includes('body.view-profile .app-topbar-menu span{background:#fff}'));assert(html.includes("classList.toggle('view-profile',v==='profile')"));});
 reset();test('v1069 every screen uses a full-width Facebook-style app shell and keeps safe-area spacing',()=>{assert.match(html,/#app,#app\.nonav\{width:100%;max-width:none;min-width:0/);assert.match(html,/#app:not\(\.nonav\) main\{width:100%;max-width:none!important;min-width:0/);assert.match(html,/body\.force-mobile main,body\.force-desktop main\{width:100%!important;max-width:none!important/);assert(html.includes('body.view-profile #app main{padding-top:0!important;'));assert(html.includes('env(safe-area-inset-bottom,0px)'));assert(html.includes('.nav-in{width:100%;max-width:none;'));});
 
+reset();test('payable preview uses payment cents and leaves the ledger unchanged',()=>{
+  const before=JSON.stringify(c.S);
+  assert.equal(c.payablePreview(10800,'3000.25'),'คงเหลือหลังจ่าย '+c.fmt(7799.75,true));
+  assert.equal(c.payablePreview(10800,'10800.01'),'เกินยอดคงเหลือ '+c.fmt(0.01,true));
+  assert.equal(c.payablePreview(10800,'10800'),'ชำระครบเมื่อบันทึก');
+  assert.equal(c.payablePreview(0.30,'0.10'),'คงเหลือหลังจ่าย '+c.fmt(0.20,true));
+  for(const value of ['','0','-1','oops'])assert.equal(c.payablePreview(10,value),'กรอกจำนวนเงินที่จ่าย');
+  assert.equal(JSON.stringify(c.S),before);
+});
 reset();test('dashboard keeps one all-project shortcut and shows a picker only for unpinned projects',()=>{
   c.U.homePid='p';c.S.ui.dashboardPids=['p','q'];
   const markup=c.vHome();
