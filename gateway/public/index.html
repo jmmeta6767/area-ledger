@@ -5684,7 +5684,7 @@ async function disasterRecoverySelfCheck(){var st=disasterRecoveryStaticCheck(),
 function disasterRecoveryEvidence(){var x=S.ops&&S.ops.disasterRecovery||null,age=x&&x.at?Date.now()-x.at:Infinity;return {ok:!!(x&&x.ok&&age>=0&&age<=24*60*60*1000),fresh:age>=0&&age<=24*60*60*1000,evidence:x,ageMs:age};}
 function isStandalone(){var nav=(window&&window.navigator)||{};return !!(nav.standalone||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches));}
 function toast(msg){
-  systemShowFeedback(msg);
+  if(systemShowFeedback(msg))return;
   var old=document.querySelector('.toast');if(old)old.remove();
   var d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.setAttribute('aria-live','polite');d.setAttribute('aria-atomic','true');d.textContent=msg;document.body.appendChild(d);
   setTimeout(function(){d.remove();},2200);
@@ -6093,6 +6093,44 @@ document.addEventListener('input',function(e){
   }
 });
 document.addEventListener('change',function(e){if(U.sheet&&U.sheet.kind==='settings'&&settingsFormFields.indexOf(e.target.id)>=0)settingsFormCapture();});
+// Give frequent entry dialogs one scroll region between the heading and actions.
+// Move existing nodes so values, labels and action handlers stay connected.
+function arrangeTaskDialog(panel,kind){
+  if(!['handover','estimate','apPay','billPay','contractorPackageNew'].includes(kind))return;
+  var actions=panel.querySelector('.ledger-pair,.system-dialog-actions');
+  if(!actions)return;
+  var wrapper=actions.parentElement,body=document.createElement('div');
+  body.className='ledger-task-body';
+  Array.from(wrapper.children).forEach(function(el){
+    if(el!==actions&&!el.matches('.system-dialog-header,.master-sheet-handle'))body.appendChild(el);
+  });
+  wrapper.insertBefore(body,actions);
+  if(wrapper!==panel)wrapper.classList.add('ledger-task-form');
+  panel.classList.add('ledger-task');
+  panel.parentElement.classList.add('ledger-task-scrim');
+  actions.classList.add('ledger-task-actions');
+}
+function payablePreview(remaining,value){
+  var amount=Number(value),cents=Math.round(amount*100),due=Math.round(remaining*100);
+  if(!Number.isFinite(amount)||cents<=0)return 'กรอกจำนวนเงินที่จ่าย';
+  if(cents>due)return 'เกินยอดคงเหลือ '+fmt((cents-due)/100,true);
+  return cents===due?'ชำระครบเมื่อบันทึก':'คงเหลือหลังจ่าย '+fmt((due-cents)/100,true);
+}
+function payableSheet(t){
+  var state=txPaymentState(t),id=esc(t.id);
+  return '<h3>'+(t.contractorPackage===true?'ช่างเบิกเงินค่างวด':'ชำระเจ้าหนี้')+'</h3>'+
+    '<div class="task-identity"><b>'+esc(t.partner||t.sub||t.cat||'รายการค้างจ่าย')+'</b>'+
+    (t.pid&&proj(t.pid)?'<small>'+esc(pname(t.pid))+'</small>':'')+'</div>'+
+    '<dl class="pay-overview"><div><dt>ยอดสุทธิ</dt><dd>'+fmt(net(t),true)+'</dd></div>'+
+    '<div><dt>จ่ายแล้ว</dt><dd>'+fmt(state.paid,true)+'</dd></div>'+
+    '<div><dt>คงเหลือ</dt><dd>'+fmt(state.remain,true)+'</dd></div></dl>'+
+    '<div class="field"><label for="apPayAmount">จำนวนที่จ่ายครั้งนี้ (บาท)</label>'+
+    '<input id="apPayAmount" type="number" inputmode="decimal" min="0.01" step="0.01" required max="'+state.remain+'" value="'+state.remain+'" aria-describedby="apPayPreview">'+
+    '<small id="apPayPreview" role="status">'+esc(payablePreview(state.remain,state.remain))+'</small></div>'+
+    '<div class="pay-options"><div class="field"><label for="apPayDate">วันที่จ่าย</label><input id="apPayDate" type="date" value="'+today()+'"></div>'+
+    '<div class="field"><label for="apPayMethod">ช่องทาง</label><select id="apPayMethod"><option value="transfer">โอน</option><option value="cash">เงินสด</option></select></div></div>'+
+    '<div class="stack"><button class="btn" data-act="closeSheet">ยกเลิก</button><button class="btn pri" data-act="apPaySave" data-id="'+id+'">บันทึกการชำระ</button></div>';
+}
 function systemDialogPresentation(panel){
   var heading=panel.querySelector('h1,h2,h3');if(!heading)return;
   var kind=U.sheet&&U.sheet.kind||'',header=document.createElement('header');header.className='system-dialog-header';
@@ -6104,6 +6142,7 @@ function systemDialogPresentation(panel){
   var groups=Array.from(panel.querySelectorAll('.stack,.doc-editor-save,.quote-editor-save'));
   var last=groups.filter(function(g){return !!g.querySelector('.pri,.primary');}).pop();if(last)last.classList.add('system-dialog-actions');
   panel.querySelectorAll('.project-form-head,.doc-editor-head,.quote-editor-head,.boq-link-head').forEach(function(el){if(el.querySelector('h3[hidden]')&&!el.querySelector('button:not([data-act="closeSheet"]),input,select,textarea'))el.hidden=true;});
+  arrangeTaskDialog(panel,kind);
   systemRestoreSheetDraft();
 }
 function systemTablePresentation(root){
@@ -6165,9 +6204,11 @@ function systemShowFeedback(message){
   var controls=Array.from(root.querySelectorAll('input:not([type=hidden]),select,textarea')).filter(function(e){return !e.disabled&&e.type!=='file';});
   var target=controls.find(function(e){return e.validity&&!e.validity.valid;});
   if(!target)target=controls.filter(function(e){var label=e.labels&&e.labels[0],name=(label?label.textContent:e.getAttribute('aria-label')||'').replace(/\([^)]*\)/g,'').trim();return name.length>2&&String(message).indexOf(name)>=0;}).sort(function(a,b){return (b.labels&&b.labels[0]?b.labels[0].textContent.length:0)-(a.labels&&a.labels[0]?a.labels[0].textContent.length:0);})[0];
-  var summary=document.createElement('div');summary.className='system-feedback';summary.id='system-feedback';summary.setAttribute('role','alert');summary.textContent=String(message);var header=root.querySelector('.system-dialog-header');if(header)header.after(summary);else root.prepend(summary);
-  if(target){for(var parent=target.parentElement;parent&&parent!==root;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;target.setAttribute('aria-invalid','true');target.dataset.systemInvalid='true';var error=document.createElement('small');error.id='system-field-error';error.className='system-field-error';error.textContent=String(message);var anchor=target.closest(".amt,.pf-money")||target;anchor.after(error);target.setAttribute('aria-describedby',((target.getAttribute('aria-describedby')||'')+' system-field-error').trim());target.focus();target.scrollIntoView({block:'center',behavior:'instant'});}
+  var taskBody=root.querySelector('.ledger-task-body');
+  var summary=document.createElement('div');summary.className='system-feedback';summary.id='system-feedback';summary.setAttribute('role','alert');summary.textContent=String(message);var header=root.querySelector('.system-dialog-header');if(taskBody){if(!target)taskBody.prepend(summary);}else if(header)header.after(summary);else root.prepend(summary);
+  if(target){for(var parent=target.parentElement;parent&&parent!==root;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;target.setAttribute('aria-invalid','true');target.dataset.systemInvalid='true';var error=document.createElement('small');error.id='system-field-error';error.className='system-field-error';if(taskBody)error.setAttribute('role','alert');error.textContent=String(message);var anchor=target.closest(".amt,.pf-money")||target;anchor.after(error);target.setAttribute('aria-describedby',((target.getAttribute('aria-describedby')||'')+' system-field-error').trim());target.focus();target.scrollIntoView({block:'center',behavior:'instant'});}
   else{summary.tabIndex=-1;summary.focus();summary.scrollIntoView({block:'center',behavior:'instant'});}
+  return !!taskBody;
 }
 window.addEventListener('resize',systemFitDocument);
 document.addEventListener('click',function(e){var scale=e.target&&e.target.closest&&e.target.closest('[data-system-document-scale]');if(scale&&scale.hasAttribute&&scale.hasAttribute("data-system-document-scale")){var wrap=document.querySelector('.system-document-preview');if(wrap){wrap.dataset.fullsize=String(wrap.dataset.fullsize!=='true');systemFitDocument();}return;}var button=e.target&&e.target.closest&&e.target.closest('[data-act]');if(button){systemUI.lastAction=button.getAttribute('data-act')||'';systemUI.actionAt=Date.now();}},true);
@@ -6340,10 +6381,30 @@ function dashTabs(){
   var pins=dashPids(),h='<div class="dash-tabs" role="group" aria-label="เลือกขอบเขตโครงการ"><button class="dash-tab all '+(U.homePid==='__all'?'on':'')+'" data-act="dashSwitch" data-id="__all" aria-pressed="'+(U.homePid==='__all'?'true':'false')+'"><span>รวมทุกโครงการ</span></button>';
   pins.forEach(function(id,i){
     var p=proj(id);if(!p)return;
-    h+='<div class="dash-tab-wrap '+(U.homePid===id?'on':'')+'"><button class="dash-tab" data-act="dashSwitch" data-id="'+id+'" aria-pressed="'+(U.homePid===id?'true':'false')+'"><small>โครงการ '+(i+1)+'</small><span>'+esc(p.name)+'</span></button><button class="dash-close" data-act="dashClose" data-id="'+id+'" aria-label="ปิดแดชบอร์ด">×</button></div>';
+    h+='<div class="dash-tab-wrap '+(U.homePid===id?'on':'')+'"><button class="dash-tab" data-act="dashSwitch" data-id="'+esc(id)+'" aria-pressed="'+(U.homePid===id?'true':'false')+'"><small>โครงการ '+(i+1)+'</small><span>'+esc(p.name)+'</span></button><button class="dash-close" data-act="dashClose" data-id="'+esc(id)+'" aria-label="เลิกปักหมุด '+esc(p.name)+'">×</button></div>';
   });
   h+='<button class="dash-add" data-act="dashManager" aria-label="เพิ่มแดชบอร์ด">＋<span>เพิ่มแดชบอร์ด</span></button></div>';
   return h;
+}
+function homeScope(active){
+  var pins=dashPids(),other=S.projects.filter(function(p){return !pins.includes(p.id);});
+  var h='<section class="home-scope" aria-label="โครงการที่เลือก"><details class="scope-switch"><summary>'+
+    '<span class="scope-current"><small>'+(active?'โครงการที่เลือก':'ภาพรวม · '+S.projects.length+' โครงการ')+'</small>'+
+    '<b>'+esc(active?active.name:'รวมทุกโครงการ')+'</b></span><span class="scope-change">'+(active?'เปลี่ยน':'เลือกโครงการ')+'</span></summary>'+
+    '<div class="scope-picker">'+dashTabs();
+  if(other.length){
+    h+='<label for="scopeOther">โครงการที่ไม่ได้ปักหมุด</label><select id="scopeOther" data-f="homePid" aria-label="เลือกโครงการ">'+
+      '<option value="" disabled'+(active&&!pins.includes(active.id)?'':' selected')+'>เลือกโครงการอื่น</option>'+
+      other.map(function(p){return '<option value="'+esc(p.id)+'"'+(active&&p.id===active.id?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select>';
+  }
+  h+='</div></details>';
+  if(active){
+    var id=esc(active.id);
+    h+='<div class="scope-actions"><button type="button" data-act="openProj" data-id="'+id+'">รายละเอียด</button>'+
+      '<button type="button" data-act="editProj" data-id="'+id+'">แก้ไข</button>'+
+      (handoverButton(active)||(projectHubStatusKey(active)!=='current'?'<span>'+projectHubStatusText(active)+'</span>':''))+'</div>';
+  }
+  return h+'</section>';
 }
 function cashflow6(list){
   var months=[],mk=today().slice(0,7);for(var n=5;n>=0;n--)months.push(shiftMonth(mk,-n));
@@ -6432,24 +6493,7 @@ function vHome(){
   var execProjects=S.projects.filter(function(p){return (p.status||'active')!=='closed';}),execDismissed=(S.ui&&S.ui.executiveDismissed)||{},execRisk=execProjects.map(function(p){var c=contractControl(p.id);return{p:p,c:c,q:contractActionQueue(p.id)};}).filter(function(x){return x.c.days!==null&&x.c.days<=30&&!execDismissed[x.p.id];}).sort(function(a,b){var w={critical:4,urgent:3,watch:2,normal:1};return w[b.c.risk]-w[a.c.risk];});if(execRisk.length)h+='<div class="executive-control"><div class="cc-head"><div><small>EXECUTIVE PROJECT CONTROL</small><b>โครงการใกล้ครบกำหนด</b></div><span>'+execRisk.length+' โครงการ</span></div><div class="executive-list">'+execRisk.slice(0,6).map(function(x){return '<div class="executive-row-wrap '+x.c.risk+'"><button data-act="openProj" data-id="'+x.p.id+'" class="executive-row-main"><span><b>'+esc(x.p.name)+'</b><small>'+esc(({normal:'ปกติ',watch:'เฝ้าระวัง',urgent:'เร่งดำเนินการ',critical:'วิกฤต'})[x.c.risk])+(x.q.length?' · งานค้าง '+x.q.length:'')+'</small></span><em>'+(x.c.days>=0?x.c.days+' วัน':'เกิน '+Math.abs(x.c.days)+' วัน')+'</em></button><button class="executive-dismiss" data-act="execDismiss" data-id="'+x.p.id+'" aria-label="ปิดการแจ้งเตือนโครงการนี้">×</button></div>';}).join('')+'</div></div>';
   var eligibleRet=retRows.filter(function(p){var d=retDays(p);return d!==null&&d<=0;}),nearRet=retRows.filter(function(p){var d=retDays(p);return d!==null&&d>0&&d<=90;}),waitDelivery=retRows.filter(function(p){return !p.deliveryDate;});
   var retHint=eligibleRet.length?'ครบกำหนด '+eligibleRet.length+' โครงการ':nearRet.length?'ใกล้ครบกำหนด '+nearRet.length+' โครงการ':waitDelivery.length?'รอวันส่งมอบ '+waitDelivery.length+' โครงการ':retRows.length+' โครงการ';
-  h+=dashTabs();
-  var needsPicker=S.projects.some(function(p){return S.ui.dashboardPids.indexOf(p.id)<0;});
-  if(active||needsPicker){
-    h+='<section class="home-scope" aria-label="โครงการที่เลือก">';
-    if(needsPicker){
-      h+='<select data-f="homePid" aria-label="เลือกโครงการ"><option value="__all"'+(allMode?' selected':'')+'>รวมทุกโครงการ</option>'+S.projects.map(function(p){
-        return '<option value="'+esc(p.id)+'"'+(active&&p.id===active.id?' selected':'')+'>'+esc(p.name)+'</option>';
-      }).join('')+'</select>';
-    }else if(active)h+='<h2>'+esc(active.name)+'</h2>';
-    if(active){
-      var scopeId=esc(active.id);
-      h+='<div class="scope-actions"><button data-act="openProj" data-id="'+scopeId+'">ดูรายละเอียด</button>'+
-        '<button data-act="editProj" data-id="'+scopeId+'">แก้ไข</button>'+
-        (handoverButton(active)||(projectHubStatusKey(active)!=='current'?'<span>'+projectHubStatusText(active)+'</span>':''))+'</div>';
-    }
-    h+='</section>';
-  }
-
+  h+=homeScope(active);
   h+=cashOverview(rec,spent);
   var projectLifecycle={current:0,delivered:0,closed:0};
   S.projects.forEach(function(p){projectLifecycle[projectHubStatusKey(p)]++;});
@@ -6562,8 +6606,10 @@ function vList(){
   h+='<div class="list-command-summary"><span><small>รายการ</small><b id="listCount">'+visible.length+'</b></span>'+(foreman?'':'<span><small>ยอดรับ'+(pendingMode?'คงค้าง':'')+'</small><b id="listInTotal" class="in">'+fmt(i)+'</b></span>')+'<span><small>ยอดจ่าย'+(pendingMode?'คงค้าง':'')+'</small><b id="listOutTotal" class="out">'+fmt(o)+'</b></span></div>';
   if(!foreman)h+='<div class="list-type-tabs">'+[['all','ทั้งหมด'],['in','รายรับ'],['out','รายจ่าย']].map(function(x){return '<button class="'+(F.type===x[0]?'on':'')+'" data-act="ftype" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div>';
   h+='<div class="list-status-tabs">'+[['all','ทุกสถานะ'],['pending','ค้าง'],['paid','ชำระครบ']].map(function(x){return '<button class="'+(fs===x[0]?'on':'')+'" data-act="fstatus" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div>';
+  h+='<details class="ledger-fold audit-fold"'+(F.auditCat?' open':'')+'><summary>สรุปตามหมวดรายจ่าย'+(audit.review?'<span>ควรตรวจ '+audit.review+' รายการ</span>':'')+'</summary>';
   h+='<div class="list-audit-summary"><div><small>ค่าของ · '+audit.materialCount+' รายการ</small><b>'+fmt(audit.material,true)+'</b></div><div><small>ค่าแรง · '+audit.laborCount+' รายการ</small><b>'+fmt(audit.labor,true)+'</b></div><div><small>หมวดอื่น · '+audit.otherCount+' รายการ</small><b>'+fmt(audit.other,true)+'</b></div><div class="'+(audit.review?'warn':'')+'"><small>ควรรีเช็คหมวด</small><b>'+audit.review+' รายการ</b></div></div>';
   h+='<div class="list-audit-tabs">'+[['','ทุกหมวด'],['material','ค่าของ'],['labor','ค่าแรง'],['other','หมวดอื่น'],['review','ต้องตรวจ']].map(function(x){return '<button class="'+(F.auditCat===x[0]?'on':'')+(x[0]==='review'&&audit.review?' warn':'')+'" data-act="listAuditCat" data-v="'+x[0]+'">'+x[1]+(x[0]==='review'&&audit.review?' '+audit.review:'')+'</button>';}).join('')+'</div>';
+  h+='</details>';
   if(showSearch)h+='<div class="list-quick-search"><input id="listQuickSearch" type="search" aria-label="ค้นหารายการ ร้านค้า โครงการ หรือวันที่" inputmode="search" autocomplete="off" placeholder="ค้นหารายการ / ร้านค้า / โครงการ / วันที่" value="'+esc(F.q||'')+'"><button id="listQuickClear" data-act="listQuickClear" style="'+(F.q?'':'display:none')+'">ล้าง</button></div><div class="list-quick-result" id="listQuickResult" aria-live="polite" aria-atomic="true">'+visible.length+' รายการ</div>';
   h+='<details class="list-filter-fold"'+((U.listFilterOpen||activeAdvanced)?' open':'')+'><summary><span>ตัวกรองเพิ่มเติม<small>โครงการ · หมวด · รายละเอียด'+(activeAdvanced?' · ใช้อยู่ '+activeAdvanced:'')+'</small></span></summary><div class="list-filter-body"><div class="master-list-selects">'+
    '<select data-f="fpid" aria-label="กรองตามโครงการ"><option value="">ทุกโครงการ</option>'+S.projects.map(function(p){return '<option value="'+p.id+'"'+(F.pid===p.id?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select>'+
@@ -7016,9 +7062,9 @@ function handoverSheet(p){
   if(!canHandOver(p))return '<button class="btn" data-act="closeSheet">ปิด</button>';
   var date=p.deliveryDate||today();
   return '<div class="handover-sheet"><h3>ส่งมอบงาน</h3><b>'+esc(p.name)+'</b>'+
-    '<label for="handoverDate">วันที่ส่งมอบจริง</label><input type="date" id="handoverDate" max="'+today()+'" min="'+esc(p.startDate||'')+'" value="'+esc(date)+'" required>'+
+    '<label for="handoverDate">วันที่ส่งมอบจริง</label><input type="date" id="handoverDate" aria-describedby="handoverPreview handoverError" max="'+today()+'" min="'+esc(p.startDate||'')+'" value="'+esc(date)+'" required>'+
     '<p id="handoverPreview" aria-live="polite">'+esc(handoverPreview(p,date))+'</p>'+
-    '<p>ย้ายไป “ส่งมอบแล้ว” โครงการยังเปิดอยู่ ยอดรับจ่ายคงเดิม แนบหลักฐานได้ที่รายละเอียดโครงการหลังยืนยัน</p>'+
+    '<p>ยอดรับจ่ายคงเดิม โครงการยังเปิดอยู่ แนบหลักฐานได้หลังส่งมอบ</p>'+
     '<div role="alert" id="handoverError"></div><div class="ledger-pair"><button class="btn" data-act="closeSheet">ยกเลิก</button><button class="btn pri" data-act="handoverConfirm" data-id="'+esc(p.id)+'">ยืนยันส่งมอบ</button></div></div>';
 }
 function saveHandover(id,date){return storageRun((function*(){
@@ -8065,8 +8111,8 @@ function contractorPackageHtml(pid){
 function vProject(){
   var p=proj(U.pid);if(!p)return '<div class="empty">ไม่พบโครงการ</div>';
   var s=stats(p.id),pcost=projectCostWithGuarantees(p.id),boqUse=boqSummary(p.id),x=boqUse.pct,boqRemaining=boqUse.budget-boqUse.actual,actualCost=pcost.total,forecastProfit=approvedContractValue(p.id)-actualCost;
-  var h='<div style="margin-top:8px" class="muted">'+esc(p.client||'ไม่ระบุลูกค้า')+(p.location?' · '+esc(p.location):'')+' <span class="mini-status">'+esc(({active:'กำลังดำเนินการ',waiting:'รอเริ่มงาน',delivered:'ส่งมอบแล้ว',closed:'ปิดโครงการ'})[p.status||'active']||'กำลังดำเนินการ')+'</span></div><div class="workflow-section-head"><span>งานประจำวัน</span><small>BOQ · เพิ่มรายการ · แก้ไขโครงการ</small></div>';
-  var topBq=boqSummary(p.id);h+='<div class="sec master-detail-card project-boq-shortcut"><div><small>BOQ โครงการ</small><b style="display:block;font-size:1.05rem;margin-top:2px">'+topBq.rows.length+' รายการ · '+fmt(topBq.budget)+'</b></div><div class="project-focus-grid project-command-grid"><button class="btn pri" data-act="boqOpenProject" data-id="'+p.id+'">เปิด BOQ</button><button class="btn" data-act="addToProj" data-id="'+p.id+'">+ รายการ</button><button class="btn" data-act="editProj" data-id="'+p.id+'">แก้ไข</button><button class="btn" data-act="accountingProjectCost" data-id="'+p.id+'">ต้นทุนบัญชี</button><button class="btn" data-act="projectDocList" data-kind="bill" data-id="'+p.id+'">เอกสาร</button><button class="btn" data-act="projectGuarantees" data-id="'+p.id+'">หลักประกัน</button><button class="btn" data-act="govRiskOpen" data-id="'+p.id+'">สัญญา / หนังสือ</button><button class="btn" data-act="profilePostNew" data-id="'+p.id+'">โพสต์หน้างาน</button>'+handoverButton(p)+'</div></div>';
+  var h='<div style="margin-top:8px" class="muted">'+esc(p.client||'ไม่ระบุลูกค้า')+(p.location?' · '+esc(p.location):'')+' <span class="mini-status">'+esc(({active:'กำลังดำเนินการ',waiting:'รอเริ่มงาน',delivered:'ส่งมอบแล้ว',closed:'ปิดโครงการ'})[p.status||'active']||'กำลังดำเนินการ')+'</span></div>';
+  var topBq=boqSummary(p.id);h+='<div class="sec master-detail-card project-boq-shortcut"><div><small>BOQ โครงการ</small><b style="display:block;font-size:1.05rem;margin-top:2px">'+topBq.rows.length+' รายการ · '+fmt(topBq.budget)+'</b></div><div class="project-focus-grid project-command-grid"><button class="btn pri" data-act="boqOpenProject" data-id="'+p.id+'">เปิด BOQ</button><button class="btn" data-act="addToProj" data-id="'+p.id+'">+ รายการ</button><button class="btn" data-act="editProj" data-id="'+p.id+'">แก้ไข</button>'+handoverButton(p)+'</div><details class="ledger-fold project-shortcuts"><summary>ต้นทุน เอกสาร และหลักประกัน</summary><div class="ledger-shortcut-grid"><button class="btn" data-act="accountingProjectCost" data-id="'+p.id+'">ต้นทุนบัญชี</button><button class="btn" data-act="projectDocList" data-kind="bill" data-id="'+p.id+'">เอกสาร</button><button class="btn" data-act="projectGuarantees" data-id="'+p.id+'">หลักประกัน</button><button class="btn" data-act="govRiskOpen" data-id="'+p.id+'">สัญญา / หนังสือ</button><button class="btn" data-act="profilePostNew" data-id="'+p.id+'">โพสต์หน้างาน</button></div></details></div>';
   h+=evidencePanel(p);
 
   h+=contractorPackageHtml(p.id);
@@ -8277,13 +8323,13 @@ function vDue(){
   }
   h+=profitAlertsHtml(pid)+dueHorizon(sum);
   function txBlock(type,title,sub,key){
-    var list=type==='in'?sum.ar:sum.ap,total=type==='in'?sum.arTotal:sum.apTotal,urgentCount=list.filter(dueTxUrgent).length,noDue=list.filter(function(t){return !t.due;}).length,open=dueGroupIsOpen(key,urgentCount>0||list.length<=3);
+    var list=type==='in'?sum.ar:sum.ap,total=type==='in'?sum.arTotal:sum.apTotal,urgentCount=list.filter(dueTxUrgent).length,noDue=list.filter(function(t){return !t.due;}).length,open=dueGroupIsOpen(key,list.length>0&&(urgentCount>0||list.length<=3));
     var x='<details class="due-fold due-group '+(type==='in'?'due-in':'due-out')+'" data-due-key="'+key+'"'+(open?' open':'')+'><summary class="due-group-head"><div><small>'+sub+'</small><h2>'+title+'</h2><em>'+list.length+' รายการ'+(urgentCount?' · เร่งด่วน '+urgentCount:'')+(noDue?' · ไม่มีวัน '+noDue:'')+'</em></div><b class="num '+(type==='in'?'in':'out')+'">'+fmt(total)+'</b></summary>';
     if(!list.length)x+='<div class="due-empty">ไม่มีรายการค้าง</div>';else x+='<div class="due-list">'+list.map(function(t){return rowTx(t,true,{outstanding:true});}).join('')+'</div>';
     return x+'</details>';
   }
   function retBlock(){
-    var list=sum.guarantees,legacy=sum.legacy,total=sum.guaranteeTotal,urgentCount=sum.urgentGuarantee.length+sum.urgentLegacy.length,noDue=list.filter(function(g){return !g.dueDate;}).length+legacy.filter(function(p){return !p.retDue;}).length,open=dueGroupIsOpen('guarantee',urgentCount>0||(list.length+legacy.length)<=2);
+    var list=sum.guarantees,legacy=sum.legacy,total=sum.guaranteeTotal,urgentCount=sum.urgentGuarantee.length+sum.urgentLegacy.length,noDue=list.filter(function(g){return !g.dueDate;}).length+legacy.filter(function(p){return !p.retDue;}).length,open=dueGroupIsOpen('guarantee',urgentCount>0||(list.length+legacy.length)>0&&(list.length+legacy.length)<=2);
     var x='<details class="due-fold due-group due-guarantee" data-due-key="guarantee"'+(open?' open':'')+'><summary class="due-group-head"><div><small>ยอดรอคืน ไม่รวมหนังสือค้ำประกันและรายการติดตามเท่านั้น</small><h2>หลักประกัน</h2><em>'+(list.length+legacy.length)+' รายการ'+(urgentCount?' · เร่งด่วน '+urgentCount:'')+(noDue?' · ไม่มีวัน '+noDue:'')+'</em></div><b class="num">'+fmt(total)+'</b></summary>';
     if(!list.length&&!legacy.length)x+='<div class="due-empty">ไม่มีหลักประกันที่รอคืน</div>';else{x+='<div class="due-list">';list.forEach(function(g){var p=proj(g.pid),st=guaranteeRecordStatus(g);x+='<button class="row" data-act="editGuarantee" data-id="'+g.id+'"><div class="l"><b>'+esc(g.type||'งานประกัน')+'</b><small>'+esc(p?p.name:'ไม่พบโครงการ')+' · '+(g.dueDate?'ครบกำหนด '+dstr(g.dueDate):'ยังไม่ระบุวันครบกำหนด')+'</small></div><div class="r"><span class="num">'+fmt(+g.amount||0)+'</span><span>'+esc(st.label)+'</span></div></button>';});legacy.forEach(function(p){x+='<button class="row" data-act="openProj" data-id="'+p.id+'"><div class="l"><b>'+esc(p.name)+'</b><small>ข้อมูลเดิม · '+(p.retDue?'รับคืนได้ '+dstr(p.retDue):'รอวันส่งมอบ')+'</small></div><div class="r"><span class="num">'+fmt(p.retAmt)+'</span><span>'+retTag(p)+'</span></div></button>';});x+='</div>';}
     return x+'</details>';
@@ -9179,8 +9225,8 @@ function sheetHtml(){
       '<div class="field"><label>รายการที่เหมา</label><input id="contractorScope" autocomplete="off" maxlength="240" placeholder="เช่น งานโครงสร้าง"></div>'+
       '<div class="field"><label>มูลค่าเหมาตกลง (บาท)</label><input id="contractorAmount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="50000"></div>'+
       '<p class="muted">กำหนดชำระเมื่อส่งมอบ/จบโครงการ (ไม่มีวันครบกำหนดจนกว่าจะระบุจริง) · หากเคยบันทึกค่าเหมานี้ในรายจ่ายแล้ว ไม่ต้องสร้างซ้ำ</p>'+
-      '<div class="stack"><button class="btn pri" data-act="contractorPackageSave" data-id="'+sh.pid+'">บันทึกค่าเหมาค้างจ่าย</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div>';
-  }else if(sh.kind==='apPay'){var apt=(S.tx||[]).find(function(x){return x.id===sh.id&&x.type==='out';});if(!apt){U.sheet=null;return '';}var aps=txPaymentState(apt);b='<h3>'+(apt.contractorPackage===true?'ช่างเบิกเงินค่างวด':'ชำระเจ้าหนี้')+'</h3><div class="muted">'+esc(apt.partner||apt.sub||apt.cat||'')+'</div><div class="kv"><span>ยอดสุทธิ</span><b>'+fmt(net(apt),1)+'</b></div><div class="kv"><span>จ่ายแล้ว</span><b>'+fmt(aps.paid,1)+'</b></div><div class="kv"><span>คงเหลือ</span><b class="out">'+fmt(aps.remain,1)+'</b></div><div class="field"><label for="apPayAmount">จำนวนที่จ่ายครั้งนี้</label><input id="apPayAmount" type="number" inputmode="decimal" min="0.01" step="0.01" max="'+aps.remain+'" value="'+aps.remain+'"></div><div class="field"><label for="apPayDate">วันที่จ่าย</label><input id="apPayDate" type="date" value="'+today()+'"></div><div class="field"><label for="apPayMethod">ช่องทาง</label><select id="apPayMethod"><option value="transfer">โอน</option><option value="cash">เงินสด</option></select></div><div class="stack"><button class="btn pri" data-act="apPaySave" data-id="'+apt.id+'">บันทึกการชำระ</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div>';
+      '<div class="stack"><button class="btn" data-act="closeSheet">ยกเลิก</button><button class="btn pri" data-act="contractorPackageSave" data-id="'+esc(sh.pid)+'">บันทึกค่าเหมาค้างจ่าย</button></div>';
+  }else if(sh.kind==='apPay'){var apt=(S.tx||[]).find(function(x){return x.id===sh.id&&x.type==='out';});if(!apt){U.sheet=null;return '';}b=payableSheet(apt);
   }else if(sh.kind==='tx'){
     var t=S.tx.find(function(x){return x.id===sh.id;});if(!t){U.sheet=null;return '';}
     var owner=S.role==='owner',d=dueInfo(t);
@@ -9907,6 +9953,13 @@ function filterLedgerMenu(input){
   drawer.scrollTop=0;
 }
 document.addEventListener('input',function(e){
+  if(e.target.id==='apPayAmount'&&U.sheet&&U.sheet.kind==='apPay'){
+    var preview=document.getElementById('apPayPreview');
+    if(preview){
+      preview.textContent=payablePreview(e.target.max,e.target.value);
+      preview.classList.toggle('over',Math.round(Number(e.target.value)*100)>Math.round(Number(e.target.max)*100));
+    }
+  }
   if((e.target.id==='remainingCost'||e.target.id==='marginTarget'||e.target.id==='estimateBasis')&&U.sheet&&U.sheet.kind==='estimate'){
     var ep=proj(U.sheet.id);
     if(ep)document.getElementById('estimatePreview').textContent=estimateText(ep,remainingInput(document.getElementById('remainingCost').value),(document.getElementById('estimateBasis')||{}).value,targetInput(document.getElementById('marginTarget').value));
@@ -10088,7 +10141,11 @@ function directAction(el){return storageRun((function*(){
     var dateField=document.getElementById('handoverDate');
     if(!dateField)return true;
     var error=yield saveHandover(id,dateField.value);
-    if(error){document.getElementById('handoverError').textContent=error;return true;}
+    if(error){
+      var message=document.getElementById('handoverError');
+      if(message){message.textContent=error;if(message.scrollIntoView)message.scrollIntoView({block:'nearest'});}
+      return true;
+    }
     render();toast('ส่งมอบงานแล้ว · '+dstr(proj(id).deliveryDate));return true;
   }
   if(a==='cashEntry'){
@@ -10999,7 +11056,7 @@ if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){
   }
 }
 var projectStableViewportHeight=0,projectStableViewportWidth=0;
-function projectFieldFocused(){var f=document.activeElement,keyboardTypes=['text','search','email','tel','url','number','password'];return !!(f&&f.closest&&f.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet')&&(f.tagName==='TEXTAREA'||(f.tagName==='INPUT'&&keyboardTypes.indexOf(f.type)>=0)));}
+function projectFieldFocused(){var f=document.activeElement,keyboardTypes=['text','search','email','tel','url','number','password'];return !!(f&&f.closest&&f.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet,.master-sheet.ledger-task')&&(f.tagName==='TEXTAREA'||(f.tagName==='INPUT'&&keyboardTypes.indexOf(f.type)>=0)));}
 function projectStandaloneMode(){return !!(navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches));}
 function syncProjectViewport(){
   var vv=window.visualViewport,width=(vv&&vv.width)||window.innerWidth,height=(vv&&vv.height)||window.innerHeight,top=(vv&&vv.offsetTop)||0,focused=projectFieldFocused();
@@ -11013,6 +11070,7 @@ function syncProjectViewport(){
     var keyboard=Math.min(330,Math.max(156,Math.round(projectStableViewportHeight*.36)));
     height=Math.max(190,projectStableViewportHeight-keyboard);
   }
+  document.body.classList.toggle('ledger-short-viewport',height<300);
   document.documentElement.style.setProperty('--ledger-vvh',height+'px');
   document.documentElement.style.setProperty('--ledger-vvtop',top+'px');
   document.documentElement.style.setProperty('--ledger-vvw',width+'px');
@@ -11021,7 +11079,15 @@ function syncProjectViewport(){
 }
 function keepProjectFieldVisible(){
   var field=document.activeElement;if(!field||!field.matches('input:not([type="file"]):not([type="checkbox"]),textarea,select'))return;
-  var sheet=field.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet');if(!sheet)return;
+  var sheet=field.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet,.master-sheet.ledger-task');if(!sheet)return;
+  var task=field.closest('.ledger-task-body');
+  if(task){
+    var box=task.getBoundingClientRect(),input=field.getBoundingClientRect();
+    var room=Math.max(0,box.height-input.height),pad=Math.min(12,room/2);
+    if(input.bottom>box.bottom-pad)task.scrollTop+=input.bottom-box.bottom+pad;
+    else if(input.top<box.top+pad)task.scrollTop+=input.top-box.top-pad;
+    return;
+  }
   var scrim=sheet.closest('.mobile-editor-scrim'),view=scrim?scrim.getBoundingClientRect():null,viewTop=view?view.top:((window.visualViewport&&window.visualViewport.offsetTop)||0),viewBottom=view?view.bottom:viewTop+((window.visualViewport&&window.visualViewport.height)||window.innerHeight),sr=sheet.getBoundingClientRect();
   var head=sheet.querySelector('.system-dialog-header,.project-form-head,.profile-editor>.doc-editor-head,.feedback-editor>.doc-editor-head'),save=sheet.querySelector('.project-form-savebar,.profile-editor>.stack,.feedback-editor>.stack,.expense-batch-actions');
   var safeTop=Math.max(sr.top,viewTop)+(head?head.getBoundingClientRect().height:0)+8;
@@ -11030,8 +11096,8 @@ function keepProjectFieldVisible(){
   if(Math.abs(delta)>1)sheet.scrollTop+=delta;
 }
 function scheduleProjectFieldVisibility(){if(typeof requestAnimationFrame==='function')requestAnimationFrame(function(){requestAnimationFrame(keepProjectFieldVisible);});else if(typeof setTimeout==='function')setTimeout(keepProjectFieldVisible,0);}
-document.addEventListener('focusin',function(e){if(e.target&&e.target.closest&&e.target.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet')){syncProjectViewport();[100,260,420].forEach(function(ms){setTimeout(function(){syncProjectViewport();},ms);});}});
-document.addEventListener('focusout',function(e){if(e.target&&e.target.closest&&e.target.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet'))setTimeout(syncProjectViewport,0);});
+document.addEventListener('focusin',function(e){if(e.target&&e.target.closest&&e.target.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet,.master-sheet.ledger-task')){syncProjectViewport();[100,260,420].forEach(function(ms){setTimeout(function(){syncProjectViewport();},ms);});}});
+document.addEventListener('focusout',function(e){if(e.target&&e.target.closest&&e.target.closest('.master-sheet.project-sheet,.master-sheet.profile-editor-sheet,.master-sheet.feedback-editor-sheet,.master-sheet.expense-review-sheet,.master-sheet.ledger-task'))setTimeout(syncProjectViewport,0);});
 if(window.visualViewport){window.visualViewport.addEventListener('resize',syncProjectViewport);window.visualViewport.addEventListener('scroll',syncProjectViewport);}
 window.addEventListener('resize',syncProjectViewport);syncProjectViewport();
 boot();

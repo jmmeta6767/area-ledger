@@ -1300,6 +1300,15 @@ reset();test('Facebook-inspired app bar keeps menu and real add, search and due 
 reset();test('Facebook-style profile menu floats over the cover with working edit search and share actions',()=>{const bar=c.appTopBar('โปรไฟล์บริษัท');assert(bar.includes('profile-overlay-topbar'));assert(bar.includes('data-act="appMenu"'));assert(bar.includes('data-act="profileEdit"'));assert(bar.includes('data-act="openList"'));assert(bar.includes('data-act="profileShareCompany"'));assert(!bar.includes('data-act="newTx"'));assert(html.includes('body.view-profile .app-social-topbar{position:absolute'));assert(html.includes('body.view-profile .app-topbar-menu span{background:#fff}'));assert(html.includes("classList.toggle('view-profile',v==='profile')"));});
 reset();test('v1069 every screen uses a full-width Facebook-style app shell and keeps safe-area spacing',()=>{assert.match(html,/#app,#app\.nonav\{width:100%;max-width:none;min-width:0/);assert.match(html,/#app:not\(\.nonav\) main\{width:100%;max-width:none!important;min-width:0/);assert.match(html,/body\.force-mobile main,body\.force-desktop main\{width:100%!important;max-width:none!important/);assert(html.includes('body.view-profile #app main{padding-top:0!important;'));assert(html.includes('env(safe-area-inset-bottom,0px)'));assert(html.includes('.nav-in{width:100%;max-width:none;'));});
 
+reset();test('payable preview uses payment cents and leaves the ledger unchanged',()=>{
+  const before=JSON.stringify(c.S);
+  assert.equal(c.payablePreview(10800,'3000.25'),'คงเหลือหลังจ่าย '+c.fmt(7799.75,true));
+  assert.equal(c.payablePreview(10800,'10800.01'),'เกินยอดคงเหลือ '+c.fmt(0.01,true));
+  assert.equal(c.payablePreview(10800,'10800'),'ชำระครบเมื่อบันทึก');
+  assert.equal(c.payablePreview(0.30,'0.10'),'คงเหลือหลังจ่าย '+c.fmt(0.20,true));
+  for(const value of ['','0','-1','oops'])assert.equal(c.payablePreview(10,value),'กรอกจำนวนเงินที่จ่าย');
+  assert.equal(JSON.stringify(c.S),before);
+});
 reset();test('dashboard keeps one all-project shortcut and shows a picker only for unpinned projects',()=>{
   c.U.homePid='p';c.S.ui.dashboardPids=['p','q'];
   const markup=c.vHome();

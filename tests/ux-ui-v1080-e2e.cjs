@@ -91,6 +91,7 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
  });
  assert.deepEqual(checked,[width===390?2:1,true,true,300000,'delivered',false]);
  console.log('PASS target, handover, IndexedDB, reload, portable evidence and restore at',width);
+ await require('./ledger-mobile-tasks.cjs')(page,width,out);
  await context.close();console.log('PASS v1080 all 15 views, repeat field edits, scan/mic placement and backup at',width);
  }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
