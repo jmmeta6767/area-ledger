@@ -851,6 +851,56 @@ reset();test('accounting dashboard and export do not publish a proxy when estima
   assert.equal(rows[1][8],20);assert.equal(rows[2][8],'');assert.equal(rows[1].length,rows[0].length);
   assert.equal(c.reviewedRemaining({remainingCost:0.001}),null);
 });
+reset();test('owner target is optional, tracks changes and never changes AP or cash',()=>{
+  const p=c.proj('p'),before=JSON.stringify(c.S.tx);
+  p.contract=500000;p.remainingCost=400000;
+  assert.equal(c.marginTarget(p),null);
+  assert.equal(c.profitAlerts('p').length,0);
+  p.marginTarget=20;assert.equal(c.profitAlerts('p').length,0);
+  action('estimateOpen');action('estimateSave','p',{remainingCost:'400000',marginTarget:'22.5',estimateNote:'ราคาวัสดุ <ขึ้น>'});
+  assert.equal(c.proj('p').marginTarget,22.5);
+  assert.equal(c.profitAlerts('p')[0].rank,2);
+  assert(c.vDue().includes('ต่ำกว่าเป้า 2.50 จุดเปอร์เซ็นต์'));
+  assert(c.estimateChanges(p).includes('&lt;ขึ้น&gt;'));
+  assert.equal(c.S.auditLog.at(-1).before.marginTarget,20);
+  assert.equal(JSON.stringify(c.S.tx),before);
+  assert.equal(c.googleProjectFinanceSnapshot('p').profit.find(r=>r[0]==='เป้ากำไร (%)')[1],22.5);
+  assert.equal(c.profitAlertsHtml('q').includes('ต่ำกว่าเป้า'),false);
+  c.S.role='foreman';assert.equal(c.profitAlertsHtml('p'),'');
+});
+reset();test('loss, break-even and missing estimates stay distinct at zero target',()=>{
+  const p=c.proj('p');p.marginTarget=0;p.remainingCost=p.contract;
+  assert.equal(c.profitAlerts('p')[0].rank,1);p.remainingCost+=1;
+  assert.equal(c.profitAlerts('p')[0].rank,0);p.remainingCost=null;
+  assert.equal(c.profitAlerts('p')[0].rank,3);p.status='closed';assert.equal(c.profitAlerts('p').length,0);
+  for(const v of ['-1','100.01','1.234','1e1','<x>'])assert(Number.isNaN(c.targetInput(v)));
+  assert.equal(c.targetInput('100'),100);assert.equal(c.targetInput(''),null);
+});
+reset();test('bell and project filter share 30 day guarantees and respect explicit dates and bases',()=>{
+  const p=c.proj('p');p.deliveryDate=c.addYearsIso(c.addDays(30),-2);
+  const initial=c.urgentCount(),base={pid:'p',type:'ประกันผลงาน',amount:300};
+  c.S.guarantees=[{...base,id:'a'},{...base,id:'b',dueDate:c.addDays(31)},{...base,id:'c',followupBase:'income'},
+    {...base,id:'d',returned:true},{...base,id:'e',method:'หนังสือค้ำประกันธนาคาร'},{...base,id:'f',dueDate:c.addDays(-5)}];
+  const before=JSON.stringify(c.S),sum=c.dueCommandSummary('p');
+  assert.equal(sum.urgentGuarantee.length,2);assert.equal(c.urgentCount(),initial+2);
+  assert.equal(c.dueCommandSummary('q').urgentGuarantee.length,0);
+  assert.equal(c.dueUrgentItems(sum)[0].title,'หลักประกันเลยกำหนด 5 วัน');
+  assert.equal(JSON.stringify(c.S),before);
+  p.retAmt=300;assert.equal(c.dueCommandSummary('p').legacy.length,0);
+  c.S.guarantees=[];assert.equal(c.dueCommandSummary('p').urgentLegacy.length,1);
+  p.retRecv=true;assert.equal(c.urgentCount(),initial);
+});
+reset();test('today-only dismissal suppresses reminders and keeps registered balances intact',()=>{
+  const p=c.proj('p'),initial=c.urgentCount();
+  c.S.guarantees=[{id:'cash',pid:'p',amount:150,method:'เงินสด/โอน',dueDate:c.addDays(30)},
+    {id:'bank',pid:'p',amount:750,method:'หนังสือค้ำประกันธนาคาร',dueDate:c.addDays(60)}];
+  assert.equal(c.dueCommandSummary('p').guaranteeTotal,150);
+  assert.equal(c.urgentCount(),initial+1);assert(c.homeUrgentAlert(false,p,[]).includes('30 วัน'));
+  c.S.ui.guaranteeDismissed={cash:c.today()};
+  assert.equal(c.urgentCount(),initial);assert.equal(c.homeUrgentAlert(false,p,[]),'');
+  assert.equal(c.dueCommandSummary('p').guaranteeTotal,150);
+  c.S.ui.guaranteeDismissed.cash=c.addDays(-1);assert.equal(c.urgentCount(),initial+1);
+});
 reset();test('same partial settlements in scoped PDF, CSV, Excel and Sheets',()=>{
   c.U.exportPid='p';c.S.tx=[
     {id:'expense',pid:'p',type:'out',amount:25800,cat:'ค่าแรง',sub:'=1+2',date:'2026-12-13',payments:[{amount:15000,pay:'transfer'}]},

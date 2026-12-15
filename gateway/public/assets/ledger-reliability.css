@@ -776,3 +776,21 @@ Shared screen interaction contract across ledger workspaces. */
   #portableCheckResult[data-tone="success"] {color:#06533d!important;background:#e7faf2}
   #portableCheckResult[data-tone="error"] {color:#93291f!important;background:#fff0ea}
 }
+
+@media screen {
+  .ledger-evidence,.ledger-separate,.ledger-estimate details {min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .ledger-evidence summary,.ledger-estimate summary {min-height:44px;padding:10px 0;cursor:pointer;font-weight:700}
+  .ledger-evidence label,.ledger-separate {display:block;margin-block:10px 6px;font-weight:600}
+  .ledger-evidence p {font-size:14px;line-height:1.55;margin-block:10px;color:#344961}
+  .ledger-evidence :is(select,input[type=file],.btn),.ledger-separate input[type=file] {
+    box-sizing:border-box;display:block;min-height:46px;width:100%;min-width:0;max-width:100%;margin:6px 0;
+    padding:10px;border:1px solid #bccde2;border-radius:12px;font-size:16px;white-space:normal;overflow-wrap:anywhere
+  }
+  .ledger-evidence input[type=checkbox] {width:22px;height:22px;vertical-align:middle}
+  #evidenceStatus:not(:empty) {padding:12px;background:#edf4fc;color:#183859;border-radius:10px}
+  .estimate-sheet input {min-width:0}
+  .estimate-sheet .ledger-pair {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+}
+@media print {
+  .ledger-evidence,.ledger-separate {display:none!important}
+}
