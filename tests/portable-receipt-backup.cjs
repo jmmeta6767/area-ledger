@@ -216,5 +216,69 @@ let n=0;async function check(name,fn){await fn();n++;console.log('PASS',name);}
    assert(!JSON.stringify(ctx.S).includes(secret));assert(!ctx.evidencePanel(ctx.proj('p')).includes(key));
    await assert.rejects(attach(true),/CONSENT/);
  });
+ await check('ledger diff checks identities and payment changes even when totals coincide, without writing',async()=>{
+   fixture(false);
+   const t=ctx.S.tx[0];t.sub='=SUM(A1)';t.payments=[{id:'part',date:'2026-10-12',pay:'transfer',amount:20}];
+   ctx.S.tx.push({id:'old',type:'in',pid:'p',amount:125.15,sub:'<img src=x>'});
+   const before=JSON.stringify(ctx.S),incoming=JSON.parse(before);
+   incoming.tx[0].payments[0].date='2026-10-13';
+   incoming.tx[1].id='new';
+   const other=JSON.stringify(incoming),diff=ctx.restoreEntryDiff(ctx.S,incoming);
+   assert.deepEqual([diff.missing,diff.changed,diff.added],[1,1,1]);
+   assert.equal(diff.rows[0].fields,'การชำระเงิน');
+   const markup=ctx.restoreDiffHtml({state:incoming});
+   assert(markup.includes('&lt;img src=x&gt;'));assert(!markup.includes('<img'));
+   const csv=ctx.restoreDiffCsv(ctx.S,incoming);
+   assert.equal(csv.split('\r\n').length,4);assert(csv.includes('"\'=SUM(A1)"'));
+   assert(csv.includes('2026-10-12 20.00'));assert(csv.includes('2026-10-13 20.00'));
+   assert(!csv.includes('base64'));assert(!csv.includes('photoRef'));
+   assert.equal(JSON.stringify(ctx.S),before);assert.equal(JSON.stringify(incoming),other);
+   incoming.tx.push(incoming.tx[0]);assert.throws(()=>ctx.restoreEntryDiff(ctx.S,incoming),/DUPLICATE_ID/);
+ });
+ await check('expanded verified receipts and migrated defaults compare equal, with no duplicate preview data',async()=>{
+   fixture();
+   const data=await ctx.backupPortableJson(),parsed=ctx.restoreParse(data);
+   assert(parsed.ok);assert.equal(ctx.restoreEntryDiff(ctx.S,parsed.state).rows.length,0);
+   assert(!data.includes('\n'));assert(!ctx.restoreDiffHtml(parsed).includes(png));
+   parsed.state.tx[0].photo=jpg;assert.equal(ctx.restoreEntryDiff(ctx.S,parsed.state).changed,1);
+   assert.equal(ctx.restoreParse({...JSON.parse(data),backupFormat:99}).ok,false);
+ });
+ await check('restore reads are bound to the latest file and exact sheet, including errors and oversize input',async()=>{
+   fixture(false);const initial=JSON.stringify(ctx.S),readers=[];
+   ctx.FileReader=class{readAsText(file){this.result=file.raw;readers.push(this);}};
+   const choose=amount=>{const s=JSON.parse(initial);s.tx[0].amount=amount;ctx.readRestoreFile({size:123,raw:JSON.stringify(s)});};
+   ctx.U.sheet={kind:'restore'};choose(111);choose(222);
+   readers[1].onload();readers[0].onload();assert.equal(JSON.parse(ctx.U.rsText).tx[0].amount,222);
+   ctx.U.confirm='restore';choose(333);assert.equal(ctx.U.rsText,'');assert(!ctx.U.confirm);
+   ctx.readRestoreFile({size:21*1024*1024});readers[2].onload();assert.equal(ctx.U.rsText,'');
+   choose(444);readers[3].onerror();assert(!ctx.U.restoreReading);assert.equal(ctx.U.rsText,'');
+   choose(555);ctx.U.sheet={kind:'restore'};readers[4].onload();assert.equal(ctx.U.rsText,'');
+   ctx.resetRestoreSelection();assert.equal(JSON.stringify(ctx.S),initial);
+ });
+ await check('legacy payment IDs are optional only on the health copy, amounts and links remain checked',async()=>{
+   fixture(false);
+   const t=ctx.S.tx[0];t.payments=[{date:'2026-10-12',pay:'transfer',amount:20}];
+   const initial=JSON.stringify(ctx.S),h=ctx.restoreHealth(ctx.S);
+   assert(h.ok);assert.equal(h.legacy,1);assert.equal(JSON.stringify(ctx.S),initial);
+   t.payments[0].amount=501;assert.equal(ctx.restoreHealth(ctx.S).ok,false);
+   t.payments[0].amount=20;t.pid='missing';assert.equal(ctx.restoreHealth(ctx.S).ok,false);
+   t.payments=[null];assert.equal(ctx.restoreParse(initial.replace('"payments":[{','"payments":[null,{')).ok,false);
+ });
+ await check('delayed clipboard and failed metadata save cannot certify another ledger as backed up',async()=>{
+   fixture(false);let finish;
+   ctx.doCopy=(id,cb)=>{finish=cb;};
+   await ctx.backupPortableAction('copy');ctx.S=JSON.parse(JSON.stringify(ctx.S));ctx.S.tx[0].amount=222;
+   await finish();assert(!ctx.S.lastBackup);assert.equal(ctx.S.tx[0].amount,222);
+   fixture(false);const state=JSON.stringify(ctx.S);ctx.persist=()=>false;
+   assert.equal(await ctx.backupPortableAction('download'),false);
+   assert.equal(JSON.stringify(ctx.S),state);
+ });
+ await check('quota estimates are advisory and missing browser support is safe',async()=>{
+   fixture(false);const initial=JSON.stringify(ctx.S);
+   assert.equal(ctx.quotaEstimateText({quota:0,usage:0}),'');assert.equal(ctx.quotaEstimateText(null),'');
+   assert(ctx.quotaEstimateText({quota:1e8,usage:95e6}).includes('ใกล้เต็ม'));
+   assert(!ctx.quotaEstimateText({quota:1e9,usage:1e6}).includes('ใกล้เต็ม'));
+   await ctx.showQuotaEstimate();assert.equal(JSON.stringify(ctx.S),initial);
+ });
  console.log(n+' portable receipt backup safety tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

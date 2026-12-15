@@ -3952,10 +3952,12 @@ function boqEnsureWorkSection(x){
   return x;
 }
 
-function migrate(o){
+function migrate(o,options){
   if(!o||typeof o!=='object')o=emptyState();
   ['projects','tx','boq','guarantees','loans','quotes','bills','receipts','materialApprovals','siteEvents','contractChanges','timeExtensions','accountingPeriods','bankReconciliations','auditLog','manualJournals','chartAccounts','inventoryItems','inventoryMovements','businessAssets','leaseContracts'].forEach(function(k){if(o[k]!==undefined&&(!Array.isArray(o[k])||o[k].some(function(x){return !x||typeof x!=='object'||Array.isArray(x);})))throw new Error('Invalid collection: '+k);});
-  o=JSON.parse(JSON.stringify(o)); /* Migrate a copy; preserve the source snapshot. */
+  // A freshly parsed backup string already has its own object graph. Avoid
+  // cloning receipt data again. Caller-supplied objects always use a copy.
+  if(!options||options.isolatedBackup!==true)o=JSON.parse(JSON.stringify(o));
   if(!Array.isArray(o.projects))o.projects=[];
   if(!Array.isArray(o.tx))o.tx=[];
   if(!Array.isArray(o.boq))o.boq=[];
@@ -4960,12 +4962,47 @@ function storagePrepareSpace(){
   },function(){U.storagePreparing=false;return false;});
   return mirrorQueue;
 }
+// Site storage is an estimate for this origin, never a promise of free
+// localStorage space. Inspect only on request in the backup sheet.
+function backupStorageSummary(){
+  if(S.role!=='owner')return '';
+  var receipts=S.tx.reduce(function(n,t){return n+(t&&(t.photo||t.photoRef||t.photoHash)?1:0);},0);
+  var verified=verifiedDeviceBackup;
+  var fresh=verified&&verified.state===S&&verified.revision===S.dataRevision&&
+    Date.now()>=verified.at&&Date.now()-verified.at<3600000&&verified.digest===migrationBusinessDigest(S);
+  var problem=U.storageConflict||U.storageReadBlocked||primaryStale;
+  var message=problem?'ข้อมูลในเครื่องเปลี่ยนหรือยังอ่านไม่ครบ ตรวจสอบก่อนย้ายข้อมูล':
+    U.storageWriteError==='quota'?'พื้นที่บันทึกเต็ม เก็บข้อมูลและรูปเดิมไว้ แล้วดาวน์โหลดสำเนาก่อน':
+    fresh?'ตรวจไฟล์ตรงกับบัญชีรุ่นนี้แล้วเมื่อ '+workspaceTime(verified.at):
+    U.storageMirrorBad?'สร้างสำเนาในเครื่องไม่สำเร็จ กรุณาดาวน์โหลดและตรวจไฟล์':
+    'เก็บไฟล์สำรองพร้อมรูป แล้วเลือกไฟล์ตรวจสอบก่อนย้ายข้อมูล';
+  return '<div class="storage-overview"><strong>'+S.projects.length+' โครงการ · '+S.tx.length+' รายการ · BOQ '+S.boq.length+' รายการ</strong>'+
+    '<span>รายการที่แนบรูปหรืออ้างอิงรูป '+receipts+' · หลักฐานส่งมอบ '+evidenceCount(S)+'</span>'+
+    '<span>'+esc(message)+'</span><span id="ledgerQuotaEstimate" role="status"></span></div>';
+}
+function quotaEstimateText(info){
+  if(!info||!Number.isFinite(info.usage)||info.usage<0||!Number.isFinite(info.quota)||info.quota<=0)return '';
+  var left=Math.max(0,info.quota-info.usage),mb=1048576;
+  function display(n){return n>=1024*mb?(n/(1024*mb)).toFixed(1)+' GB':(n/mb).toFixed(1)+' MB';}
+  return (left<portableFileLimit||info.usage>=info.quota*.9?'พื้นที่เว็บใกล้เต็ม · ':'')+
+    'เว็บนี้ใช้ประมาณ '+display(info.usage)+' · เหลือประมาณ '+display(left)+
+    ' ตามที่เบราว์เซอร์ประเมิน พื้นที่บันทึกรายการอาจเต็มก่อน';
+}
+async function showQuotaEstimate(){
+  var status=document.getElementById('ledgerQuotaEstimate');
+  if(!status)return;
+  try{
+    var result=await navigator.storage.estimate();
+    if(document.getElementById('ledgerQuotaEstimate')!==status||!U.sheet||U.sheet.kind!=='backup')return;
+    status.textContent=quotaEstimateText(result);
+  }catch(_){/* Some browsers do not expose an estimate. Keep local counts available. */}
+}
 function storageSpaceHtml(){
-  if(primaryActive)return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4><p>ใช้ IndexedDB แล้ว · รูปแยกจากรายการบัญชี</p><p>เก็บข้อมูลเดิมไว้ในเครื่อง กรุณาสำรองไฟล์พร้อมรูปเป็นประจำ</p>'+(S.role==='owner'&&primaryHead.previous?'<button class="btn" data-act="primaryPrevious">ดาวน์โหลดสำเนาก่อนบันทึกล่าสุด</button>':'')+'</section>';
+  if(primaryActive)return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4>'+backupStorageSummary()+'<p>ใช้ IndexedDB แล้ว · รูปแยกจากรายการบัญชี</p><p>เก็บข้อมูลเดิมไว้ในเครื่อง กรุณาสำรองไฟล์พร้อมรูปเป็นประจำ</p>'+(S.role==='owner'&&primaryHead.previous?'<button class="btn" data-act="primaryPrevious">ดาวน์โหลดสำเนาก่อนบันทึกล่าสุด</button>':'')+'</section>';
   var raw='',recovery='';try{raw=localStorage.getItem(KEY)||'';recovery=localStorage.getItem(BACKUP_KEY)||'';}catch(_){}
   var photos=(S.tx||[]).reduce(function(n,t){return n+String(t.photo||'').length;},0);
   function size(n){return (n*2/1048576).toFixed(2)+' MB';}
-  return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4>'+(S.role==='owner'?'<p>สำรองไฟล์พร้อมรูป แล้วเลือกไฟล์ตรวจสอบด้านล่างก่อนย้าย ปิดแท็บอื่น แล้วเปิดใช้ IndexedDB เครื่องนี้จะเก็บรูปแยกจากบัญชีและคงข้อมูลเดิมไว้</p><button class="btn pri" data-act="primaryEnable">ย้ายไปใช้ IndexedDB</button>':'')+'<p>ขนาดข้อความโดยประมาณ ไม่ใช่พื้นที่ว่างของ Safari</p><dl><dt>บัญชีหลัก (รวมรูป)</dt><dd>'+size(raw.length)+(raw.slice(0,5)==='ALZ1:'?' · บีบอัดแล้ว':'')+'</dd><dt>รูปใบเสร็จก่อนบีบอัด</dt><dd>'+size(photos)+'</dd><dt>สำเนากู้คืนซ้ำ</dt><dd>'+size(recovery.length)+'</dd></dl><p>คืนพื้นที่สำเนาซ้ำหลังตรวจสำเนาที่เก็บแยกสำเร็จ รายการและยอดบัญชีคงเดิม</p><button class="btn" data-act="storagePrepare"'+(U.storagePreparing?' disabled':'')+'>ตรวจและคืนพื้นที่สำเนาซ้ำ</button><p>หากรูปแนบใช้พื้นที่มาก ให้ดาวน์โหลดไฟล์สำรองพร้อมรูปก่อน แล้วใช้เมนูย้ายรูปไป Cloudflare ด้านล่าง</p></section>';
+  return '<section class="backup-section"><h4>พื้นที่ข้อมูลในเครื่อง</h4>'+backupStorageSummary()+(S.role==='owner'?'<p>สำรองไฟล์พร้อมรูป แล้วเลือกไฟล์ตรวจสอบด้านล่างก่อนย้าย ปิดแท็บอื่น แล้วเปิดใช้ IndexedDB เครื่องนี้จะเก็บรูปแยกจากบัญชีและคงข้อมูลเดิมไว้</p><button class="btn pri" data-act="primaryEnable">ย้ายไปใช้ IndexedDB</button>':'')+'<p>ขนาดข้อความโดยประมาณ ไม่ใช่พื้นที่ว่างของ Safari</p><dl><dt>บัญชีหลัก (รวมรูป)</dt><dd>'+size(raw.length)+(raw.slice(0,5)==='ALZ1:'?' · บีบอัดแล้ว':'')+'</dd><dt>รูปใบเสร็จก่อนบีบอัด</dt><dd>'+size(photos)+'</dd><dt>สำเนากู้คืนซ้ำ</dt><dd>'+size(recovery.length)+'</dd></dl><p>คืนพื้นที่สำเนาซ้ำหลังตรวจสำเนาที่เก็บแยกสำเร็จ รายการและยอดบัญชีคงเดิม</p><button class="btn" data-act="storagePrepare"'+(U.storagePreparing?' disabled':'')+'>ตรวจและคืนพื้นที่สำเนาซ้ำ</button><p>หากรูปแนบใช้พื้นที่มาก ให้ดาวน์โหลดไฟล์สำรองพร้อมรูปก่อน แล้วใช้เมนูย้ายรูปไป Cloudflare ด้านล่าง</p></section>';
 }
 function storageCommitBaseline(best,ls){
   if(!best)return '';
@@ -6190,7 +6227,7 @@ function systemPresentation(title,view){
   var root=panel||main;
   root.querySelectorAll('input:not([type=hidden]),select,textarea').forEach(function(control,index){systemFieldLabel(control,root,index);});
   systemTablePresentation(root);systemReadableTerms(root);systemSelectionPresentation(root);
-  if(U.sheet&&U.sheet.kind==='backup')backupPortableUi(!!U.portableBackupBusy);
+  if(U.sheet&&U.sheet.kind==='backup'){backupPortableUi(!!U.portableBackupBusy);showQuotaEstimate();}
 }
 function systemClearFeedback(control){
   if(control&&control.dataset&&control.dataset.systemInvalid){control.removeAttribute('aria-invalid');delete control.dataset.systemInvalid;var description=(control.getAttribute('aria-describedby')||'').split(' ').filter(function(x){return x!=='system-field-error';});if(description.length)control.setAttribute('aria-describedby',description.join(' '));else control.removeAttribute('aria-describedby');}
@@ -8520,7 +8557,7 @@ async function appendEvidencePayload(envelope){
   var rows=evidenceManifest(envelope.state);
   if(!rows.length)return;
   var bytes=rows.reduce(function(n,x){return n+4*Math.ceil(x.size/3)+160;},256);
-  if(bytes+new Blob([JSON.stringify(envelope,null,2)]).size>portableFileLimit){
+  if(bytes+new Blob([JSON.stringify(envelope)]).size>portableFileLimit){
     envelope.separateHandoverFiles=rows.length;return;
   }
   var originals={};
@@ -8581,7 +8618,7 @@ async function restoreEvidenceFiles(raw,parsed){
 }
 async function backupPortableJson(previous){
   var source=previous||S;
-  if(!previous&&!primaryActive&&!evidenceCount(source)&&!(source.tx||[]).some(function(t){return t.photoRef&&!/^data:image\//i.test(String(t.photo||''));}))return backupJson();
+  if(!previous&&!primaryActive&&!evidenceCount(source)&&!(source.tx||[]).some(function(t){return t.photoRef&&!/^data:image\//i.test(String(t.photo||''));}))return JSON.stringify(backupEnvelope());
   var original=JSON.stringify(S),state=JSON.parse(previous?JSON.stringify(previous):original);
   var offloaded=(state.tx||[]).filter(function(t){return !!t.photoRef&&!/^data:image\//i.test(String(t.photo||''));});
   for(var i=0;i<offloaded.length;i++){
@@ -8607,7 +8644,7 @@ async function backupPortableJson(previous){
     if(primaryActive&&(await primaryStore.load()).head.id!==primaryHead.id)throw Error('BACKUP_STATE_CHANGED');
     if(JSON.stringify(S)!==original||(storageCurrentRaw()||'')!==committedState)throw Error('BACKUP_STATE_CHANGED');
   }
-  return JSON.stringify(e,null,2);
+  return JSON.stringify(e);
 }
 var portableFileLimit=20*1024*1024;
 function portableCheckHtml(){
@@ -8719,7 +8756,17 @@ async function backupPortableAction(mode){
   if(U.portableBackupBusy)return false;
   U.portableBackupBusy=true;
   backupPortableUi(true,'กำลังเตรียมสำเนาข้อมูลและรูปใบเสร็จ…','pending');
-  var revision=+S.dataRevision||0;
+  var revision=+S.dataRevision||0,source=S,baseline=committedState;
+  function sameBackupSource(){
+    return S===source&&committedState===baseline&&revision===(Number(S.dataRevision)||0)&&
+      !U.storageConflict&&!U.storageReadBlocked&&!U.primaryWriteBusy&&!primaryStale;
+  }
+  var previousBackup=S.lastBackup,previousRevision=S.lastBackupRevision;
+  function revertStamp(){
+    if(S===source&&S.lastBackupRevision===revision){
+      S.lastBackup=previousBackup;S.lastBackupRevision=previousRevision;
+    }
+  }
   try{
     var payload=await backupPortableJson();
     if(payload.includes('"separateHandoverFiles":')){
@@ -8735,11 +8782,11 @@ async function backupPortableAction(mode){
       if(fileBlob.size>portableFileLimit){
         backupPortableUi(true,'ไฟล์เกิน 20 MB · เก็บไฟล์ไว้ แต่ยังใช้กู้คืนผ่านหน้าจอนี้ไม่ได้ อย่าเพิ่งย้ายหรือล้างข้อมูล','warning');return false;
       }
-      if(revision!==(Number(S.dataRevision)||0)||U.storageConflict||U.primaryWriteBusy){
+      if(!sameBackupSource()){
         backupPortableUi(true,'บัญชีเปลี่ยนระหว่างดาวน์โหลด กรุณาสำรองอีกครั้ง','warning');return false;
       }
       S.lastBackup=Date.now();S.lastBackupRevision=revision;
-      if(!(await persist({metaOnly:true}))){backupPortableUi(true,'ได้ไฟล์สำรองแล้ว แต่บันทึกสถานะในเครื่องไม่สำเร็จ · เก็บไฟล์ที่ดาวน์โหลดไว้','warning');return false;}
+      if(!(await persist({metaOnly:true}))){revertStamp();backupPortableUi(true,'ได้ไฟล์สำรองแล้ว แต่บันทึกสถานะในเครื่องไม่สำเร็จ · เก็บไฟล์ที่ดาวน์โหลดไว้','warning');return false;}
       backupPortableUi(true,'ส่งไฟล์ให้บันทึกแล้ว · เลือกไฟล์ตรวจสอบก่อนย้ายข้อมูล','success');
       render();toast('โปรดตรวจไฟล์ที่บันทึกไว้ก่อนย้ายข้อมูล');
     }else{
@@ -8748,8 +8795,11 @@ async function backupPortableAction(mode){
       box.value=payload;
       if(mode==='preview'){backupPortableUi(true,'เตรียมข้อความแล้ว ยังไม่ได้บันทึกไฟล์','ready');return true;}
       doCopy('bkbox',function(){return storageRun((function*(){
+        if(!sameBackupSource()||box.value!==payload){
+          backupPortableUi(false,'บัญชีหรือข้อความเปลี่ยนระหว่างคัดลอก กรุณาสำรองใหม่','warning');return;
+        }
         S.lastBackup=Date.now();S.lastBackupRevision=revision;
-        if(!(yield persist({metaOnly:true}))){backupPortableUi(true,'คัดลอกสำเนาแล้ว แต่บันทึกสถานะในเครื่องไม่สำเร็จ','warning');return;}
+        if(!(yield persist({metaOnly:true}))){revertStamp();backupPortableUi(true,'คัดลอกสำเนาแล้ว แต่บันทึกสถานะในเครื่องไม่สำเร็จ','warning');return;}
         backupPortableUi(true,'คัดลอกข้อมูลสำรองพร้อมรูปใบเสร็จแล้ว · '+workspaceTime(S.lastBackup),'success');
         render();toast('คัดลอกข้อมูลสำรองพร้อมรูปหลักฐานครบแล้ว');
       }).apply(this,arguments));});
@@ -8769,14 +8819,86 @@ function hostMigrationReadiness(){
   var storageOk=!U.storageReadBlocked&&!U.storageConflict&&!U.storageMirrorBad;
   return {ok:h.ok&&backupFresh&&storageOk,health:h,hasData:hasData,backupFresh:backupFresh,storageOk:storageOk,revision:rev,backupRevision:backupRev,lastBackup:+S.lastBackup||0};
 }
+// Only the last selection in this sheet may be confirmed. A failed read,
+// replacement selection or pasted backup invalidates the prior file at once.
+function resetRestoreSelection(){
+  U.rsText='';U.restoreInfo='';U.restoreConfirmToken='';U.rsFromFile=false;
+  U.restoreReading=null;U.confirm=null;
+}
+function readRestoreFile(file){
+  var sheet=U.sheet;
+  if(!sheet||sheet.kind!=='restore'||S.role!=='owner')return;
+  resetRestoreSelection();
+  if(!file||file.size<=0||file.size>portableFileLimit){
+    U.restoreInfo='เลือกไฟล์สำรองที่มีข้อมูลขนาดไม่เกิน 20 MB';render();return;
+  }
+  var reader=new FileReader();
+  U.restoreReading=reader;U.restoreInfo='กำลังอ่านไฟล์สำรอง…';render();
+  function current(){return U.restoreReading===reader&&U.sheet===sheet&&S.role==='owner';}
+  function failure(){
+    if(!current())return;
+    resetRestoreSelection();U.restoreInfo='อ่านไฟล์สำรองไม่ได้ กรุณาเลือกไฟล์อีกครั้ง';render();
+  }
+  reader.onerror=failure;reader.onabort=failure;
+  reader.onload=function(){
+    if(!current())return;
+    U.restoreReading=null;
+    var raw=String(reader.result||''),parsed=restoreParse(raw);
+    if(!parsed.ok){U.restoreInfo=restoreErrorText(parsed.error);render();return;}
+    U.rsText=raw;U.rsFromFile=true;
+    U.restoreInfo='อ่านไฟล์แล้ว · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ · '+parsed.summary.boq+' BOQ'+
+      (parsed.meta.sourceOrigin&&parsed.meta.sourceOrigin!==location.origin?' · ต้นทาง '+parsed.meta.sourceOrigin:'');
+    // Reuse this isolated parse for the first review only. Never cache it for confirmation.
+    U.restoreFirstReview=parsed;
+    try{render();}finally{U.restoreFirstReview=null;}
+  };
+  try{reader.readAsText(file);}catch(_){failure();}
+}
+function restoreErrorText(code){
+  if(code==='BACKUP_CHECKSUM')return 'ไฟล์สำรองเสียหายหรือถูกแก้ไข · checksum ไม่ตรง';
+  if(code==='BACKUP_VERSION')return 'ไม่รองรับรุ่นของไฟล์สำรองนี้ กรุณาตรวจไฟล์ก่อนกู้คืน';
+  return 'ไฟล์หรือข้อมูลสำรองไม่ถูกต้อง · ยังไม่ได้เปลี่ยนข้อมูล';
+}
+function restoreReady(){
+  return S.role==='owner'&&U.sheet&&U.sheet.kind==='restore'&&!U.restoreReading&&!U.storageReadBlocked&&
+    !U.storageConflict&&!primaryStale&&!U.primaryWriteBusy&&!U.saveLock&&!U.portableBackupBusy;
+}
+function restoreHealth(state){
+  // Older files contain payments without individual IDs. Check their amounts,
+  // dates and links using temporary identifiers on a validation copy only.
+  var legacy=0;
+  var rows=state.tx.map(function(t){
+    if(!txPayments(t).some(function(p){return !p.id;}))return t;
+    var taken=new Set(t.payments.map(function(p){return String(p.id||'');}));
+    return Object.assign({},t,{payments:t.payments.map(function(p){
+      if(p.id)return p;
+      var id='legacy-check-'+(++legacy);
+      while(taken.has(id))id+='-';
+      taken.add(id);
+      return Object.assign({},p,{id:id});
+    })});
+  });
+  var health=stateHealth(Object.assign({},state,{tx:rows}));
+  return {ok:health.ok,legacy:legacy,issues:health.totalIssues};
+}
+function restoreStorageUnchanged(){
+  if(primaryActive)return true; // The primary store compares the revision inside its transaction.
+  try{return (storageCurrentRaw()||'')===(committedState||'');}catch(_){return false;}
+}
+function restoreApprovalKey(parsed){
+  return restoreFingerprint(parsed)+':'+migrationBusinessDigest(S)+':'+String(S.dataRevision||0);
+}
 function restoreParse(text){
   var o=null;try{o=typeof text==='string'?JSON.parse(text.trim()):text;}catch(_){return {ok:false,error:'JSON_INVALID'};}
+  if(o&&o.backupFormat!==undefined&&![1,2].includes(+o.backupFormat))return {ok:false,error:'BACKUP_VERSION'};
+  if(o&&o.backupFormat!==undefined&&!o.state)return {ok:false,error:'BACKUP_SHAPE'};
   var handoverFiles=o&&o.handoverFiles,separateHandoverFiles=o&&o.separateHandoverFiles;
   var meta={},format=+((o&&o.backupFormat)||0);if(o&&format>=1&&o.state){meta={backupFormat:format,sourceOrigin:String(o.sourceOrigin||''),exportedAt:String(o.exportedAt||''),dataRevision:+o.dataRevision||0,stateChecksum:String(o.stateChecksum||'')};if(format===2){if(!/^[0-9a-f]{8}$/i.test(meta.stateChecksum)||backupStateChecksum(o.state)!==meta.stateChecksum.toLowerCase())return {ok:false,error:'BACKUP_CHECKSUM'};}o=o.state;}
   if(!o||typeof o!=='object'||!Array.isArray(o.projects)||!Array.isArray(o.tx))return {ok:false,error:'BACKUP_SHAPE'};
   try{
-    var state=migrate(o);
+    var state=migrate(o,{isolatedBackup:typeof text==='string'});
     evidenceManifest(state);
+    if(state.tx.some(function(t){return txPayments(t).some(function(p){return !p||typeof p!=='object'||Array.isArray(p);});}))throw Error('PAYMENTS');
     return {ok:true,state:state,meta:meta,handoverFiles:handoverFiles,separateHandoverFiles:separateHandoverFiles,summary:{projects:state.projects.length,tx:state.tx.length,boq:(state.boq||[]).length,loans:(state.loans||[]).length,quotes:(state.quotes||[]).length,bills:(state.bills||[]).length,receipts:(state.receipts||[]).length}};
   }catch(_){return {ok:false,error:'BACKUP_MIGRATION'};}
 }
@@ -8787,13 +8909,136 @@ function restoreProjectSummary(state){
   var totals={tx:0,income:0,expense:0,received:0,paid:0,receivable:0,payable:0};Object.keys(rows).forEach(function(id){Object.keys(totals).forEach(function(k){totals[k]+=rows[id][k];});});
   return {projects:rows,totals:totals,receiptReferences:files.size};
 }
+// Read-only comparison. Match by stable transaction ID across the whole ledger,
+// including organization expenses and all projects, even when the list is filtered.
+function restoreEntryDiff(local,incoming){
+  function index(rows){
+    var map=new Map();
+    (rows||[]).forEach(function(t){
+      if(!t||!t.id||map.has(String(t.id)))throw Error('DUPLICATE_ID');
+      map.set(String(t.id),t);
+    });
+    return map;
+  }
+  function same(a,b){
+    if(a===b)return true;
+    if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+    var keys=Object.keys(a);
+    return keys.length===Object.keys(b).length&&keys.every(function(k){
+      return Object.prototype.hasOwnProperty.call(b,k)&&same(a[k],b[k]);
+    });
+  }
+  function changed(a,b){
+    var defaults={boqId:'',sub:'',payments:[]};
+    // A portable export rehydrates verified receipt bytes. Do not flag the same
+    // linked receipt as a changed entry just because it now has those bytes.
+    var expanded=!a.photo&&a.photoRef&&a.photoRef===b.photoRef&&b.photo&&a.photoHash&&
+      a.photoHash===b.photoHash&&expensePhotoFingerprint(b.photo)===a.photoHash;
+    var fields=new Set(Object.keys(a).concat(Object.keys(b))),labels=new Set();
+    fields.forEach(function(k){
+      if(k==='photo'&&expanded)return;
+      var fallback=Object.prototype.hasOwnProperty.call(defaults,k)?defaults[k]:undefined;
+      if(same(a[k]===undefined?fallback:a[k],b[k]===undefined?fallback:b[k]))return;
+      var label=k==='pid'?'โครงการ':k==='date'?'วันที่':k==='type'?'ประเภท':
+        ['amount','vat','wht','whtRate'].includes(k)?'ยอดเงินหรือภาษี':
+        ['paid','paidDate','payments','pay','due'].includes(k)?'การชำระเงิน':
+        ['photo','photoRef','photoHash'].includes(k)?'รูปใบเสร็จ':'รายละเอียด';
+      labels.add(label);
+    });
+    return Array.from(labels).join(' · ');
+  }
+  var from=index(local.tx),to=index(incoming.tx);
+  var result={missing:0,changed:0,added:0,rows:[]};
+  function add(kind,a,b,fields){
+    result[kind]++;
+    result.rows.push({kind:kind,local:a,incoming:b,fields:fields||''});
+  }
+  from.forEach(function(a,id){
+    var b=to.get(id);
+    if(!b)add('missing',a,null);
+    else{var fields=changed(a,b);if(fields)add('changed',a,b,fields);}
+  });
+  to.forEach(function(b,id){if(!from.has(id))add('added',null,b);});
+  return result;
+}
+function restoreDiffLabel(kind){
+  return {missing:'มีเฉพาะในเครื่อง',changed:'ข้อมูลต่างกัน',added:'มีเฉพาะในไฟล์'}[kind];
+}
+function restoreDiffWarning(diff){
+  if(!diff.missing&&!diff.changed)return '';
+  var text=[];
+  if(diff.missing)text.push(diff.missing+' รายการในเครื่องจะหายไป');
+  if(diff.changed)text.push(diff.changed+' รายการจะเปลี่ยน');
+  return 'หากยืนยันแทนที่ '+text.join(' และ ')+' ควรสำรองข้อมูลในเครื่องก่อน';
+}
+function restoreDiffHtml(parsed){
+  var diff;
+  try{diff=restoreEntryDiff(S,parsed.state);}
+  catch(_){return '<p class="restore-risk" role="alert">พบรหัสรายการซ้ำหรือไม่ครบ ตรวจเทียบไม่ได้ กรุณาตรวจข้อมูลก่อนกู้คืน</p>';}
+  var warning=restoreDiffWarning(diff);
+  var h='<section class="restore-diff" aria-label="ผลตรวจรายการรับจ่าย"><h4>ตรวจรายการรับจ่ายทุกโครงการ</h4>'+
+    '<p>เทียบตามรหัสรายการ รวมค่าใช้จ่ายองค์กรและการชำระบางส่วน</p>';
+  function brief(t){
+    return (t.date?dmyFull(t.date)+' · ':'')+(t.type==='in'?'รับ ':'จ่าย ')+fmt(+t.amount||0,true)+' · คงค้าง '+fmt(txOutstandingNet(t),true);
+  }
+  if(!diff.rows.length)return h+'<p class="restore-same">รายการรับจ่ายตรงกัน '+S.tx.length+' รายการ</p></section>';
+  if(warning)h+='<p class="restore-risk" role="alert">'+esc(warning)+'</p>'+
+    (S.role==='owner'?'<button type="button" class="btn" data-act="backup">ไปสำรองบัญชีในเครื่อง</button>':'');
+  h+='<div class="restore-counts">'+['missing','changed','added'].map(function(k){
+    return '<span><b>'+diff[k]+'</b>'+restoreDiffLabel(k)+'</span>';
+  }).join('')+'</div>';
+  var samples=diff.rows.slice(0,6);
+  h+='<details><summary>ดูส่วนต่าง '+samples.length+' จาก '+diff.rows.length+' รายการ</summary>';
+  samples.forEach(function(r){
+    var t=r.local||r.incoming;
+    h+='<div class="restore-row"><b>'+restoreDiffLabel(r.kind)+' · '+esc(t.sub||t.partner||t.cat||t.id)+'</b>'+
+      (r.fields?'<small>'+esc(r.fields)+'</small>':'')+
+      (r.local?'<span>เครื่อง · '+esc(brief(r.local))+'</span>':'')+
+      (r.incoming?'<span>ไฟล์ · '+esc(brief(r.incoming))+'</span>':'')+'</div>';
+  });
+  h+='</details>';
+  if(S.role==='owner')h+='<button type="button" class="btn" data-act="restoreDiffExport">ดาวน์โหลดส่วนต่างทั้งหมด (CSV)</button>';
+  return h+'</section>';
+}
+function restoreDiffCsv(local,incoming){
+  var diff=restoreEntryDiff(local,incoming);
+  var columns=['โครงการ','วันที่','ประเภท','หมวด','รายละเอียด','คู่ค้า','จำนวนเงิน','สุทธิ','รับหรือจ่ายแล้ว','คงค้าง','จำนวนครั้งที่ชำระ','วันครบกำหนด','วิธีชำระ','วันที่ ยอด และวิธีชำระแต่ละครั้ง','หมายเหตุ'];
+  var headers=['ผลตรวจ','รหัสรายการ','ส่วนที่ต่างกัน'].concat(columns.map(function(k){return 'เครื่อง · '+k;}),columns.map(function(k){return 'ไฟล์ · '+k;}));
+  function side(state){
+    var projects=new Map((state.projects||[]).map(function(p){return [p.id,p.name];}));
+    return function(t){
+      if(!t)return Array(columns.length).fill('');
+      return [t.organizationExpense?'ค่าใช้จ่ายองค์กร':projects.get(t.pid)||t.pid,t.date,t.type==='in'?'รับ':'จ่าย',
+        t.cat,t.sub,t.partner,(+t.amount||0).toFixed(2),net(t).toFixed(2),txPaidNet(t).toFixed(2),
+        txOutstandingNet(t).toFixed(2),txPayments(t).length,t.due,t.pay,
+        txPayments(t).map(function(p){return [p.date,(+p.amount||0).toFixed(2),p.pay].join(' ');}).join(' / '),t.note];
+    };
+  }
+  var before=side(local),after=side(incoming);
+  var rows=[headers];
+  diff.rows.forEach(function(r){
+    rows.push([restoreDiffLabel(r.kind),(r.local||r.incoming).id,r.fields].concat(before(r.local),after(r.incoming)));
+  });
+  return '\uFEFF'+rows.map(function(row){return row.map(guaranteeCsvCell).join(',');}).join('\r\n');
+}
+function exportRestoreDiff(){
+  if(S.role!=='owner'||!U.sheet||U.sheet.kind!=='restore'||!U.rsText||U.restoreReading)return;
+  var parsed=restoreParse(U.rsText);
+  if(!parsed.ok){toast('ตรวจไฟล์สำรองอีกครั้ง');return;}
+  try{
+    var csv=restoreDiffCsv(S,parsed.state);
+    saveFile('AREA-Ledger-differences-'+today()+'.csv',new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  }catch(_){toast('ส่งออกไม่ได้ กรุณาตรวจรายการซ้ำและไฟล์สำรอง');}
+}
 function restoreComparisonHtml(){
-  if(!U.rsText)return '';var parsed=restoreParse(U.rsText);if(!parsed.ok)return '<p class="out" role="alert">ยังตรวจเทียบไม่ได้ · ไฟล์ไม่ถูกต้องหรือ checksum ไม่ตรง</p>';
+  if(!U.rsText)return '';
+  var parsed=U.restoreFirstReview||restoreParse(U.rsText);
+  if(!parsed.ok)return '<p class="out" role="alert">'+esc(restoreErrorText(parsed.error))+'</p>';
   var local=restoreProjectSummary(S),incoming=restoreProjectSummary(parsed.state),ids=Array.from(new Set(Object.keys(local.projects).concat(Object.keys(incoming.projects)))),labels={tx:'จำนวนรายการ',income:'รายรับรวม',expense:'รายจ่ายรวม',received:'รับชำระแล้ว (สุทธิ)',paid:'จ่ายแล้ว (สุทธิ)',receivable:'ค้างรับ (สุทธิ)',payable:'ค้างจ่าย (สุทธิ)'};
-  var h='<section class="restore-comparison" aria-label="ตรวจเทียบข้อมูลก่อนกู้คืน"><h4>ข้อมูลในเครื่อง → ข้อมูลในไฟล์</h4><p>ยอดรายรับ/รายจ่ายรวมเป็นยอดตามรายการ รวม VAT ถ้ามี · ยังไม่ได้เปลี่ยนข้อมูล</p><dl>';
-  Object.keys(labels).forEach(function(k){h+='<div><dt>'+labels[k]+'</dt><dd>'+esc(k==='tx'?String(local.totals[k]):fmt(local.totals[k]))+' → '+esc(k==='tx'?String(incoming.totals[k]):fmt(incoming.totals[k]))+'</dd></div>';});
+  var h=restoreDiffHtml(parsed)+'<section class="restore-comparison" aria-label="ตรวจเทียบข้อมูลก่อนกู้คืน"><h4>ข้อมูลในเครื่อง → ข้อมูลในไฟล์</h4><p>ยอดรายรับ/รายจ่ายรวมเป็นยอดตามรายการ รวม VAT ถ้ามี · ยังไม่ได้เปลี่ยนข้อมูล</p><dl>';
+  Object.keys(labels).forEach(function(k){h+='<div><dt>'+labels[k]+'</dt><dd>'+esc(k==='tx'?String(local.totals[k]):fmt(local.totals[k],true))+' → '+esc(k==='tx'?String(incoming.totals[k]):fmt(incoming.totals[k],true))+'</dd></div>';});
   h+='</dl><p>โครงการ '+(S.projects||[]).length+' → '+(parsed.state.projects||[]).length+' · รูปใบเสร็จ/รหัสอ้างอิง '+local.receiptReferences+' → '+incoming.receiptReferences+'</p><details><summary>ตรวจแยกรายโครงการ ('+ids.length+')</summary><ul>';
-  ids.forEach(function(id){var a=local.projects[id],b=incoming.projects[id],status=!b?'ไม่อยู่ในไฟล์ · จะถูกแทนที่':!a?'เพิ่มจากไฟล์':'แทนที่ด้วยข้อมูลในไฟล์';h+='<li><b>'+esc(b&&b.name||a.name)+'</b><small>'+status+'</small><span>รายการ '+(a?a.tx:0)+' → '+(b?b.tx:0)+'</span><span>รายจ่าย '+fmt(a?a.expense:0)+' → '+fmt(b?b.expense:0)+'</span><span>ค้างจ่าย '+fmt(a?a.payable:0)+' → '+fmt(b?b.payable:0)+'</span></li>';});
+  ids.forEach(function(id){var a=local.projects[id],b=incoming.projects[id],status=!b?'ไม่อยู่ในไฟล์ · จะถูกแทนที่':!a?'เพิ่มจากไฟล์':'แทนที่ด้วยข้อมูลในไฟล์';h+='<li><b>'+esc(b&&b.name||a.name)+'</b><small>'+status+'</small><span>รายการ '+(a?a.tx:0)+' → '+(b?b.tx:0)+'</span><span>รายจ่าย '+fmt(a?a.expense:0,true)+' → '+fmt(b?b.expense:0,true)+'</span><span>ค้างจ่าย '+fmt(a?a.payable:0,true)+' → '+fmt(b?b.payable:0,true)+'</span></li>';});
   return h+'</ul></details>'+(parsed.separateHandoverFiles?separateEvidencePicker():evidenceCount(parsed.state)?'<p>หลักฐานส่งมอบ '+evidenceCount(parsed.state)+' รายการ · จะตรวจต้นฉบับก่อนแทนที่ข้อมูล</p>':'')+'<p>สร้างไฟล์: '+esc(parsed.meta.exportedAt?workspaceTime(parsed.meta.exportedAt):'ไฟล์เก่าไม่ระบุเวลา')+'<br>รูปที่เป็นรหัสคลาวด์ต้องใช้รหัสกู้คืนชุดเดิม · หน้านี้ตรวจเฉพาะข้อมูลอ้างอิง ยังไม่ได้ตรวจว่าเปิดรูปได้</p></section>';
 }
 function restoreFingerprint(parsed){if(!parsed||!parsed.state)return '';return String(parsed.meta&&parsed.meta.stateChecksum||backupStateChecksum(parsed.state));}
@@ -9623,7 +9868,8 @@ function sheetHtml(){
       '<div class="field"><label for="cloudKeyImport">รหัสกู้คืนจากเครื่องเดิม</label><input id="cloudKeyImport" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="วางรหัสกู้คืนที่เก็บไว้"></div><button class="btn" data-act="cloudUseKey">เชื่อมข้อมูลคลาวด์ด้วยรหัสนี้</button><input id="cloudKeyBox" value="'+esc(csi.key||'')+'" readonly style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true"></div>'+(csi.enabled&&csm.hit?'<p class="muted">รุ่นข้อมูลบนคลาวด์: '+csm.revision+'</p>':'')+'</details></section>'+
       '<section class="backup-section"><h4>3. กู้คืนข้อมูล</h4><p>เลือกไฟล์ .json ที่เคยดาวน์โหลด ระบบจะให้ตรวจข้อมูลและยืนยันก่อนแทนที่ข้อมูลในเครื่องนี้</p><button class="btn" data-act="restoreOpen">เลือกไฟล์เพื่อกู้คืน</button></section><button class="btn" data-act="closeSheet">ปิด</button>';
   }else if(sh.kind==='restore'){
-    b='<h3>กู้คืนจากไฟล์สำรอง</h3><p class="muted">เลือกไฟล์ .json ที่เคยสำรองไว้ ระบบจะตรวจข้อมูลก่อนให้ยืนยันแทนที่ข้อมูลในเครื่องนี้</p><section class="backup-section"><h4>เลือกข้อมูลที่จะกู้คืน</h4><label class="btn pri" for="restoreFile">เลือกไฟล์สำรอง .json</label><input id="restoreFile" type="file" accept=".json,application/json"><div class="muted" role="status" style="margin-top:8px">'+esc(U.restoreInfo||'ยังไม่ได้เลือกไฟล์')+'</div><details><summary>ใช้ข้อมูลที่คัดลอกไว้แทนไฟล์</summary><label for="rsbox">วางข้อมูลสำรองทั้งหมด</label><textarea class="csv" id="rsbox" placeholder="วางข้อมูลสำรองที่คัดลอกไว้ที่นี่">'+esc(U.rsText||'')+'</textarea></details></section><details class="backup-section"><summary>ตรวจการย้ายข้อมูลเพิ่มเติม</summary><div class="stack"><button class="btn" data-act="migrationDrillCheck">ตรวจความพร้อมก่อนย้ายข้อมูล</button><button class="btn" data-act="migrationCertificateOpen">ดูผลตรวจการย้ายข้อมูล</button></div></details>'+restoreComparisonHtml()+'<div class="stack"><button class="btn" data-act="restorePreview">ตรวจเทียบข้อมูลก่อนกู้คืน</button><button class="btn pri'+(U.confirm==='restore'?' dng sure':'')+'" data-act="doRestore">'+(U.confirm==='restore'?'แตะอีกครั้งเพื่อยืนยันแทนที่ข้อมูลเดิม':'ตรวจและกู้คืนข้อมูล')+'</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div><p class="muted">เว็บที่จะรับข้อมูล: '+esc(location.origin)+'</p>';
+    var confirmingRestore=U.confirm==='restore'||String(U.confirm||'').indexOf('restore-repeat:')===0;
+    b='<h3>กู้คืนจากไฟล์สำรอง</h3><p class="muted">เลือกไฟล์ .json ที่เคยสำรองไว้ ระบบจะตรวจข้อมูลก่อนให้ยืนยันแทนที่ข้อมูลในเครื่องนี้</p><section class="backup-section"><h4>เลือกข้อมูลที่จะกู้คืน</h4><label class="btn pri" for="restoreFile">เลือกไฟล์สำรอง .json</label><input id="restoreFile" type="file" accept=".json,application/json"><div id="restoreFileStatus" class="muted" role="status" style="margin-top:8px">'+esc(U.restoreInfo||'ยังไม่ได้เลือกไฟล์')+'</div><details><summary>ใช้ข้อมูลที่คัดลอกไว้แทนไฟล์</summary><label for="rsbox">วางข้อมูลสำรองทั้งหมด</label><textarea class="csv" id="rsbox" placeholder="วางข้อมูลสำรองที่คัดลอกไว้ที่นี่">'+esc(U.rsFromFile?'':U.rsText||'')+'</textarea></details></section><details class="backup-section"><summary>ตรวจการย้ายข้อมูลเพิ่มเติม</summary><div class="stack"><button class="btn" data-act="migrationDrillCheck">ตรวจความพร้อมก่อนย้ายข้อมูล</button><button class="btn" data-act="migrationCertificateOpen">ดูผลตรวจการย้ายข้อมูล</button></div></details><div id="restoreResults">'+restoreComparisonHtml()+'</div><div class="stack"><button class="btn" data-act="restorePreview">ตรวจเทียบข้อมูลก่อนกู้คืน</button><button class="btn pri'+(confirmingRestore?' dng sure':'')+'" data-act="doRestore"'+(U.restoreReading?' disabled':'')+'>'+(confirmingRestore?'แตะอีกครั้งเพื่อยืนยันแทนที่ข้อมูลเดิม':'ตรวจและกู้คืนข้อมูล')+'</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div><p class="muted">เว็บที่จะรับข้อมูล: '+esc(location.origin)+'</p>';
   }else if(sh.kind==='migrationCertificate'){
     var mc=migrationAcceptanceCertificate();b='<h3>Migration Acceptance Certificate</h3><p class="muted">หลักฐานตรวจการย้ายข้อมูลจาก backup → origin ปัจจุบัน</p><div class="acct-grid"><div><small>สถานะ</small><b class="'+(mc.ok?'in':'out')+'">'+(mc.ok?'PASS':'CHECK')+'</b></div><div><small>Source revision</small><b>'+mc.sourceRevision+'</b></div><div><small>Target revision</small><b>'+mc.dataRevision+'</b></div><div><small>Digest</small><b>'+(mc.ok?'MATCH':'CHECK')+'</b></div></div><div class="sec"><div class="kv"><span>Source</span><small>'+esc(mc.sourceOrigin||'-')+'</small></div><div class="kv"><span>Target</span><small>'+esc(mc.targetOrigin||'-')+'</small></div><div class="kv"><span>Projects / Tx / BOQ</span><span>'+mc.counts.projects+' / '+mc.counts.tx+' / '+mc.counts.boq+'</span></div><div class="kv"><span>Quote / Bill / Receipt</span><span>'+mc.counts.quotes+' / '+mc.counts.bills+' / '+mc.counts.receipts+'</span></div><div class="kv"><span>Guarantees / Journals / Periods</span><span>'+mc.counts.guarantees+' / '+mc.counts.journals+' / '+mc.counts.periods+'</span></div></div><button class="btn" data-act="restoreOpen">กลับหน้ากู้คืน</button>';
   }else if(sh.kind==='googleWorkspace'){
@@ -10030,6 +10276,7 @@ function syncSheetScrollLock(open){
  if(!open&&sheetScrollLock!==null){var position=sheetScrollLock;sheetScrollLock=null;document.body.style.top='';return position;}
 }
 function render(){
+  if((U.restoreReading||U.rsText)&&(!U.sheet||U.sheet.kind!=='restore'))resetRestoreSelection();
   renderAlerts={};
   try{
   var runtimeStart=runtimeNow(),runtimeState=runtimeDiag(),workspacePreviousFocus=workspaceFocusDescriptor(document.activeElement);
@@ -10156,6 +10403,7 @@ function directAction(el){return storageRun((function*(){
   if(a==='pilotGuide'||a==='ocrReviewQueue'){if(a==='ocrReviewQueue'&&S.role!=='owner')return true;U.sheet={kind:a};render();return true;}
   if(a==='expenseVoiceUndo'){expenseVoiceUndo();return true;}
   if(a==='restorePreview'){U.confirm=null;render();return true;}
+  if(a==='restoreDiffExport'){exportRestoreDiff();return true;}
   if(a==='pwaCheck'){pwaCheckUpdate();return true;}
   if(a==='pwaRefresh'){if(U.sheet&&U.sheet.kind==='settings')U.sheet=null;if(!pwaCanReload()){toast('ปิดงานที่กำลังแก้ไขก่อนอัปเดต');return true;}location.reload();return true;}
   if(a==='feedbackOpen'){U.sheet={kind:'feedback'};render();return true;}
@@ -10616,22 +10864,40 @@ document.addEventListener('click',function(e){return storageRun((function*(){
     if(checkInput&&S.role==='owner'&&!checkInput.disabled)checkInput.click();
   }
   else if(a==='backupFile'){backupPortableAction('download');}
-  else if(a==='restoreOpen'){U.sheet={kind:'restore'};U.rsText='';U.restoreInfo='';U.confirm=null;render();}
+  else if(a==='restoreOpen'){if(S.role!=='owner'){toast('เฉพาะเจ้าของบัญชี');return;}U.sheet={kind:'restore'};resetRestoreSelection();render();}
   else if(a==='previewBackup'){backupPortableAction('preview');}
   else if(a==='copyBk'){backupPortableAction('copy');}
   else if(a==='migrationCertificateOpen'){U.sheet={kind:'migrationCertificate'};render();}
   else if(a==='migrationDrillCheck'){var mdp=restoreParse(U.rsText||'');if(!mdp.ok){toast(mdp.error==='BACKUP_CHECKSUM'?'Migration Drill ไม่ผ่าน · checksum ไม่ตรง':'Migration Drill ไม่ผ่าน · ไฟล์ไม่ถูกต้อง');return;}var md=migrationDrill(mdp);S.ops=S.ops||{};S.ops.migrationDrill={at:Date.now(),ok:md.ok,digest:md.digest,sourceOrigin:md.sourceOrigin,sourceRevision:md.sourceRevision,summary:md.summary,healthIssues:md.health.issues.length};(yield persist({metaOnly:true}));U.restoreInfo=(md.ok?'Migration Drill ผ่าน':'Migration Drill พบปัญหา')+' · '+md.summary.projects+' โครงการ · '+md.summary.tx+' รายการ · digest '+md.digest;render();return;}
   else if(a==='doRestore'){
+    if(!restoreReady()){U.confirm=null;toast('ยังไม่กู้คืน กรุณารออ่านไฟล์หรือตรวจสถานะบัญชี');return;}
     var parsed=restoreParse(U.rsText||'');
-    if(!parsed.ok){toast(parsed.error==='BACKUP_CHECKSUM'?'ไฟล์สำรองเสียหายหรือถูกแก้ไข · checksum ไม่ตรง':'ไฟล์/ข้อมูลสำรองไม่ถูกต้อง · ยังไม่ได้เปลี่ยนข้อมูล');return;}
-    var restoreToken=restoreFingerprint(parsed)+':'+migrationBusinessDigest(S);if(U.restoreConfirmToken!==restoreToken){U.confirm=null;U.restoreConfirmToken=restoreToken;}
+    if(!parsed.ok){U.confirm=null;toast(restoreErrorText(parsed.error));return;}
+    var diff;
+    try{diff=restoreEntryDiff(S,parsed.state);}
+    catch(_){U.confirm=null;toast('รหัสรายการซ้ำหรือไม่ครบ ยังไม่ได้เปลี่ยนข้อมูล');return;}
+    var health=restoreHealth(parsed.state);
+    if(!health.ok){
+      U.confirm=null;U.restoreInfo='พบปัญหาในไฟล์ '+health.issues+' จุด กรุณาตรวจสอบก่อนกู้คืน ข้อมูลเดิมยังอยู่';
+      render();return;
+    }
+    var restoreToken=restoreApprovalKey(parsed),warning=restoreDiffWarning(diff);
+    if(health.legacy)warning+=(warning?' · ':'')+'พบการชำระแบบเก่า '+health.legacy+' ครั้งที่ไม่มีรหัสย่อย จะคงรายละเอียดเดิม';
+    if(U.restoreConfirmToken!==restoreToken){U.confirm=null;U.restoreConfirmToken=restoreToken;}
     var restoreFp=restoreFingerprint(parsed),repeatKey='restore-repeat:'+restoreFp,repeatConfirmed=U.confirm===repeatKey;
-    if(S.lastRestoreFingerprint&&S.lastRestoreFingerprint===restoreFp&&!repeatConfirmed){U.confirm=repeatKey;U.restoreInfo='ไฟล์นี้เคยกู้คืนบนอุปกรณ์นี้แล้ว · แตะยืนยันอีกครั้งเฉพาะเมื่อจำเป็นต้องย้อนกลับจริง';render();return;}
-    if(U.confirm!=='restore'&&!repeatConfirmed){U.confirm='restore';U.restoreInfo=(!primaryActive&&U.rsText.length>4000000?'ไฟล์ใหญ่ ระบบจะย้ายไป IndexedDB ก่อนกู้คืน · ':'')+'พร้อมแทนที่ · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ · '+parsed.summary.boq+' BOQ'+(parsed.meta.sourceOrigin&&parsed.meta.sourceOrigin!==location.origin?' · ย้ายจาก '+parsed.meta.sourceOrigin:'');render();return;}
-    var selectedRestore=U.rsText;
+    if(S.lastRestoreFingerprint&&S.lastRestoreFingerprint===restoreFp&&!repeatConfirmed){U.confirm=repeatKey;U.restoreInfo=(warning?warning+' · ':'')+'ไฟล์นี้เคยกู้คืนบนอุปกรณ์นี้แล้ว · แตะยืนยันอีกครั้งเฉพาะเมื่อจำเป็นต้องย้อนกลับจริง';render();return;}
+    if(U.confirm!=='restore'&&!repeatConfirmed){U.confirm='restore';U.restoreInfo=(warning?warning+' · ':'')+(!primaryActive&&U.rsText.length>4000000?'ไฟล์ใหญ่ ระบบจะย้ายไป IndexedDB ก่อนกู้คืน · ':'')+'พร้อมแทนที่ · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ · '+parsed.summary.boq+' BOQ'+(parsed.meta.sourceOrigin&&parsed.meta.sourceOrigin!==location.origin?' · ย้ายจาก '+parsed.meta.sourceOrigin:'');render();return;}
+    if(!restoreStorageUnchanged()){
+      U.confirm=null;U.restoreInfo='ข้อมูลเดิมในเครื่องเปลี่ยนหรืออ่านไม่ได้ หยุดกู้คืนเพื่อป้องกันรายการถูกทับ';render();return;
+    }
+    var selectedRestore=U.rsText,selectedSheet=U.sheet;
     if(evidenceCount(parsed.state)&&!(yield restoreEvidenceFiles(selectedRestore,parsed))){toast('ยังไม่กู้คืน · ตรวจหลักฐานส่งมอบ พื้นที่ และไฟล์ต้นฉบับให้ครบ');return;}
-    if(!primaryActive&&(parsed.handoverFiles?JSON.stringify(parsed.state).length:selectedRestore.length)>4000000&&!(yield primaryEnable()))return;if(U.rsText!==selectedRestore||!U.sheet||U.sheet.kind!=='restore'){toast('ไฟล์หรือหน้ากู้คืนเปลี่ยน กรุณาตรวจใหม่');return;}
-    var restoreSnap=S,sourceDigest=migrationBusinessDigest(parsed.state);S=parsed.state;S.ops=S.ops||{};S.lastRestoreFingerprint=restoreFp;S.lastRestoreSourceOrigin=String(parsed.meta.sourceOrigin||'');S.lastRestoreAt=Date.now();S.lastBackup=S.lastRestoreAt;S.lastBackupRevision=(+S.dataRevision||0)+1;S.ops.lastMigration={at:S.lastRestoreAt,sourceOrigin:S.lastRestoreSourceOrigin,sourceRevision:+(parsed.meta&&parsed.meta.dataRevision)||0,sourceDigest:sourceDigest,targetDigest:migrationBusinessDigest(S),matched:sourceDigest===migrationBusinessDigest(S),summary:parsed.summary};if(!(yield persist())){S=restoreSnap;return;}U.restoreConfirmToken='';U.rsText='';U.restoreInfo='';U.sheet=null;U.confirm=null;go(S.role==='foreman'?'list':'home');toast('กู้คืนข้อมูลแล้ว · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ');
+    if(!primaryActive&&(parsed.handoverFiles?JSON.stringify(parsed.state).length:selectedRestore.length)>4000000&&!(yield primaryEnable()))return;
+    if(!restoreReady()||!restoreStorageUnchanged()||U.sheet!==selectedSheet||U.rsText!==selectedRestore||U.restoreConfirmToken!==restoreToken||
+       restoreApprovalKey(parsed)!==restoreToken){
+      U.confirm=null;toast('ไฟล์หรือข้อมูลในเครื่องเปลี่ยน กรุณาตรวจใหม่');return;
+    }
+    var restoreSnap=S,sourceDigest=migrationBusinessDigest(parsed.state);S=parsed.state;S.ops=S.ops||{};S.lastRestoreFingerprint=restoreFp;S.lastRestoreSourceOrigin=String(parsed.meta.sourceOrigin||'');S.lastRestoreAt=Date.now();S.lastBackup=S.lastRestoreAt;S.lastBackupRevision=(+S.dataRevision||0)+1;S.ops.lastMigration={at:S.lastRestoreAt,sourceOrigin:S.lastRestoreSourceOrigin,sourceRevision:+(parsed.meta&&parsed.meta.dataRevision)||0,sourceDigest:sourceDigest,targetDigest:migrationBusinessDigest(S),matched:sourceDigest===migrationBusinessDigest(S),summary:parsed.summary};if(!(yield persist())){S=restoreSnap;return;}resetRestoreSelection();U.sheet=null;go(S.role==='foreman'?'list':'home');toast('กู้คืนข้อมูลแล้ว · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ');
   }
   else if(a==='boqImportPick'){U.sheet={kind:'boqImportFile',pid:id};render();}
   else if(a==='boqReviewPrev'||a==='boqReviewNext'){
@@ -10861,7 +11127,15 @@ document.addEventListener('input',function(e){
   if(e.target.id==='listQuickSearch'){listApplyQuickSearch(e.target.value);return;}
   if(e.target.id==='guaranteeQuickSearch'){guaranteeApplyQuickSearch(e.target.value);return;}
   if(e.target.id==='docQuickSearch'){docListApplySearch(e.target.value);return;}
-  if(e.target.id==='rsbox'){U.rsText=e.target.value;U.restoreInfo='';U.confirm=null;return;}
+  if(e.target.id==='rsbox'){
+    resetRestoreSelection();U.rsText=e.target.value;
+    var results=document.getElementById('restoreResults'),status=document.getElementById('restoreFileStatus');
+    if(results)results.textContent='';
+    if(status)status.textContent='ตรวจเทียบข้อความใหม่ก่อนกู้คืน';
+    var button=document.querySelector('[data-act="doRestore"]');
+    if(button){button.disabled=false;button.classList.remove('sure','dng');button.textContent='ตรวจและกู้คืนข้อมูล';}
+    return;
+  }
   var f=e.target.dataset&&e.target.dataset.f;
   if(f==='fsub'&&U.view==='list'){U.filter=U.filter||{};U.filter.sub=e.target.value;saveNavSession();return;}
   if(!f||!U.draft)return;
@@ -10892,8 +11166,7 @@ document.addEventListener('change',function(e){
   if(e.target&&e.target.id==='googleDriveFiles'&&e.target.files&&e.target.files[0]){googleWorkspaceUploadFiles(e.target.files,U.sheet&&U.sheet.pid||U.boqProjectPid||'');return;}
   if(e.target&&e.target.id==='portableCheckFile'){checkPortableSelection(e.target);return;}
   if(e.target&&e.target.id==='restoreFile'&&e.target.files&&e.target.files[0]){
-    var rf=e.target.files[0];if(rf.size>portableFileLimit){toast('ไฟล์สำรองใหญ่เกิน 20 MB');return;}
-    var rr=new FileReader();rr.onerror=function(){toast('อ่านไฟล์สำรองไม่ได้');};rr.onload=function(){var raw=String(rr.result||''),parsed=restoreParse(raw);if(!parsed.ok){U.restoreInfo='ไฟล์ไม่ผ่าน validation';U.rsText='';U.confirm=null;render();toast('ไฟล์สำรองไม่ถูกต้อง');return;}U.rsText=raw;U.confirm=null;U.restoreInfo='พร้อมกู้คืน · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ · '+parsed.summary.boq+' BOQ'+(parsed.meta.sourceOrigin&&parsed.meta.sourceOrigin!==location.origin?' · ต้นทาง '+parsed.meta.sourceOrigin:'');render();toast('อ่านไฟล์สำรองแล้ว · ตรวจยอดก่อนยืนยัน');};rr.readAsText(rf);return;
+    readRestoreFile(e.target.files[0]);return;
   }
   if(e.target&&e.target.id==='govEventPhoto'&&e.target.files&&e.target.files[0]){var gf=e.target.files[0],gr=new FileReader();gr.onload=function(){var gi=new Image();gi.onload=function(){var M=1000,k=Math.min(1,M/Math.max(gi.width,gi.height)),c=document.createElement('canvas');c.width=Math.round(gi.width*k);c.height=Math.round(gi.height*k);c.getContext('2d').drawImage(gi,0,0,c.width,c.height);U.govEventPhoto=c.toDataURL('image/jpeg',.68);toast('แนบรูปหลักฐานแล้ว');};gi.src=gr.result;};gr.readAsDataURL(gf);return;}
   if(e.target&&e.target.dataset&&e.target.dataset.act==='expenseBatchTotalReview'){if(U.expenseBatchBusy)return;var rgid=String(e.target.dataset.id||'');(U.expenseBatch||[]).forEach(function(x){if(String(x.sourceGroupId||x.id)===rgid)x.ocrTotalReviewed=!!e.target.checked;});expenseBatchUpdateUi();expenseBatchDraftSchedule();return;}
