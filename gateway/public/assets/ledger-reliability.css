@@ -705,6 +705,29 @@ Shared screen interaction contract across ledger workspaces. */
 }
 
 @media screen {
+  .margin-filter {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:10px 0}
+  @media(max-width:660px){
+    .margin-filter {grid-template-columns:repeat(6,minmax(0,1fr))}
+    .margin-filter button {grid-column:span 2;padding-inline:3px!important;overflow-wrap:anywhere}
+    .margin-filter button:nth-last-child(-n+2) {grid-column:span 3}
+  }
+  .margin-filter button {
+    min-width:0;min-height:44px;padding:6px 3px;border-radius:12px;text-align:center;
+    border:1px solid #c7d4e6;background:#fff;color:#193756;font:inherit;font-size:14px
+  }
+  .margin-filter button[aria-pressed=true] {background:#103f71;color:#fff;border-color:#103f71;font-weight:700}
+  .margin-panel {border-radius:14px;background:#eaf3ff;padding:14px;overflow-wrap:anywhere}
+  .margin-panel :is(b,strong,p,small) {color:#153a62!important}
+  .margin-panel>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline}
+  .margin-panel strong {font-size:1.2rem;font-variant-numeric:tabular-nums}
+  .margin-panel p {font-weight:600;margin:5px 0}
+  .margin-panel small {display:block;font-size:13px;line-height:1.5}
+  .estimate-sheet select {min-height:48px;font-size:16px;width:100%;max-width:100%;min-width:0}
+  .ledger-estimate>div:first-child b {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .mobile-project-profit button>small {grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;font-size:13px!important;color:#3a4f68!important}
+}
+
+@media screen {
   .google-sync-scope .sheet-scope-grid {
     display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin:10px 0;
   }
@@ -742,4 +765,216 @@ Shared screen interaction contract across ledger workspaces. */
   @media(max-width:370px) {
     body[data-view] main .project-finance-kpis.ledger-snapshot {grid-template-columns:minmax(0,1fr)!important}
   }
+}
+
+@media screen {
+  .portable-check {border-block:1px solid var(--line,#d5e0eb);padding:14px 0;margin:14px 0;min-width:0}
+  .portable-check .btn {display:flex;width:100%;align-items:center;justify-content:center;min-height:46px;white-space:normal}
+  .portable-check input[hidden] {display:none!important}
+  #portableCheckResult:empty {display:none}
+  #portableCheckResult[data-tone] {background:#edf4fc;color:#183859!important;padding:12px;border-radius:10px;font-weight:600;overflow-wrap:anywhere}
+  #portableCheckResult[data-tone="success"] {color:#06533d!important;background:#e7faf2}
+  #portableCheckResult[data-tone="error"] {color:#93291f!important;background:#fff0ea}
+}
+
+@media screen {
+  .ledger-evidence,.ledger-separate,.ledger-estimate details {min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .ledger-evidence summary,.ledger-estimate summary {min-height:44px;padding:10px 0;cursor:pointer;font-weight:700}
+  .ledger-evidence label,.ledger-separate {display:block;margin-block:10px 6px;font-weight:600}
+  .ledger-evidence p {font-size:14px;line-height:1.55;margin-block:10px;color:#344961}
+  .ledger-evidence :is(select,input[type=file],.btn),.ledger-separate input[type=file] {
+    box-sizing:border-box;display:block;min-height:46px;width:100%;min-width:0;max-width:100%;margin:6px 0;
+    padding:10px;border:1px solid #bccde2;border-radius:12px;font-size:16px;white-space:normal;overflow-wrap:anywhere
+  }
+  .ledger-evidence input[type=checkbox] {width:22px;height:22px;vertical-align:middle}
+  #evidenceStatus:not(:empty) {padding:12px;background:#edf4fc;color:#183859;border-radius:10px}
+  .estimate-sheet input {min-width:0}
+  .estimate-sheet .ledger-pair {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+}
+
+/* Project selection and daily tasks. The expanded picker retains pinned shortcuts. */
+@media screen {
+  body[data-view="home"] #app .home-scope {margin:4px 0 12px;padding:12px 14px;gap:12px}
+  .scope-switch,.scope-current,.scope-picker,.ledger-fold {min-width:0;overflow-wrap:anywhere}
+  .scope-switch summary,.ledger-fold summary {
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    min-height:46px;cursor:pointer;list-style:none;font-weight:700;
+  }
+  :is(.scope-switch,.ledger-fold) summary::-webkit-details-marker {display:none}
+  .scope-current {display:grid;gap:2px;line-height:1.4}
+  .scope-current small {color:#526880;font-size:13px;font-weight:500}
+  .scope-current b {font-size:17px;line-height:1.42;color:#142e4d}
+  .scope-change {flex:none;border-radius:12px;color:#164573;background:#edf4fc;font-size:14px;display:flex;align-items:center;gap:9px;padding:10px 12px;min-height:44px}
+  .scope-change:after,.ledger-fold summary:after {
+    content:"";width:8px;height:8px;flex:none;display:block;transform:rotate(45deg);
+    border:solid currentColor;border-width:0 2px 2px 0;margin:0 3px 4px 1px
+  }
+  .scope-switch[open] .scope-change:after,.ledger-fold[open]>summary:after {transform:rotate(225deg);margin-block:4px 0}
+  body[data-view="home"] #app .scope-picker .dash-tabs {
+    display:grid!important;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0 0!important;
+    padding:2px!important;overflow:visible!important;position:static!important
+  }
+  body[data-view="home"] #app .scope-picker :is(.dash-tab-wrap,.dash-tab,.dash-add) {
+    width:100%!important;max-width:none!important;min-width:0!important;height:auto!important;
+    min-height:46px!important;white-space:normal!important;border-radius:12px!important
+  }
+  #app .scope-picker .dash-tab-wrap {display:grid!important;grid-template-columns:minmax(0,1fr) 46px}
+  #app .scope-picker .dash-tab {padding:9px 12px;text-align:left;align-items:start}
+  #app .scope-picker .dash-tab span {white-space:normal!important;text-overflow:clip;line-height:1.4;font-size:15px;overflow-wrap:anywhere}
+  #app .scope-picker .dash-tab small {display:none}
+  #app .scope-picker .dash-close {width:46px!important;color:inherit;min-height:46px!important;height:100%!important}
+  #app .scope-picker .dash-add {display:flex;align-items:center;justify-content:center;gap:4px;font-size:15px}
+  #app .scope-picker .dash-add span {font-size:14px!important}
+  #app .scope-picker label {display:block;margin:10px 0 6px;min-height:0;font-size:14px}
+  #app .home-scope .scope-actions {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.2fr);gap:8px}
+  #app .home-scope .scope-actions>* {min-width:0;padding:6px 3px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+  #app .home-scope .scope-actions>span {font-size:13px;font-weight:600;background:#ebf8f1;color:#155b46}
+  #app .home-scope .scope-actions>button.handover-action {font-size:15px}
+  .ledger-fold {color:#183b61;border-top:1px solid #dae3ee;margin-top:10px;padding-top:4px}
+  .ledger-fold summary {font-size:15px}
+  .ledger-fold summary span {font-size:13px;color:#963d20;margin-inline-start:auto}
+  .ledger-shortcut-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 8px}
+  .ledger-shortcut-grid button {min-width:0;min-height:46px;white-space:normal}
+  .ledger-shortcut-grid button:last-child {grid-column:1/-1}
+  .audit-fold {margin:4px 0 10px;padding:0 12px;border:1px solid #d5e1ef;border-radius:14px;background:#fff}
+  .audit-fold .list-audit-tabs {display:flex;flex-wrap:wrap;gap:6px}
+  .audit-fold .list-audit-tabs button {flex:1 1 auto}
+  .master-sheet .kv>span:first-child {min-width:min(32%,8em)}
+  .master-sheet .kv>:last-child {min-width:0;overflow-wrap:anywhere}
+  @media(max-width:360px) {
+    #app .home-scope .scope-actions{gap:5px}
+    #app .home-scope .scope-actions>* {font-size:13px!important}
+    .scope-current b {font-size:16px}
+  }
+}
+
+/* Keep the header and confirmation row outside the scroll area, including
+   when Safari offsets the visual viewport to reveal the software keyboard. */
+@media screen {
+  body[data-view] #app .ledger-task-scrim {
+    --task-top:max(8px,env(safe-area-inset-top,0px));
+    position:fixed!important;inset:var(--ledger-vvtop,0px) auto auto var(--ledger-vvleft,0px)!important;
+    width:var(--ledger-vvw,100vw)!important;height:var(--ledger-vvh,100dvh)!important;
+    max-height:var(--ledger-vvh,100dvh)!important;
+    display:flex;justify-content:center;align-items:flex-end!important;
+    padding:var(--task-top) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important;
+    box-sizing:border-box;overflow:hidden
+  }
+  body[data-view] #app .ledger-task-scrim>.master-sheet.ledger-task {
+    display:flex!important;flex-direction:column;box-sizing:border-box;
+    width:min(100%,540px)!important;min-width:0;min-height:0!important;max-height:100%!important;
+    overflow:hidden!important;margin:0 auto!important;padding:0!important;border-radius:22px 22px 0 0!important;
+  }
+  body[data-view] #app .ledger-task .system-dialog-header {
+    flex:0 0 auto;min-height:54px!important;margin:0!important;padding:7px 16px!important;position:static
+  }
+  body[data-view] #app .ledger-task .system-dialog-header #workspace-dialog-title:focus {
+    outline:0!important;box-shadow:inset 3px 0 #dea617!important;padding-left:10px
+  }
+  body[data-view] #app .ledger-task .ledger-task-form {
+    display:flex!important;flex-direction:column;flex:0 1 auto;
+    min-height:0!important;max-height:none!important;overflow:hidden!important;gap:0;padding:0!important;margin:0
+  }
+  body[data-view] #app .ledger-task .ledger-task-body {
+    display:flex;flex-direction:column;min-width:0;min-height:0;flex:0 1 auto;gap:12px;padding:14px 18px;
+    overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;scroll-padding-block:14px;overflow-wrap:anywhere
+  }
+  #app .ledger-task-body>* {flex:none;min-width:0}
+  body[data-view] #app .ledger-task-body :is(label,.lbl) {
+    display:block;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;
+    font-weight:600;font-size:15px;line-height:1.45
+  }
+  body[data-view] #app .ledger-task-body .field {display:grid;grid-template-columns:minmax(0,1fr);gap:6px!important;margin:0!important;min-width:0}
+  #app .ledger-task-body>label+input,#app .ledger-task-body>label+select {margin-top:-6px}
+  body[data-view] #app .ledger-task-body :is(input:not([type=checkbox]),select,textarea) {
+    min-width:0;width:100%;max-width:100%;min-height:46px;box-sizing:border-box;
+    padding:9px 11px;font-size:16px;line-height:1.45;border-radius:12px;scroll-margin-block:10px
+  }
+  body[data-view] #app .ledger-task-body input[type=date] {display:block;-webkit-appearance:none;appearance:none}
+  .ledger-task-body input[type=date]::-webkit-date-and-time-value {text-align:left;min-height:1.45em}
+  #app .ledger-task-body :is(p,small) {margin:0;line-height:1.5}
+  #app .ledger-task-body small {font-size:14px;color:#4b6179}
+  #app .ledger-task-body .system-field-error {color:#912a1d}
+  #app .ledger-task .task-identity {display:grid;gap:2px;line-height:1.45}
+  #app .ledger-task .task-identity b {font-size:17px}
+  .ledger-task .pay-overview {
+    margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;
+    padding:12px 14px;background:#f0f5fb;border-radius:14px;color:#16385d
+  }
+  .pay-overview dt {font-size:14px;line-height:1.4}
+  .pay-overview dd {font-size:16px;font-weight:700;margin:2px 0 0;font-variant-numeric:tabular-nums;line-height:1.4}
+  .pay-overview div:last-child {
+    grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+    border-top:1px solid #cedbea;padding-top:6px
+  }
+  .pay-overview div:last-child dd {font-size:20px;color:#a63920}
+  body[data-view] #app .ledger-task-body #apPayAmount {
+    font-size:20px!important;font-weight:700!important;color:#142f53;background:#fff9e8!important;
+    font-variant-numeric:tabular-nums
+  }
+  body[data-view] #app .ledger-task-body #apPayAmount:not([aria-invalid=true]) {border-color:#af8108!important}
+  .ledger-task-body .pay-options {display:grid;gap:10px;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+  #app .ledger-task-body #apPayPreview {color:#176047;font-weight:600}
+  #app .ledger-task-body #apPayPreview.over {color:#a63724}
+  #app .ledger-task-body #apPayAmount[aria-invalid=true]~#apPayPreview {display:none}
+  #app .ledger-task-body #handoverPreview,#app .ledger-task-body #estimatePreview {font-size:15px;line-height:1.5;padding:10px 12px}
+  body[data-view] #app .ledger-task .ledger-task-actions {
+    flex:0 0 auto;position:static!important;display:grid!important;align-items:stretch;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)!important;gap:8px!important;
+    margin:0!important;padding:10px 16px max(12px,env(safe-area-inset-bottom,0px))!important;
+    border-top:1px solid #dbe4ef;background:var(--surface,#fff)!important
+  }
+  body[data-view] #app .ledger-task .ledger-task-actions button {
+    height:auto!important;min-height:46px;min-width:0;max-width:100%;width:100%;white-space:normal;
+    padding:9px 6px!important;font-size:15px!important;line-height:1.35;overflow-wrap:anywhere
+  }
+  @media (max-width:350px) {
+    .ledger-task-body .pay-options {grid-template-columns:minmax(0,1fr)}
+    .pay-overview dd {font-size:15px}
+  }
+  @media (min-width:760px) and (min-height:540px) {
+    body[data-view] #app .ledger-task-scrim {
+      align-items:center!important;
+      padding:max(16px,var(--task-top)) max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px))!important
+    }
+    body[data-view] #app .ledger-task-scrim>.master-sheet.ledger-task {border-radius:20px!important}
+  }
+  body.ledger-short-viewport #app .ledger-task-scrim {padding-block:max(2px,env(safe-area-inset-top,0px)) 0!important}
+  body.ledger-short-viewport #app .ledger-task .system-dialog-header {
+    padding:0 12px!important;min-height:44px!important
+  }
+  body.ledger-short-viewport #app .ledger-task .ledger-task-actions {
+    padding:2px 12px max(2px,env(safe-area-inset-bottom,0px))!important
+  }
+  body.ledger-short-viewport #app .ledger-task .ledger-task-actions button {
+    padding-block:6px!important;min-height:44px!important
+  }
+  body.ledger-short-viewport #app .ledger-task .ledger-task-body {padding-block:6px;scroll-padding-block:6px}
+  body.ledger-short-viewport #app .ledger-task-body #apPayAmount {padding-block:5px!important}
+}
+
+/* Read-only storage and restore review, including narrow phone layouts. */
+@media screen {
+  .storage-overview,.restore-diff,.restore-row {
+    display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:7px;
+    overflow-wrap:anywhere;line-height:1.55;font-size:14px;
+  }
+  .storage-overview {padding:12px;border-radius:12px;background:#edf5ff;color:#183f67;margin-bottom:12px}
+  .storage-overview strong {font-size:15px}
+  #ledgerQuotaEstimate:empty {display:none}
+  #ledgerQuotaEstimate:not(:empty) {padding-top:7px;border-top:1px solid #cadbed;font-variant-numeric:tabular-nums}
+  .restore-diff {margin:14px 0;padding:14px;border:1px solid #d4e1ef;border-radius:14px;background:white;color:#193655}
+  .restore-diff :is(h4,p) {margin:0;line-height:1.5}
+  .restore-diff .restore-risk,.restore-diff .restore-same {padding:10px 12px;border-radius:12px;font-weight:600}
+  #app .restore-diff .restore-risk {background:#fff2e4;color:#863613}
+  #app .restore-diff .restore-same {background:#e7f6ef;color:#0d5a47}
+  .restore-counts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .restore-counts span {text-align:center;font-size:13px;padding:6px 4px;background:#edf4fc;border-radius:10px}
+  .restore-counts b {display:block;font-size:20px}
+  .restore-row {gap:3px;padding:10px 0;border-top:1px solid #dae4ed;font-variant-numeric:tabular-nums}
+  .restore-row small {color:#664505;font-size:14px}
+  .restore-diff summary {cursor:pointer;padding:12px 0;min-height:46px;font-weight:600}
+  #app .restore-diff button.btn {min-width:0;width:100%;white-space:normal;min-height:46px;height:auto}
+  #restoreFileStatus {overflow-wrap:anywhere;line-height:1.6}
 }

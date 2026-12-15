@@ -31,6 +31,68 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
  await page.waitForFunction(()=>!U.googleWorkspace.bulkSyncBusy&&U.googleWorkspace.bulkSyncResults?.length===6&&U.googleWorkspace.bulkSyncResults.every(x=>x.state==='success'));
  assert.deepEqual(await page.evaluate(()=>bulkCalls.slice().sort()),['__organization__','closed','delivered','p','q','waiting']);
  assert(await page.evaluate(()=>JSON.stringify(S)===bulkLedgerBefore&&document.documentElement.scrollWidth<=innerWidth+1));
+ await page.evaluate(()=>{U.sheet=null;U.view='home';U.homePid='__all';U.homeOpen={projects:true};
+   S.projects=[{id:'p',name:'สัญญาแรก',contract:500000,status:'active',remainingCost:10000},{id:'q',name:'ส่งมอบแล้ว',contract:1500000,status:'delivered',remainingCost:250000}];
+   S.tx=[{id:'one',pid:'p',type:'out',amount:520000,paid:false},{id:'two',pid:'q',type:'out',amount:1000000,paid:true}];
+   window.marginBefore=JSON.stringify(S);render();});
+ const panel=page.locator('.margin-panel');
+ // Open summaries can be outside the viewport after changing from the Sheets dialog.
+ await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ await page.waitForFunction(()=>document.querySelector('.margin-panel')?.getBoundingClientRect().height>0);
+ assert.match(await panel.innerText(),/11[.]00%/);
+ await page.locator('[data-act=marginScope][data-v=active]').click();assert.match(await panel.innerText(),/-6[.]00%/);
+ await page.locator('[data-act=marginScope][data-v=waiting]').click();assert.match(await panel.innerText(),/ยังประเมินไม่ได้/);
+ await page.locator('[data-act=marginScope][data-v=all]').click();
+ assert(await page.evaluate(()=>JSON.stringify(S)===marginBefore&&document.documentElement.scrollWidth<=innerWidth+1));
+ if(width===390){await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await page.screenshot({path:path.join(out,'forecast-weighted.png'),animations:'disabled'});}
+ // Isolate all uploads and storage from the cloud and from earlier fixture edits.
+ await page.reload();
+ await page.evaluate(()=>{
+   localStorage.clear();committedState='';S=emptyState();S.ui.wallpaper=false;
+   S.projects=[{id:'p',name:'งานส่งมอบสำหรับทดสอบ',contract:500000,status:'active'}];
+   S.tx=[{id:'ap',pid:'p',type:'out',amount:300000,paid:false,date:today(),cat:'ค่าแรง'}];
+   U.pid='p';U.view='project';U.sheet=null;render();
+ });
+ await page.locator('[data-act=estimateOpen]').click();
+ await page.locator('#remainingCost').fill('100000');
+ await page.locator('#marginTarget').fill('25');
+ await page.locator('#estimateNote').fill('ราคาวัสดุล่าสุด');
+ assert.match(await page.locator('#estimatePreview').innerText(),/ต่ำกว่าเป้า 5.00/);
+ await page.locator('[data-act=estimateSave]').click();
+ await page.waitForFunction(()=>!U.sheet&&proj('p').marginTarget===25);
+ await page.locator('[data-act=handoverOpen]').click();
+ await page.locator('[data-act=handoverConfirm]').click();
+ await page.locator('.ledger-evidence summary').click();
+ const file={name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%Synthetic\n%%EOF')};
+ await page.locator('#evidenceFile').setInputFiles(file);
+ await page.locator('[data-act=evidenceSave]').click();
+ await page.waitForFunction(()=>document.querySelector('#evidenceStatus')?.textContent.includes('ในเครื่อง'),null,{timeout:6000}).catch(async e=>{throw new Error((await page.locator('#evidenceStatus').textContent())+' '+e.message);});
+ assert.equal(await page.locator('[data-act=evidenceDownload]').count(),1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+ if(width===390){
+   await page.locator('.ledger-evidence').scrollIntoViewIfNeeded();
+   await page.screenshot({path:path.join(out,'handover-evidence.png'),animations:'disabled'});
+   await page.evaluate(async()=>{
+     const canvas=document.createElement('canvas');canvas.width=20;canvas.height=20;
+     const png=await new Promise(r=>canvas.toBlob(r,'image/png'));
+     await evidenceAttach('p',png,2,false,()=>true);
+   });
+ }
+ await page.reload();
+ const checked=await page.evaluate(async()=>{
+   committedState=localStorage.getItem(KEY);S=JSON.parse(committedState);
+   const raw=await backupPortableJson(),parsed=restoreParse(raw);
+   const count=await portableReadback(new Blob([raw]),()=>true,()=>{});
+   const ref=evidenceRows(proj('p'))[0],key=evidenceKey(ref.sha256);
+   await idbDelete(key);
+   U.sheet={kind:'restore'};U.rsText=raw;
+   const restored=await restoreEvidenceFiles(raw,parsed);
+   return [count.evidence,restored,await evidenceMatches(await idbRead(key),ref),S.tx[0].amount,proj('p').status,committedState.includes('base64,')];
+ });
+ assert.deepEqual(checked,[width===390?2:1,true,true,300000,'delivered',false]);
+ console.log('PASS target, handover, IndexedDB, reload, portable evidence and restore at',width);
+ await require('./ledger-mobile-tasks.cjs')(page,width,out);
+ await require('./ledger-restore-review.cjs')(page,width,out);
  await context.close();console.log('PASS v1080 all 15 views, repeat field edits, scan/mic placement and backup at',width);
  }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
