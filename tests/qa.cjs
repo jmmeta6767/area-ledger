@@ -851,6 +851,53 @@ reset();test('accounting dashboard and export do not publish a proxy when estima
   assert.equal(rows[1][8],20);assert.equal(rows[2][8],'');assert.equal(rows[1].length,rows[0].length);
   assert.equal(c.reviewedRemaining({remainingCost:0.001}),null);
 });
+reset();test('forecast report uses the selected status, weighted margin and settled cash without ledger mutations',()=>{
+  c.S.role='owner';
+  c.S.projects=[{id:'p',name:'P',contract:500000,remainingCost:10000,estimateDate:'2026-12-01',marginTarget:20},
+    {id:'q',name:'Q',contract:1500000,status:'delivered',remainingCost:250000}];
+  c.S.tx=[{id:'a',type:'out',pid:'p',amount:520000,paid:false,payments:[{amount:5000,pay:'cash'}],photo:'PRIVATE PHOTO'},
+    {id:'b',type:'out',pid:'q',amount:1000000,paid:true}];
+  c.S.auditLog=[{action:'project-estimate',entityId:'p',after:{remainingCost:10000,asOf:'2026-12-01'},note:'PRIVATE NOTE'}];
+  const before=JSON.stringify(c.S),writesBefore=writes.length;
+  const r=c.forecastReport({scope:'all'}),t=r.totals,table=c.forecastReportRows(r),sheets=c.forecastSheets(r);
+  assert.equal(t.forecastMarginPercent,11);assert.equal(t.forecastProfit,220000);
+  assert.equal(t.netContractValue,2000000);assert.equal(t.eac,1780000);assert.equal(r.cash,-1005000);
+  assert.equal(table.detail[0][13],'เจ้าของบันทึก');assert.equal(table.detail[1][13],'ข้อมูลโครงการ');
+  assert.equal(c.googleProjectFinanceSnapshot('p').profit.find(x=>x[0]==='ที่มาต้นทุนที่เหลือ')[2],table.detail[0][13]);
+  assert.equal(table.detail[0][12],'2026-12-01');
+  assert.equal(sheets[0].rows[1][7].v,0.11);assert.equal(sheets[0].rows[1][7].s,4);
+  assert.equal(sheets[1].rows[1][7].v,-0.06);assert.equal(sheets[1].rows[1][8].v,0.2);
+  for(const row of [...table.detail,table.summary])assert.equal(row.length,table.heading.length);
+  assert.equal(c.forecastReport({scope:'active'}).totals.forecastMarginPercent,-6);
+  assert.equal(c.forecastReport({scope:'project',pid:'p'}).rows.length,1);
+  assert.equal(c.forecastReport({scope:'delivered'}).rows[0].name,'Q');
+  assert(!JSON.stringify(r).includes('PRIVATE'));assert(!c.forecastCsv(r).includes('PRIVATE'));
+  assert.equal(JSON.stringify(c.S),before);assert.equal(writes.length,writesBefore);
+});
+reset();test('forecast report keeps unknown values blank, distinguishes zero and refuses invalid or unauthorized selections',()=>{
+  c.S.role='owner';c.S.projects=[{id:'p',contract:500,remainingCost:0},{id:'q',status:'closed',contract:1000}];
+  const r=c.forecastReport({scope:'all'}),sheets=c.forecastSheets(r);
+  assert.equal(r.totals.complete,1);assert.equal(r.totals.count,2);
+  assert.equal(r.totals.forecastProfit,null);assert.equal(r.totals.forecastMarginPercent,null);
+  assert.equal(r.totals.estimatedRemainingCost,null);assert.equal(r.totals.eac,null);
+  assert.equal(sheets[1].rows[1][4].v,0);assert.equal(sheets[1].rows[2][4],null);assert.equal(sheets[0].rows[1][7],null);
+  assert.match(c.forecastReportView({scope:'all'}),/รอข้อมูลอีก 1 โครงการ/);
+  assert.equal(c.forecastReport({scope:'closed'}).rows.length,1);
+  for(const scope of ['project','waiting','invalid','','__proto__'])assert.equal(c.forecastReport({scope,pid:'removed'}),null);
+  c.S.business.vatRegistered=true;
+  assert.equal(c.forecastReport({scope:'active'}).totals.netContractValue,null);
+  assert.match(c.forecastReportView({scope:'active'}),/รอยืนยันฐาน VAT/);
+  c.S.role='foreman';assert.equal(c.forecastReport({scope:'all'}),null);
+  assert(!c.forecastReportView({scope:'project',pid:'p'}).includes('forecastSave'));
+});
+reset();test('forecast CSV and XLSX keep names literal and negative amounts numeric, HTML escapes imported labels',()=>{
+  c.S.role='owner';c.S.projects=[{id:'p',name:'\t=1+2,"<img>"',contract:500,remainingCost:600}];
+  const r=c.forecastReport({scope:'all'}),csv=c.forecastCsv(r),xml=c.sheetXml(c.forecastSheets(r)[1].rows);
+  assert(csv.startsWith('\uFEFF'));assert(csv.includes(`"' =1+2,""<img>"""`));assert(csv.includes(',-100.00,-20.00,'));
+  assert.equal(csv.split('\r\n').length,3);assert.match(csv,/ยอดรวม/);
+  assert(xml.includes('t="inlineStr"'));assert(!xml.includes('<f>'));assert(xml.includes('&lt;img&gt;'));
+  assert(!c.forecastReportView({scope:'all'}).includes('<img>'));
+});
 reset();test('owner target is optional, tracks changes and never changes AP or cash',()=>{
   const p=c.proj('p'),before=JSON.stringify(c.S.tx);
   p.contract=500000;p.remainingCost=400000;

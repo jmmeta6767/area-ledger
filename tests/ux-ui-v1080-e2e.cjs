@@ -93,6 +93,7 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
  console.log('PASS target, handover, IndexedDB, reload, portable evidence and restore at',width);
  await require('./ledger-mobile-tasks.cjs')(page,width,out);
  await require('./ledger-restore-review.cjs')(page,width,out);
+ await require('./ledger-forecast-report.cjs')(page,width);
  await context.close();console.log('PASS v1080 all 15 views, repeat field edits, scan/mic placement and backup at',width);
  }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
