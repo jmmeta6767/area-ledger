@@ -14,12 +14,17 @@ module.exports=async function checkForecastReport(page,width){
     saveFile=async(name,blob)=>{saves.push([name,await blob.text()]);return true;};
     window.print=()=>saves.push(['print','']);
   });
+  const net=page.locator('.ledger-snapshot .realized-profit'),forecast=page.locator('.ledger-snapshot .job-forecast');
+  assert.match(await net.innerText(),/กำไรสุทธิ[\s\S]*−฿1,520,000.00[\s\S]*—/);
+  assert.match(await forecast.innerText(),/กำไรคาดการณ์[\s\S]*฿480,000.00[\s\S]*24.00%/);
+  assert(await page.locator('.ledger-snapshot').evaluate(el=>[el,...el.querySelectorAll('b, .profit-rate')].every(n=>n.scrollWidth<=n.clientWidth+1)));
   const open=page.locator('[data-act=forecastOpen]'),report=page.locator('.forecast-report');
   const button=fmt=>page.locator('[data-act=forecastSave][data-v='+fmt+']');
   await page.locator('[data-act=marginScope][data-v=active]').click();
   await open.click();await report.waitFor();
   assert.equal(await report.locator('article').count(),1);
   assert.match(await report.innerText(),/-6[.]00%/);
+  assert.match(await report.locator('article .report-profit-pair').innerText(),/กำไรคาดการณ์[\s\S]*−฿20,000.00[\s\S]*-4.00%/);
   assert(!(await report.innerText()).includes('โครงการนอกขอบเขต'));
   assert(await report.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&
     Array.from(el.querySelectorAll('button')).every(b=>b.getBoundingClientRect().height>=44&&b.scrollWidth<=b.clientWidth+1)));

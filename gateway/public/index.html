@@ -3894,6 +3894,15 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
 
 /* A4 forecast preview and print share the same content and order. */
 .forecast-report{max-width:860px;margin:0 auto;padding:12px 0 24px;color:#193756;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.profit-amount{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;white-space:normal}
+.profit-amount .profit-rate{display:inline-block;font-size:.83em;line-height:1.45;font-weight:650;letter-spacing:0;color:inherit;max-width:100%;overflow-wrap:anywhere}
+.ledger-snapshot .ar-summary{grid-column:1/-1}
+body[data-view] #workspace-main .ledger-snapshot .ar-summary .ledger-ar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:44px}
+.ledger-snapshot .ar-summary .ledger-ar>span{margin-inline-start:auto}
+.ledger-snapshot .profit-amount .profit-rate{display:table;margin-top:4px;padding:1px 7px;border-radius:7px;background:color-mix(in srgb,currentColor 9%,transparent)}
+.mobile-financial-chart .mfc-head small{display:block}
+.mobile-financial-chart .mfc-col :is(strong,span){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.forecast-report dl.report-profit-pair{grid-template-columns:repeat(2,minmax(0,1fr));margin-block:8px}
 .forecast-report :is(.forecast-intro,article){background:#fff;border:1px solid #cedbea;border-radius:16px;margin-bottom:12px;padding:16px;break-inside:avoid}
 .forecast-report :is(h1,h2){font-size:1.1rem;line-height:1.5;margin:0;color:#123454}
 .forecast-report h1{font-size:1.35rem}
@@ -3923,6 +3932,12 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
  .forecast-report :is(dt,p){font-size:9pt}
  .forecast-report dd{font-size:10pt}
  .forecast-report :is(strong,h2){font-size:12pt}
+ .forecast-report article>strong{display:inline;margin-left:2mm}
+ .forecast-report article :is(dl,dl.report-profit-pair){padding:1mm 0;margin:1mm 0;gap:.5mm 3mm}
+ .forecast-report article :is(dt,dd){display:inline;line-height:1.25}
+ .forecast-report article dt{margin-right:1.5mm}
+ .forecast-report article p{margin:0;line-height:1.35}
+ .forecast-report article>b{font-size:10pt}
  .forecast-total{padding:0;margin:2mm 0;background:white}
 }
 </style>
@@ -4456,7 +4471,12 @@ function googleProjectFinanceSnapshot(pid){
   var st=stats(pid),m=financeMetrics(pid),transactions=(S.tx||[]).filter(function(t){return t.pid===pid;}).slice().sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''))||String(a.id||'').localeCompare(String(b.id||''));});
   function rows(type){var income=type==='in',out=[['วันที่','หมวด','รายการ',income?'ผู้จ่ายเงิน':'ผู้รับเงิน','ยอดรวม','ยอดก่อน VAT','VAT','หัก ณ ที่จ่าย','ยอดสุทธิ',income?'รับแล้ว':'จ่ายแล้ว',income?'ค้างรับ':'ยังค้าง','สถานะ','ช่องทาง','หมายเหตุ','Ledger ID']];transactions.filter(function(t){return t.type===type;}).forEach(function(t){var payment=exportPayment(t);out.push([t.date||'',t.cat||'',t.sub||'',t.partner||'',+t.amount,base(t),vatOf(t),whtOf(t),net(t),payment.paid,payment.remain,payment.label,payment.methods,t.note||'',t.id||'']);});return out;}
   var costs=[['รายการต้นทุน','จำนวนเงิน','คำอธิบาย']];Object.keys(st.byCat).sort().forEach(function(cat){costs.push([cat,st.byCat[cat],'รายจ่ายก่อน VAT รวมที่ยังค้าง']);});costs.push(['รายจ่ายที่บันทึก',m.bookedExpense,'ยอดตาม AREA Ledger'],['เงินประกันรอคืนทั้งหมด',m.guaranteePending,'แสดงประกอบ ไม่บวกทั้งหมดซ้ำ'],['เงินประกันเพิ่มจากทะเบียน',m.guaranteeAdd,'เฉพาะส่วนที่ยังไม่ได้ลงรายจ่าย'],['ต้นทุนรวม',m.cost,'รายจ่ายที่บันทึก + เงินประกันส่วนเพิ่ม']);
-  return {version:1,expenses:rows('out'),income:rows('in'),costs:costs,profit:[['รายการ','จำนวนเงิน','คำอธิบาย'],['มูลค่าสัญญารวมอนุมัติ',m.contract,'รวมเปลี่ยนแปลงสัญญาที่อนุมัติ'],['รายรับที่ได้รับจริง',m.received,'ยอดตามการรับชำระ'],['ต้นทุนรวม',m.cost,'รวมเงินประกันโดยไม่บวกซ้ำ'],['ส่วนต่างก่อนงานที่เหลือ',m.forecast,'มูลค่าสัญญา − ต้นทุนรวม'],['รับจริงหักต้นทุน',m.netProfit===null?'':m.netProfit,m.hasRevenue?'รายรับที่ได้รับจริง − ต้นทุนรวม':'รอรับรายได้'],['รายจ่ายที่จ่ายจริง',m.cashPaid,'ยอดตามการชำระ'],['กระแสเงินสดสุทธิ',m.cashBalance,'รับจริง − จ่ายจริง'],['ค้างจ่าย',st.payPend,'ยอดสุทธิที่ยังไม่ชำระ'],['ค้างรับ',st.recPend,'ยอดสุทธิที่ยังไม่ได้รับ'],['ต้นทุนที่เหลือ',m.remaining===null?'ยังไม่ระบุ':m.remaining,'ไม่รวมรายจ่ายที่บันทึกแล้ว'],['กำไรคาดการณ์',m.completion===null?'ข้อมูลไม่ครบ':m.completion,'สัญญาสุทธิ − ต้นทุนเมื่อจบงาน'],['อัตรากำไรคาดการณ์ (%)',m.forecastMarginPercent===null?'':Math.round(m.forecastMarginPercent*100)/100,m.estimate.reason||'กำไรคาดการณ์ ÷ สัญญาสุทธิ × 100'],['สัญญาสุทธิ',m.estimate.netContractValue===null?'':m.estimate.netContractValue,'รวมงานเพิ่มลดที่อนุมัติ'],['ต้นทุนที่เกิดขึ้น',m.estimate.actualAccruedCost,'แยกประกันที่ขอคืนได้และค่าใช้จ่ายองค์กรออก'],['ต้นทุนเมื่อจบงาน',m.estimate.eac===null?'':m.estimate.eac,'ต้นทุนที่เกิดขึ้น + ต้นทุนที่เหลือ'],['ประกันที่แยกจากรายจ่าย',m.estimate.guaranteePrincipal,'เฉพาะยอดที่ผูกกับรายการ'],['วันที่ประเมิน','',m.estimate.asOf||'ยังไม่ระบุ'],['เป้ากำไร (%)',m.estimate.target===null?'':m.estimate.target,marginStatus(m.estimate)],['ที่มาต้นทุนที่เหลือ','',forecastSource(proj(pid),m.estimate)],['ฐานสัญญา','',forecastBasisLabel(m.estimate)]]};
+  return {version:1,expenses:rows('out'),income:rows('in'),costs:costs,profit:[['รายการ','จำนวนเงิน','คำอธิบาย'],['มูลค่าสัญญารวมอนุมัติ',m.contract,'รวมเปลี่ยนแปลงสัญญาที่อนุมัติ'],['รายรับที่ได้รับจริง',m.received,'ยอดตามการรับชำระ'],['ต้นทุนรวม',m.cost,'รวมเงินประกันโดยไม่บวกซ้ำ'],
+    ['กำไรคาดการณ์',m.forecastProfit,'มูลค่างาน − ต้นทุนรวม'],
+    ['กำไรสุทธิ',m.netProfit,'รับเงินจริง − ต้นทุนรวม'],
+    ['อัตรากำไรสุทธิ (%)',m.netMarginPercent===null?'—':Number(m.netMarginPercent.toFixed(2)),'กำไรสุทธิ ÷ รับเงินจริง × 100'],
+    ['อัตรากำไรคาดการณ์ (%)',m.forecastMarginPercent===null?'—':Number(m.forecastMarginPercent.toFixed(2)),'กำไรคาดการณ์ ÷ มูลค่างาน × 100'],
+    ['รายจ่ายที่จ่ายจริง',m.cashPaid,'ยอดตามการชำระ'],['กระแสเงินสดสุทธิ',m.cashBalance,'รับจริง − จ่ายจริง'],['ค้างจ่าย',st.payPend,'ยอดสุทธิที่ยังไม่ชำระ'],['ค้างรับ',st.recPend,'ยอดสุทธิที่ยังไม่ได้รับ'],['ต้นทุนที่เหลือ',m.remaining===null?'ยังไม่ระบุ':m.remaining,'ไม่รวมรายจ่ายที่บันทึกแล้ว'],['กำไรเมื่อจบงาน',m.completion===null?'ข้อมูลไม่ครบ':m.completion,'สัญญาสุทธิ − ต้นทุนเมื่อจบงาน'],['อัตรากำไรเมื่อจบงาน (%)',m.estimate.forecastMarginPercent===null?'—':Number(m.estimate.forecastMarginPercent.toFixed(2)),m.estimate.reason||'กำไรเมื่อจบงาน ÷ สัญญาสุทธิ × 100'],['สัญญาสุทธิ',m.estimate.netContractValue===null?'':m.estimate.netContractValue,'รวมงานเพิ่มลดที่อนุมัติ'],['ต้นทุนที่เกิดขึ้น',m.estimate.actualAccruedCost,'แยกประกันที่ขอคืนได้และค่าใช้จ่ายองค์กรออก'],['ต้นทุนเมื่อจบงาน',m.estimate.eac===null?'':m.estimate.eac,'ต้นทุนที่เกิดขึ้น + ต้นทุนที่เหลือ'],['ประกันที่แยกจากรายจ่าย',m.estimate.guaranteePrincipal,'เฉพาะยอดที่ผูกกับรายการ'],['วันที่ประเมิน','',m.estimate.asOf||'ยังไม่ระบุ'],['เป้ากำไร (%)',m.estimate.target===null?'':m.estimate.target,marginStatus(m.estimate)],['ที่มาต้นทุนที่เหลือ','',forecastSource(proj(pid),m.estimate)],['ฐานสัญญา','',forecastBasisLabel(m.estimate)]]};
 }
 function googleOrganizationFinanceSnapshot(period){var per=period||today().slice(0,7),tx=(S.tx||[]).filter(function(t){return t.organizationExpense===true&&periodKey(t.date)===per;}).sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''))||String(a.id||'').localeCompare(String(b.id||''));}),sum=organizationExpenseSummary(per),pnl=businessAccountingReport(per).profitLoss,header=['วันที่','หมวด','รายการ','ผู้รับเงิน','ยอดรวม','ยอดก่อน VAT','VAT','หัก ณ ที่จ่าย','ยอดสุทธิ','จ่ายแล้ว','ยังค้าง','สถานะ','ช่องทาง','หมายเหตุ','Ledger ID'],expenses=[header],income=[['วันที่','หมวด','รายการ','ผู้จ่ายเงิน','ยอดรวม','ยอดก่อน VAT','VAT','หัก ณ ที่จ่าย','ยอดสุทธิ','รับแล้ว','ค้างรับ','สถานะ','ช่องทาง','หมายเหตุ','Ledger ID']],orgRows=[['วันที่','หมวดองค์กร','วิธีลงบัญชี','รายละเอียด','หน่วยงาน/ผู้รับเงิน','จำนวนเงิน','สถานะชำระ','ช่องทาง','บัญชีภาษี','เลขอ้างอิง','หมายเหตุ','Ledger ID']];tx.forEach(function(t){var settlement=t.orgTaxTreatment==='settlement',label=organizationExpenseCategoryLabel(t.orgExpenseCategory),pay=txPaymentState(t),method=txPayments(t).length?Array.from(new Set(txPayments(t).map(function(x){return x.pay==='cash'?'เงินสด':x.pay==='transfer'?'โอน':String(x.pay||'ไม่ระบุ');}))).join(' / '):t.pay==='cash'?'เงินสด':t.pay==='transfer'?'โอน':'';orgRows.push([t.date||'',label,settlement?'ชำระภาษีค้าง · ไม่เพิ่มค่าใช้จ่ายซ้ำ':'บันทึกเป็นค่าใช้จ่าย',t.sub||'',t.partner||'',+t.amount||0,t.paid?'จ่ายแล้ว':'ค้างจ่าย',method,settlement?t.orgTaxAccount:'',t.taxInvoiceNo||'',t.note||'',t.id||'']);if(!settlement)expenses.push([t.date||'','องค์กร · '+label,t.sub||'',t.partner||'',+t.amount||0,base(t),vatOf(t),whtOf(t),net(t),pay.paid,pay.remain,pay.partial?'จ่ายบางส่วน':pay.settled?'จ่ายแล้ว':'ค้างจ่าย',method,t.note||'',t.id||'']);});var costs=[['หมวดองค์กร','จำนวนเงิน','คำอธิบาย'],['ภาษี / ค่าธรรมเนียม',sum.taxExpense,'ลงเป็นค่าใช้จ่ายองค์กร'],['ค่าสนับสนุน',sum.support,'ลงเป็นค่าใช้จ่ายองค์กร'],['อื่นๆ',sum.other,'ลงเป็นค่าใช้จ่ายองค์กร'],['รวมค่าใช้จ่ายองค์กร',sum.totalExpense,'ไม่รวมการชำระภาษีค้าง']];var profit=[['รายการ','จำนวนเงิน','ความหมาย'],['รายได้บริษัท',pnl.revenue,'ตามบัญชีทั้งกิจการ'],['ค่าใช้จ่ายบริษัท',pnl.expense,'รวมต้นทุนโครงการและค่าใช้จ่ายองค์กร'],['กำไร / ขาดทุนบริษัท',pnl.profit,'รวมผลของทุกโครงการและองค์กร']];var organizationSummary=[['รายการ','จำนวนเงิน (บาท)','ความหมาย'],['งวด',per,'งวดข้อมูล'],['รายได้บริษัท',pnl.revenue,'ตามบัญชีทั้งกิจการ'],['ค่าใช้จ่ายบริษัท',pnl.expense,'รวมต้นทุนโครงการและค่าใช้จ่ายองค์กร'],['กำไร / ขาดทุนบริษัท',pnl.profit,'รวมผลของทุกโครงการและองค์กร'],['ภาษี / ค่าธรรมเนียมองค์กร',sum.taxExpense,'ค่าใช้จ่ายองค์กร'],['ค่าสนับสนุนองค์กร',sum.support,'ค่าใช้จ่ายองค์กร'],['อื่นๆ ขององค์กร',sum.other,'ค่าใช้จ่ายองค์กร'],['ชำระภาษีค้าง',sum.taxSettlement,'เป็นการลดหนี้ · ไม่เพิ่มค่าใช้จ่ายซ้ำ']];return{version:1,expenses:expenses,income:income,costs:costs,profit:profit,organizationExpenses:orgRows,organizationSummary:organizationSummary};}
 function googleOrganizationPayload(){return{scope:'organization',project:{id:'__organization__',name:'ค่าใช้จ่ายองค์กร'},rows:[],finance:googleOrganizationFinanceSnapshot(today().slice(0,7)),verify:true};}
@@ -5306,7 +5326,7 @@ function ownerDailyBrief(){
  var rep=businessAccountingReport(today().slice(0,7)),profit=projectProfitabilityCommandCenter(),cash=dailyCashBankControl(),alerts=[];
  if(rep.cashForecast30<0)alerts.push({level:'critical',text:'Cash forecast 30 วันติดลบ '+fmt(rep.cashForecast30)});
  if(!cash.bankReconciliation.ok)alerts.push({level:'urgent',text:'Bank reconciliation: '+cash.bankReconciliation.label});
- profit.projects.filter(function(x){return x.risk==='critical'||x.risk==='urgent';}).slice(0,5).forEach(function(x){alerts.push({level:x.risk,text:x.name+' · '+(x.margin===null?'ยังประเมินไม่ได้':'อัตรากำไรคาดการณ์ '+marginText(x.margin*100))});});
+ profit.projects.filter(function(x){return x.risk==='critical'||x.risk==='urgent';}).slice(0,5).forEach(function(x){alerts.push({level:x.risk,text:x.name+' · '+(x.margin===null?'ยังประเมินไม่ได้':'อัตรากำไรเมื่อจบงาน '+marginText(x.margin*100))});});
  var dueG=guaranteeDueWithinDays(30,'');if(dueG.sum>0)alerts.push({level:'info',text:'เงินประกันคาดรับคืน ≤30 วัน '+fmt(dueG.sum)});
  return {date:today(),cash:cash,report:rep,profitability:profit,alerts:alerts};
 }
@@ -5449,8 +5469,8 @@ function guaranteeDueFromDelivery(g){
   return /ประกันสัญญา|ประกันผลงาน|เงินหัก\s*10%/.test(type)?addYearsIso(p.deliveryDate,2):'';
 }
 function guaranteeEffectiveDueDate(g){return g&&g.dueDate?(validIsoDate(g.dueDate)?g.dueDate:''):guaranteeDueFromDelivery(g);}
-function projectCostWithGuarantees(pid){
-  var st=stats(pid),pending=0,booked=0,extra=0,count=0,seen={},rows=(S.guarantees||[]).filter(function(g){return g.pid===pid&&guaranteeCostEligible(g);});
+function projectCostWithGuarantees(pid,projectStats){
+  var st=projectStats||stats(pid),pending=0,booked=0,extra=0,count=0,seen={},rows=(S.guarantees||[]).filter(function(g){return g.pid===pid&&guaranteeCostEligible(g);});
   rows.forEach(function(g){
     var amount=Math.max(0,+g.amount||0);if(!amount)return;pending+=amount;count++;
     var t=guaranteeExpenseTx(g),covered=0;
@@ -5575,7 +5595,7 @@ function marginStatus(f){
   if(f.forecastProfit===null)return f.reason||'ยังประเมินไม่ได้';
   if(Math.abs(f.forecastProfit)<.005)return 'เท่าทุน';
   if(f.forecastProfit<0)return 'คาดว่าขาดทุน';
-  return belowTarget(f)?'ต่ำกว่าเป้ากำไร':'กำไรคาดการณ์';
+  return belowTarget(f)?'ต่ำกว่าเป้ากำไร':'คาดว่ามีกำไรเมื่อจบงาน';
 }
 function targetDetail(f){
   if(!Number.isFinite(f.target))return 'ยังไม่ตั้งเป้ากำไร';
@@ -5630,24 +5650,42 @@ function profitFilterHtml(){
 }
 function marginSummaryHtml(rows){
   var f=forecastPortfolio(rows);
-  return '<section class="margin-panel" aria-label="อัตรากำไรรวม"><div><b>อัตรากำไรถ่วงน้ำหนัก</b><strong>'+marginText(f.forecastMarginPercent)+'</strong></div>'+
+  return '<section class="margin-panel" aria-label="อัตรากำไรรวม"><div><b>อัตรากำไรเมื่อจบงาน (ถ่วงน้ำหนัก)</b><strong>'+marginText(f.forecastMarginPercent)+'</strong></div>'+
     '<p>'+(f.forecastProfit===null?'':marginStatus(f)+' '+fmt(f.forecastProfit,true)+' · ')+'ข้อมูลครบ '+f.complete+' จาก '+f.count+' โครงการ</p>'+
     '<small>กำไรรวมหารด้วยมูลค่าสัญญาสุทธิรวม · แยกเงินประกันคืนได้และค่าใช้จ่ายองค์กรออก</small></section>';
 }
-function homeFinancialCards(projects,contract,cost,receivable,count,forecasts){
-  var rows=forecasts||projects.map(function(p){return projectForecast(p,projectCostWithGuarantees(p.id),approvedContractValue(p.id));});
-  var f=forecastPortfolio(rows),profit=f.forecastProfit,missing=rows.filter(function(r){return r.estimatedRemainingCost===null;}).length;
-  var message=!rows.length?'ยังไม่มีโครงการ':profit!==null?'อัตรากำไร '+marginText(f.forecastMarginPercent):rows.length===1?rows[0].reason:missing?'รอประมาณต้นทุน '+missing+' โครงการ':'ข้อมูลครบ '+f.complete+' จาก '+rows.length+' โครงการ';
+// Current project results use the same approved value and total cost shown on screen.
+// The separate completion estimate still requires an explicit cost to finish.
+function projectProfitFigures(contract,cost,received){
+  var value=Math.round(contract*100),expense=Math.round(cost*100),income=Math.round(received*100);
+  return {contract:value/100,cost:expense/100,received:income/100,
+    forecastProfit:(value-expense)/100,forecastMarginPercent:value>0?(value-expense)*100/value:null,
+    netProfit:(income-expense)/100,netMarginPercent:income>0?(income-expense)*100/income:null};
+}
+function totalProfitFigures(rows){
+  // Sum the selected projects first. Individual percentages have different denominators.
+  var value=0,cost=0,received=0;
+  rows.forEach(function(r){value+=r.contract;cost+=r.cost;received+=r.received;});
+  return projectProfitFigures(value,cost,received);
+}
+function resultPercent(v){return v===null?'—':marginText(v);}
+function resultTone(v){return v===null||v===0?'':v<0?'out':'in';}
+function resultFigure(v,pct){
+  return '<b class="profit-amount '+resultTone(v)+'">'+fmt(v,true)+
+    ' <span class="profit-rate">'+resultPercent(pct)+'</span></b>';
+}
+function homeFinancialCards(r,receivable,count){
   return '<section class="project-finance-kpis ledger-snapshot" aria-label="สรุปการเงินโครงการ">'+
-    '<div><small>มูลค่างาน</small><b>'+fmt(contract,true)+'</b><span>รวมงานเพิ่มลดที่อนุมัติ</span></div>'+
-    '<div><small>ต้นทุนรวม</small><b class="out">'+fmt(cost,true)+'</b><span>รวมค้างจ่ายและประกันรอคืน</span></div>'+
-    '<div class="realized-profit"><small>'+(profit===null?'กำไรคาดการณ์':marginStatus(f))+'</small><b class="'+(profit===null?'':profit<0?'out':'in')+'">'+(profit===null?'—':fmt(profit,true))+'</b><span>'+esc(message)+(profit===null?'':' · ไม่รวมเงินประกันคืนได้')+'</span></div>'+
-    '<div><button type="button" class="ledger-ar" data-act="homePending" data-v="in"><small>ค้างรับ ›</small><b>'+fmt(receivable,true)+'</b><span>'+count+' รายการ · ดูรายละเอียด</span></button></div></section>';
+    '<div><small>มูลค่างาน</small><b>'+fmt(r.contract,true)+'</b><span>รวมงานเพิ่มลดที่อนุมัติ</span></div>'+
+    '<div><small>ต้นทุนรวม</small><b class="out">'+fmt(r.cost,true)+'</b><span>รวมค้างจ่ายและประกันรอคืน</span></div>'+
+    '<div class="job-forecast"><small>กำไรคาดการณ์</small>'+resultFigure(r.forecastProfit,r.forecastMarginPercent)+'<span>มูลค่างาน − ต้นทุนรวม</span></div>'+
+    '<div class="realized-profit"><small>กำไรสุทธิ</small>'+resultFigure(r.netProfit,r.netMarginPercent)+'<span>รับเงินจริง − ต้นทุนรวม</span></div>'+
+    '<div class="ar-summary"><button type="button" class="ledger-ar" data-act="homePending" data-v="in"><small>ค้างรับ ›</small><b>'+fmt(receivable,true)+'</b><span>'+count+' รายการ · ดูรายละเอียด</span></button></div></section>';
 }
 function estimateText(p,remaining,basis,target){
   if(Number.isNaN(target))return 'กรอกเป้ากำไร 0 ถึง 100% ทศนิยมไม่เกิน 2 ตำแหน่ง';
   if(Number.isNaN(remaining))return 'กรอกจำนวนตั้งแต่ 0 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง';
-  if(remaining===null)return 'จะยังไม่แสดงกำไรคาดการณ์';
+  if(remaining===null)return 'ยังคำนวณกำไรเมื่อจบงานไม่ได้';
   var draft=Object.assign({},p,{remainingCost:remaining,marginTarget:target===undefined?marginTarget(p):target,estimateBasis:basis===undefined?estimateBasis(p):basis});
   var f=projectForecast(draft,projectCostWithGuarantees(p.id),approvedContractValue(p.id));
   return f.reason||marginStatus(f)+' '+fmt(f.forecastProfit,true)+' · '+marginText(f.forecastMarginPercent)+' · '+targetDetail(f);
@@ -5655,7 +5693,7 @@ function estimateText(p,remaining,basis,target){
 function projectEstimatePanel(p,st,pc){
   var f=projectForecast(p,pc,approvedContractValue(p.id)),profit=f.forecastProfit;
   function amount(v){return v===null?'—':fmt(v,true);}
-  return '<section class="project-profit-control ledger-estimate '+(profit<0?'critical':'')+'" aria-label="PROJECT PROFIT CONTROL"><div><small>กำไรคาดการณ์เมื่อจบงาน</small><b class="'+(profit===null?'':profit<0?'out':'in')+'">'+(profit===null?f.reason:amount(profit)+' · '+marginText(f.forecastMarginPercent))+'</b></div>'+
+  return '<section class="project-profit-control ledger-estimate '+(profit<0?'critical':'')+'" aria-label="PROJECT PROFIT CONTROL"><div><small>ประมาณการกำไรเมื่อจบงาน</small><b class="'+(profit===null?'':profit<0?'out':'in')+'">'+(profit===null?f.reason:amount(profit)+' · '+marginText(f.forecastMarginPercent))+'</b></div>'+
     '<div><span>สัญญาสุทธิ <b>'+amount(f.netContractValue)+'</b></span><span>ต้นทุนที่เกิดขึ้น <b>'+amount(f.actualAccruedCost)+'</b></span>'+
     '<span>ต้นทุนที่เหลือ <b>'+amount(f.estimatedRemainingCost)+'</b></span><span>ต้นทุนเมื่อจบงาน <b>'+amount(f.eac)+'</b></span>'+
     '<span>ประกันที่แยกจากรายจ่าย <b>'+amount(f.guaranteePrincipal)+'</b></span><span>กระแสเงินสดสุทธิ <b>'+fmt(st.recd-st.paidOut,true)+'</b></span></div>'+
@@ -5664,9 +5702,12 @@ function projectEstimatePanel(p,st,pc){
       '<button type="button" class="forecast-open" data-act="forecastOpen" data-v="project" data-id="'+esc(p.id)+'">รายงานกำไรโครงการนี้</button>':'')+'</section>';
 }
 function financeMetrics(pid){
-  var p=proj(pid),st=stats(pid),pc=projectCostWithGuarantees(pid),contract=approvedContractValue(pid),cost=pc.total,forecast=contract-cost,hasRevenue=st.recd>0;
-  var estimate=projectForecast(p||{id:pid},pc,contract);
-  return {estimate:estimate,forecastProfit:estimate.forecastProfit,forecastMarginPercent:estimate.forecastMarginPercent,remaining:estimate.estimatedRemainingCost,completion:estimate.forecastProfit,contract:contract,cost:cost,bookedExpense:pc.bookedExpense,guaranteePending:pc.pendingGuarantee,guaranteeAdd:pc.pendingGuaranteeAdd,forecast:forecast,received:st.recd,cashPaid:st.paidOut,cashBalance:st.recd-st.paidOut,hasRevenue:hasRevenue,netProfit:hasRevenue?st.recd-cost:null};
+  var p=proj(pid),st=stats(pid),pc=projectCostWithGuarantees(pid,st),contract=approvedContractValue(pid);
+  var estimate=projectForecast(p||{id:pid},pc,contract),current=projectProfitFigures(contract,pc.total,st.recd);
+  return Object.assign({},current,{current:current,estimate:estimate,remaining:estimate.estimatedRemainingCost,
+    completion:estimate.forecastProfit,bookedExpense:pc.bookedExpense,guaranteePending:pc.pendingGuarantee,
+    guaranteeAdd:pc.pendingGuaranteeAdd,forecast:current.forecastProfit,cashPaid:st.paidOut,
+    cashBalance:st.recd-st.paidOut,hasRevenue:current.received>0});
 }
 function endTag(p){if(!p.endDate||p.status==='delivered'||p.status==='closed')return '';var d=dd(today(),p.endDate);return d<0?'<span class="tag late">เกินสัญญา '+(-d)+' วัน</span>':(d===0?'<span class="tag pend">ครบสัญญาวันนี้</span>':'<span class="tag pend">เหลือ '+d+' วัน</span>');}
 function contractText(p){
@@ -6530,12 +6571,12 @@ function cashOverview(received,spent){
     '<div class="ledger-pair"><span>รับแล้ว<b>'+fmt(received,true)+'</b></span><span>จ่ายแล้ว<b>'+fmt(spent,true)+'</b></span></div>'+
     '<div class="ledger-pair"><button data-act="cashEntry" data-v="in">'+ic('plus')+' รับเงิน</button><button data-act="cashEntry" data-v="out">'+ic('plus')+' จ่ายเงิน</button></div></section>';
 }
-function projectMarginLine(p){
+function projectMarginLine(p,st){
   if(S.role==='foreman')return '';
-  var pc=projectCostWithGuarantees(p.id),cost=pc.total,value=approvedContractValue(p.id,p),profit=value-cost;
-  var forecast=projectForecast(p,pc,value);
-  if(forecast.forecastProfit!==null)return '<span class="ledger-pair ledger-summary"><span>ต้นทุนรวมประกันรอคืน<b>'+fmt(cost,true)+'</b></span><span>'+marginStatus(forecast)+'<b class="'+(forecast.forecastProfit<0?'out':'in')+'">'+fmt(forecast.forecastProfit,true)+' · '+marginText(forecast.forecastMarginPercent)+'</b></span></span>';
-  return '<span class="ledger-pair ledger-summary"><span>ต้นทุนรวมประกันรอคืน<b>'+fmt(cost,true)+'</b></span><span>ส่วนต่างก่อนงานที่เหลือ<b class="'+(value>0&&profit<0?'out':'')+'">'+(value>0?fmt(profit,true)+' · '+(profit/value*100).toFixed(1)+'%':'รอมูลค่าสัญญา')+'</b></span></span>';
+  st=st||stats(p.id);
+  var pc=projectCostWithGuarantees(p.id,st),r=projectProfitFigures(approvedContractValue(p.id,p),pc.total,st.recd);
+  return '<span class="ledger-pair ledger-summary"><span>ต้นทุนรวมประกันรอคืน<b>'+fmt(r.cost,true)+'</b></span>'+
+    '<span>กำไรสุทธิ'+resultFigure(r.netProfit,r.netMarginPercent)+'</span></span>';
 }
 function budgetComparison(pid){
   var b=boqSummary(pid),delta=b.variance;
@@ -6573,24 +6614,44 @@ function vHome(){
   h+='<section class="project-lifecycle-overview" aria-label="สถานะโครงการทั้งหมด"><div class="project-lifecycle-heading"><b>สถานะโครงการ</b><small>รวมทุกโครงการ</small></div><div class="project-lifecycle-grid"><button type="button" data-act="projectStatusShortcut" data-v="current" aria-label="ดูโครงการที่กำลังดำเนินการ '+projectLifecycle.current+' โครงการ"><small>กำลังดำเนินการ</small><b>'+projectLifecycle.current+' <span>โครงการ</span></b></button><button type="button" data-act="projectStatusShortcut" data-v="delivered" aria-label="ดูโครงการที่ส่งมอบแล้ว '+projectLifecycle.delivered+' โครงการ"><small>ส่งมอบแล้ว</small><b>'+projectLifecycle.delivered+' <span>โครงการ</span></b></button><button type="button" data-act="projectStatusShortcut" data-v="closed" aria-label="ดูโครงการที่ปิดแล้ว '+projectLifecycle.closed+' โครงการ"><small>ปิดโครงการแล้ว</small><b>'+projectLifecycle.closed+' <span>โครงการ</span></b></button></div></section>';
 
   var cs=allMode?cashSplit():null;
-  var dashProjects=allMode?S.projects:(active?[active]:[]),jobValue=dashProjects.reduce(function(a,p){return a+approvedContractValue(p.id);},0),dashCosts=dashProjects.map(function(p){return projectCostWithGuarantees(p.id);}),dashGuaranteeSummary=portfolioGuaranteeSummary(dashProjects),actualCost=dashCosts.reduce(function(a,c){return a+c.total;},0),dashGuarantee=dashGuaranteeSummary.amount,forecastProfit=jobValue-actualCost;
-  var dashForecasts=dashProjects.map(function(p,i){return projectForecast(p,dashCosts[i],approvedContractValue(p.id));});
-  h+=homeFinancialCards(dashProjects,jobValue,actualCost,outstandingIn,inW.length,dashForecasts);
-  var profitRows=[];
-  if(allMode)dashProjects.forEach(function(p,i){
-    if(!U.marginScope||U.marginScope==='all'||U.marginScope===(p.status||'active'))profitRows.push({project:p,estimate:dashForecasts[i],costs:dashCosts[i]});
+  var dashProjects=allMode?S.projects:(active?[active]:[]),dashGuaranteeSummary=portfolioGuaranteeSummary(dashProjects),dashGuarantee=dashGuaranteeSummary.amount;
+  var dashRows=dashProjects.map(function(p){
+    var st=stats(p.id),pc=projectCostWithGuarantees(p.id,st),v=approvedContractValue(p.id,p);
+    return {project:p,costs:pc,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
   });
+  var summary=totalProfitFigures(dashRows.map(function(row){return row.current;})),jobValue=summary.contract,actualCost=summary.cost;
+  h+=homeFinancialCards(summary,outstandingIn,inW.length);
+  var profitRows=allMode?dashRows.filter(function(row){
+    return !U.marginScope||U.marginScope==='all'||U.marginScope===(row.project.status||'active');
+  }):[];
   var guaranteeNav=allMode?'data-act="go" data-v="guarantees"':'data-act="projectGuarantees" data-id="'+(active?active.id:'')+'"',guaranteeScope=allMode?'รวมทุกโครงการ':'โครงการนี้',guaranteeAlert=dashGuaranteeSummary.ready?'ครบกำหนดรับคืน '+dashGuaranteeSummary.ready+' รายการ':dashGuaranteeSummary.near?'ใกล้ครบกำหนด ≤90 วัน '+dashGuaranteeSummary.near+' รายการ':dashGuaranteeSummary.nodue?'ยังไม่มีวันรับคืน '+dashGuaranteeSummary.nodue+' รายการ':'รอครบกำหนดตามทะเบียน';
   h+='<button class="home-guarantee-receivable" '+guaranteeNav+'><span class="hgr-icon">'+ic('shield')+'</span><span class="hgr-copy"><small>เงินประกันค้างรับ · '+guaranteeScope+'</small><b>'+fmt(dashGuarantee)+'</b><em>'+dashGuaranteeSummary.count+' รายการ · '+dashGuaranteeSummary.projects+' โครงการ · นับรวมในต้นทุนจนกว่าจะได้รับคืน · ส่วนที่ลงรายจ่ายแล้วไม่บวกซ้ำ</em><i>'+esc(guaranteeAlert)+' · กำหนดรับคืนอ้างอิงวันส่งมอบ + 2 ปี</i></span><span class="hgr-arrow">›</span></button>';
 
   h+='<section class="expense-status-overview"><div class="expense-status-head"><div><small>สถานะรายจ่าย</small><b>จ่ายแล้ว / ค้างจ่าย</b></div><span>รวม '+fmt(spent+outstandingOut,true)+'</span></div><div class="expense-status-grid"><button class="expense-status-card paid" data-act="homePaid" data-v="out"><span class="expense-status-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.2 17 19 7"/><path d="M4 4h16v16H4Z"/></svg></span><span class="expense-status-copy"><small>จ่ายแล้ว</small><b>'+fmt(spent,true)+'</b><em>'+paidOut.length+' รายการที่มีการจ่ายเงินจริง</em></span><span class="expense-status-arrow">›</span></button><button class="expense-status-card pending" data-act="homePending" data-v="out"><span class="expense-status-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/></svg></span><span class="expense-status-copy"><small>ค้างจ่าย</small><b>'+fmt(outstandingOut,true)+'</b><em>'+outW.length+' รายการที่ยังต้องจ่าย</em></span><span class="expense-status-arrow">›</span></button></div></section>';
   h+=homeUrgentAlert(allMode,active,all);
-  var chartMax=Math.max(jobValue,actualCost,Math.abs(forecastProfit),1),chartProfit=Math.abs(forecastProfit);
-  h+='<details class="home-fold home-finance-fold" data-home-key="finance"'+(homeFoldOpen('finance',false)?' open':'')+'><summary><span>ภาพรวมการเงิน<small>มูลค่างาน · ต้นทุน · ส่วนต่างก่อนงานที่เหลือ</small></span></summary><div class="home-fold-body"><section class="mobile-financial-chart"><div class="mfc-head"><div><b>ภาพรวมการเงินโครงการ</b><small>'+(allMode?'รวมทุกโครงการ':'โครงการนี้')+'</small></div></div><div class="mfc-bars"><div class="mfc-col"><strong>'+fmt(jobValue,true)+'</strong><i class="mfc-bar" style="height:'+Math.max(3,jobValue/chartMax*105)+'px"></i><span>มูลค่างาน</span></div><div class="mfc-col"><strong>'+fmt(actualCost,true)+'</strong><i class="mfc-bar" style="height:'+Math.max(3,actualCost/chartMax*105)+'px"></i><span>ต้นทุน</span></div><div class="mfc-col"><strong>'+fmt(forecastProfit,true)+'</strong><i class="mfc-bar" style="height:'+Math.max(3,chartProfit/chartMax*105)+'px;'+(forecastProfit<0?'background:#ae3a2a!important':'')+'"></i><span>'+(forecastProfit<0?'เกินสัญญา':'ส่วนต่าง')+'</span></div></div></section></div></details>';
+  var chartMax=Math.max(jobValue,actualCost,Math.abs(summary.netProfit),1);
+  function bar(label,v){
+    var height=v===0?0:Math.max(3,Math.abs(v)/chartMax*105);
+    return '<div class="mfc-col"><strong>'+fmt(v,true)+'</strong><i class="mfc-bar" style="height:'+height+'px;'+
+      (v<0?'background:#ae3a2a!important':'')+'"></i><span>'+label+'</span></div>';
+  }
+  h+='<details class="home-fold home-finance-fold" data-home-key="finance"'+(homeFoldOpen('finance',false)?' open':'')+'><summary><span>ภาพรวมการเงิน<small>มูลค่างาน · ต้นทุนรวม · กำไรสุทธิ (%)</small></span></summary>'+
+    '<div class="home-fold-body"><section class="mobile-financial-chart"><div class="mfc-head"><div><b>ภาพรวมการเงินโครงการ</b><small>'+(allMode?'รวมทุกโครงการ':'โครงการนี้')+'</small></div></div><div class="mfc-bars">'+
+    bar('มูลค่างาน',jobValue)+bar('ต้นทุนรวม',actualCost)+bar('กำไรสุทธิ '+resultPercent(summary.netMarginPercent),summary.netProfit)+
+    '</div></section></div></details>';
   h+='<details class="home-fold home-chart-fold" data-home-key="charts"'+(homeFoldOpen('charts',false)?' open':'')+'><summary><span>กราฟและสัดส่วนรายจ่าย<small>กระแสเงินสด 6 เดือน · หมวดรายจ่าย</small></span></summary><div class="home-fold-body">'+dashboardCharts(allMode,active,all)+'</div></details>';
   if(allMode&&S.projects.length){h+='<details class="home-fold home-project-profit-fold" data-home-key="projects"'+(homeFoldOpen('projects',false)?' open':'')+'><summary><span>กำไรรายโครงการ<small>'+S.projects.length+' โครงการ · แตะเพื่อดูรายละเอียด</small></span></summary><div class="home-fold-body">'+profitFilterHtml()+marginSummaryHtml(profitRows.map(function(row){return row.estimate;}))+
-    (S.role==='owner'&&profitRows.length?'<button type="button" class="forecast-open" data-act="forecastOpen" data-v="'+esc(U.marginScope||'all')+'">รายงานกำไร · '+esc(sheetScopeLabels[U.marginScope||'all'])+'</button>':'')+'<section class="mobile-project-profit"><h3>สรุปผลรายโครงการ</h3>'+profitRows.map(function(row){var p=row.project,st=stats(p.id),pc=row.costs,v=approvedContractValue(p.id),cost=pc.total,pf=row.estimate.forecastProfit,netp=st.recd-cost;return '<button data-act="dashSwitch" data-id="'+esc(p.id)+'"><b>'+esc(p.name)+'</b><strong class="'+(pf===null?'':pf>=0?'in':'out')+'">'+(pf===null?'—':fmt(pf,true))+'</strong><small>'+(pf!==null?marginStatus(row.estimate)+' · '+marginText(row.estimate.forecastMarginPercent):row.estimate.reason)+'</small><div class="mp-values"><span>มูลค่างาน '+fmt(v,true)+'</span><span>ต้นทุน '+fmt(cost,true)+'</span><span>ประกันค้างรับ '+fmt(pc.pendingGuarantee)+'</span><span>'+(st.recd>0?('รับจริงหักต้นทุน '+fmt(netp,true)):'รับจริงหักต้นทุน รอรับรายได้')+'</span></div></button>';}).join('')+'</section></div></details>';}
-  if(allMode&&S.projects.length){h+='<section class="desktop-profit-table"><h3>ผลการเงินรายโครงการ</h3><table><thead><tr><th>โครงการ</th><th>มูลค่างาน</th><th>ต้นทุน</th><th>เงินประกันค้างรับ</th><th>กำไรคาดการณ์</th><th>รับจริงหักต้นทุน</th><th>อัตรากำไรคาดการณ์</th></tr></thead><tbody>'+profitRows.map(function(row){var p=row.project,st=stats(p.id),pc=row.costs,v=approvedContractValue(p.id),cost=pc.total,pf=row.estimate.forecastProfit,mg=row.estimate.forecastMarginPercent,netp=st.recd-cost;return '<tr><td>'+esc(p.name)+'</td><td><b>'+fmt(v,true)+'</b></td><td><b>'+fmt(cost,true)+'</b></td><td><b>'+fmt(pc.pendingGuarantee)+'</b></td><td><b class="'+(pf===null?'':pf>=0?'in':'out')+'">'+(pf===null?'—':fmt(pf,true))+'</b></td><td>'+(st.recd>0?'<b class="'+(netp>=0?'in':'out')+'">'+fmt(netp,true)+'</b>':'<span class="muted">รอรับรายได้</span>')+'</td><td><b class="'+(mg===null?'':mg>=0?'in':'out')+'">'+(mg===null?'—':marginText(mg))+'</b></td></tr>';}).join('')+'</tbody></table><p class="muted" style="font-size:.82rem">ต้นทุนรวมเงินประกันที่ยังรอคืน · เงินประกันค้างรับแสดงแยกเพื่อรีเช็คยอดรวมทุกโครงการ · กำไรคาดการณ์เป็นยอดก่อนค่าใช้จ่ายองค์กร โดยแยกเงินประกันที่ขอคืนได้ออก</p></section>';}
+    (S.role==='owner'&&profitRows.length?'<button type="button" class="forecast-open" data-act="forecastOpen" data-v="'+esc(U.marginScope||'all')+'">รายงานกำไร · '+esc(sheetScopeLabels[U.marginScope||'all'])+'</button>':'')+'<section class="mobile-project-profit"><h3>สรุปผลรายโครงการ</h3>'+profitRows.map(function(row){
+      var p=row.project,r=row.current;
+      return '<button data-act="dashSwitch" data-id="'+esc(p.id)+'"><b>'+esc(p.name)+'</b><strong class="'+resultTone(r.forecastProfit)+'">'+fmt(r.forecastProfit,true)+'</strong>'+
+        '<small>กำไรคาดการณ์ · '+resultPercent(r.forecastMarginPercent)+'</small><div class="mp-values"><span>มูลค่างาน '+fmt(r.contract,true)+'</span><span>ต้นทุนรวม '+fmt(r.cost,true)+'</span>'+
+        '<span>ประกันค้างรับ '+fmt(row.costs.pendingGuarantee,true)+'</span><span>กำไรสุทธิ '+resultFigure(r.netProfit,r.netMarginPercent)+'</span></div></button>';
+    }).join('')+'</section></div></details>';}
+  if(allMode&&S.projects.length){h+='<section class="desktop-profit-table"><h3>ผลการเงินรายโครงการ</h3><table><thead><tr><th>โครงการ</th><th>มูลค่างาน</th><th>ต้นทุนรวม</th><th>เงินประกันค้างรับ</th><th>รับจริง</th><th>กำไรคาดการณ์</th><th>กำไรสุทธิ</th></tr></thead><tbody>'+profitRows.map(function(row){
+    var r=row.current;
+    return '<tr><td>'+esc(row.project.name)+'</td><td>'+fmt(r.contract,true)+'</td><td>'+fmt(r.cost,true)+'</td><td>'+fmt(row.costs.pendingGuarantee,true)+'</td><td>'+fmt(r.received,true)+'</td>'+
+      '<td>'+resultFigure(r.forecastProfit,r.forecastMarginPercent)+'</td><td>'+resultFigure(r.netProfit,r.netMarginPercent)+'</td></tr>';
+  }).join('')+'</tbody></table><p class="muted">ต้นทุนรวมเงินประกันที่รอคืนแล้ว · กำไรคาดการณ์คิดจากมูลค่างาน · กำไรสุทธิคิดจากเงินรับจริง</p></section>';}
 
 
 var hf=U.homeFilter||'all',cnt={all:all.length,in:inCount,out:outCount,pend:inW.length+outW.length};
@@ -7240,7 +7301,7 @@ function vProjects(){
       (key==='delivered'?'<small class="delivery-stamp">'+(validIsoDate(p.deliveryDate)?'ส่งมอบเมื่อ '+esc(dstr(p.deliveryDate)):'ยังไม่ระบุวันส่งมอบ')+'</small>':'')+
       '<div class="bar '+barCls(x)+'"><i style="width:'+Math.min(100,x*100)+'%"></i></div>'+
       '<div class="project-hub-glance"><span class="project-budget-glance"><small>ใช้งบ BOQ</small><b>'+(budget.budget>0?Math.round(x*100)+'%':'—')+'</b><em>'+(budget.budget>0?'ต้นทุน '+fmt(budget.actual)+' / งบ '+fmt(budget.budget)+' · รวมค้างจ่าย':'ยังไม่มีงบ BOQ · เพิ่ม BOQ เพื่อคำนวณ')+'</em></span><span><small>รับแล้ว</small><b class="in">'+fmt(st.recd)+'</b></span><span><small>จ่ายแล้ว</small><b class="out">'+fmt(st.paidOut)+'</b></span></div>'+
-      projectMarginLine(p)+
+      projectMarginLine(p,st)+
       (alerts.length?'<div class="project-hub-alerts">'+alerts.map(function(a){return '<span class="'+a.tone+'">'+esc(a.text)+'</span>';}).join('')+'</div>':'')+
       '</button><div class="project-hub-actions project-list-actions"><button class="primary" data-act="boqOpenProject" data-id="'+p.id+'">BOQ</button><button data-act="addToProj" data-id="'+p.id+'">+ รายการ</button><button data-act="editProj" data-id="'+p.id+'">แก้ไข</button>'+handoverButton(p)+'</div></article>';
   });
@@ -8184,7 +8245,7 @@ function contractorPackageHtml(pid){
 }
 function vProject(){
   var p=proj(U.pid);if(!p)return '<div class="empty">ไม่พบโครงการ</div>';
-  var s=stats(p.id),pcost=projectCostWithGuarantees(p.id),boqUse=boqSummary(p.id),x=boqUse.pct,boqRemaining=boqUse.budget-boqUse.actual,actualCost=pcost.total,forecastProfit=approvedContractValue(p.id)-actualCost;
+  var s=stats(p.id),pcost=projectCostWithGuarantees(p.id,s),boqUse=boqSummary(p.id),x=boqUse.pct,boqRemaining=boqUse.budget-boqUse.actual,actualCost=pcost.total,results=projectProfitFigures(approvedContractValue(p.id),actualCost,s.recd);
   var h='<div style="margin-top:8px" class="muted">'+esc(p.client||'ไม่ระบุลูกค้า')+(p.location?' · '+esc(p.location):'')+' <span class="mini-status">'+esc(({active:'กำลังดำเนินการ',waiting:'รอเริ่มงาน',delivered:'ส่งมอบแล้ว',closed:'ปิดโครงการ'})[p.status||'active']||'กำลังดำเนินการ')+'</span></div>';
   var topBq=boqSummary(p.id);h+='<div class="sec master-detail-card project-boq-shortcut"><div><small>BOQ โครงการ</small><b style="display:block;font-size:1.05rem;margin-top:2px">'+topBq.rows.length+' รายการ · '+fmt(topBq.budget)+'</b></div><div class="project-focus-grid project-command-grid"><button class="btn pri" data-act="boqOpenProject" data-id="'+p.id+'">เปิด BOQ</button><button class="btn" data-act="addToProj" data-id="'+p.id+'">+ รายการ</button><button class="btn" data-act="editProj" data-id="'+p.id+'">แก้ไข</button>'+handoverButton(p)+'</div><details class="ledger-fold project-shortcuts"><summary>ต้นทุน เอกสาร และหลักประกัน</summary><div class="ledger-shortcut-grid"><button class="btn" data-act="accountingProjectCost" data-id="'+p.id+'">ต้นทุนบัญชี</button><button class="btn" data-act="projectDocList" data-kind="bill" data-id="'+p.id+'">เอกสาร</button><button class="btn" data-act="projectGuarantees" data-id="'+p.id+'">หลักประกัน</button><button class="btn" data-act="govRiskOpen" data-id="'+p.id+'">สัญญา / หนังสือ</button><button class="btn" data-act="profilePostNew" data-id="'+p.id+'">โพสต์หน้างาน</button></div></details></div>';
   h+=evidencePanel(p);
@@ -8211,7 +8272,8 @@ function vProject(){
   h+='<div class="sec master-detail-card project-boq-usage" style="margin-top:14px"><div class="project-boq-usage-head"><span>ใช้งบ BOQ</span><b class="num">'+(boqUse.budget>0?Math.round(x*100)+'%':'—')+'</b></div>'+(boqUse.budget>0?'<div class="bar '+barCls(x)+'" style="margin:8px 0"><i style="width:'+Math.min(100,x*100)+'%"></i></div><div class="project-boq-usage-values"><span>ใช้ไป '+fmt(boqUse.actual)+'</span><span>งบ BOQ '+fmt(boqUse.budget)+'</span></div><div class="muted" style="font-size:.9rem">'+(boqRemaining>=0?'คงเหลือ '+fmt(boqRemaining):'เกินงบ '+fmt(-boqRemaining))+'</div>':'<div class="muted" style="font-size:.9rem">ยังไม่มีงบ BOQ · เพิ่มรายการ BOQ เพื่อคำนวณเปอร์เซ็นต์</div>')+'<div class="muted" style="font-size:.82rem;margin-top:5px">คำนวณจากยอดรายจ่ายโครงการ ÷ ยอดรวม BOQ</div></div>';
   h+='<div class="grid4 master-detail-grid"><div><small>สัญญารวมอนุมัติ</small><b>'+fmt(approvedContractValue(p.id),true)+'</b></div><div><small>รับเงินแล้ว</small><b class="in">'+fmt(s.recd,true)+'</b></div>'+
     '<div><small>ค้างรับ</small><b>'+fmt(s.recPend,true)+'</b></div><div><small>ค้างจ่าย</small><b class="out">'+fmt(s.payPend,true)+'</b></div>'+
-    '<div><small>ต้นทุนรวมประกัน</small><b>'+fmt(actualCost,true)+'</b></div><div><small>ส่วนต่างก่อนงานที่เหลือ</small><b class="'+(forecastProfit>=0?'in':'out')+'">'+fmt(forecastProfit,true)+'</b></div></div>';
+    '<div><small>ต้นทุนรวมประกัน</small><b>'+fmt(actualCost,true)+'</b></div><div><small>กำไรสุทธิ</small>'+resultFigure(results.netProfit,results.netMarginPercent)+'</div>'+
+    '<div style="grid-column:1/-1"><small>กำไรคาดการณ์</small>'+resultFigure(results.forecastProfit,results.forecastMarginPercent)+'</div></div>';
 
   var pg=(S.guarantees||[]).filter(function(g){return g.pid===p.id;}),pgOpen=pg.filter(function(g){return !g.returned;}),pgAmt=pgOpen.reduce(function(a,g){return a+(+g.amount||0);},0),retReady=p.retAmt>0&&!p.retRecv&&p.retDue&&retDays(p)!==null&&retDays(p)<=30;
   h+='<div class="sec master-detail-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h2>ทะเบียนหลักประกัน</h2><button class="btn" data-act="projectGuarantees" data-id="'+p.id+'">ดูทั้งหมด '+pg.length+'</button></div><div class="kv"><span>หลักประกันที่ยังอยู่ภายนอก</span><span class="num">'+fmt(pgAmt)+' · '+pgOpen.length+' รายการ</span></div>';
@@ -8463,7 +8525,11 @@ function vReport(){
   h+='<details class="report-focus-fold report-billing-fold" data-report-key="billing"'+(reportFoldOpen('billing',ar.issues>0)?' open':'')+'><summary><span>ใบวางบิลและสุขภาพข้อมูล<small>'+monthBills.length+' ฉบับ · ค้างรับ '+fmt(monthOpen)+(ar.issues?' · ต้องตรวจ '+ar.issues+' จุด':' · เชื่อมโยงปกติ')+'</small></span></summary><div class="report-fold-body"><div class="kv"><span>รับเงินจริงแล้ว</span><span class="num in">'+fmt(monthSettled)+'</span></div><div class="kv"><span>ยังค้างรับ</span><span class="num out">'+fmt(monthOpen)+'</span></div><div class="kv"><span>ใบวางบิลไม่มีลูกหนี้เชื่อม</span><span class="num">'+ar.unlinked+'</span></div><div class="kv"><span>ยอดใบวางบิลไม่ตรงลูกหนี้</span><span class="num">'+ar.mismatch+'</span></div><div class="kv"><span>รับเงินจริงแล้วแต่ไม่มีใบเสร็จเชื่อม</span><span class="num">'+ar.missingReceipt+'</span></div><div class="kv"><span>รายการบัญชีอ้างใบวางบิลที่ไม่พบ</span><span class="num">'+ar.orphanTx+'</span></div>'+((ar.unlinked||ar.mismatch)?'<button class="btn" data-act="repairBilling">ซ่อมความเชื่อมโยงที่ปลอดภัย</button>':'')+'</div></details>';
   h+='<div class="workflow-section-head report-workflow-head"><span>บัญชี ภาษี และโครงการ</span><small>VAT / WHT · ผลรายโครงการ</small></div>';
   h+='<details class="report-focus-fold" data-report-key="tax"'+(reportFoldOpen('tax',false)?' open':'')+'><summary><span>ภาษีประมาณการ<small>VAT นำส่ง '+fmt(vatDue)+' · WHT นำส่ง '+fmt(whtDue)+'</small></span></summary><div class="report-fold-body"><div class="kv"><span>VAT ขาย</span><span class="num">'+fmt(vi)+'</span></div><div class="kv"><span>VAT ซื้อ</span><span class="num">'+fmt(vo)+'</span></div><div class="kv"><span>VAT ที่ต้องนำส่งโดยประมาณ</span><span class="num">'+fmt(vatDue)+'</span></div><div class="kv"><span>ลูกค้าหัก ณ ที่จ่ายเรา (เครดิตภาษี)</span><span class="num">'+fmt(wi)+'</span></div><div class="kv"><span>เราหัก ณ ที่จ่ายผู้อื่น (ต้องนำส่ง)</span><span class="num">'+fmt(wo)+'</span></div></div></details>';
-  h+='<details class="report-focus-fold" data-report-key="projects"'+(reportFoldOpen('projects',false)?' open':'')+'><summary><span>ผลรายโครงการ<small>'+S.projects.length+' โครงการ · มูลค่างาน / ต้นทุน / รับจริง</small></span></summary><div class="report-fold-body"><div class="wrapx"><table class="project-results-table"><tr><th>โครงการ</th><th>มูลค่างาน</th><th>ต้นทุนรวมประกัน</th><th>กำไรคาดการณ์</th><th>รับจริง</th><th>รับจริงหักต้นทุน</th></tr>'+S.projects.map(function(p){var st=stats(p.id),fm=financeMetrics(p.id),v=fm.contract,cost=fm.cost,pf=fm.completion,np=fm.netProfit;return '<tr><td data-label="โครงการ">'+esc(p.name)+'</td><td data-label="มูลค่างาน" class="num">'+fmt(v,true)+'</td><td data-label="ต้นทุนรวมประกัน" class="num">'+fmt(cost,true)+'</td><td data-label="กำไรคาดการณ์" class="num '+(pf>=0?'in':'out')+'"><b>'+(pf===null?fm.estimate.reason:fmt(pf,true)+'<br>'+marginText(fm.forecastMarginPercent))+'</b></td><td data-label="รับจริง" class="num">'+fmt(st.recd,true)+'</td><td data-label="รับจริงหักต้นทุน" class="num '+(fm.hasRevenue?(np>=0?'in':'out'):'')+'"><b>'+(fm.hasRevenue?fmt(np,true):'รอรับรายได้')+'</b></td></tr>';}).join('')+'</table></div></div></details>';
+  h+='<details class="report-focus-fold" data-report-key="projects"'+(reportFoldOpen('projects',false)?' open':'')+'><summary><span>ผลรายโครงการ<small>'+S.projects.length+' โครงการ · มูลค่างาน / ต้นทุน / รับจริง</small></span></summary><div class="report-fold-body"><div class="wrapx"><table class="project-results-table"><tr><th>โครงการ</th><th>มูลค่างาน</th><th>ต้นทุนรวมประกัน</th><th>กำไรคาดการณ์</th><th>รับจริง</th><th>กำไรสุทธิ</th></tr>'+S.projects.map(function(p){var fm=financeMetrics(p.id);
+    return '<tr><td data-label="โครงการ">'+esc(p.name)+'</td><td data-label="มูลค่างาน" class="num">'+fmt(fm.contract,true)+'</td>'+
+      '<td data-label="ต้นทุนรวมประกัน" class="num">'+fmt(fm.cost,true)+'</td><td data-label="กำไรคาดการณ์" class="num">'+resultFigure(fm.forecastProfit,fm.forecastMarginPercent)+'</td>'+
+      '<td data-label="รับจริง" class="num">'+fmt(fm.received,true)+'</td><td data-label="กำไรสุทธิ" class="num">'+resultFigure(fm.netProfit,fm.netMarginPercent)+'</td></tr>';
+  }).join('')+'</table></div></div></details>';
   h+='<div class="workflow-section-head report-workflow-head"><span>ส่งออกและส่งต่อข้อมูล</span><small>Excel · PDF / พิมพ์ · CSV</small></div>';
   h+='<details class="report-focus-fold" data-report-key="export"'+(reportFoldOpen('export',false)?' open':'')+'><summary><span>ส่งออกรายงาน<small>Excel · PDF / พิมพ์ · CSV</small></span></summary><div class="report-fold-body"><label class="lbl" for="expid">ขอบเขตข้อมูล</label><select id="expid" data-f="exp"><option value="">ทุกโครงการ</option>'+S.projects.map(function(p){return '<option value="'+p.id+'"'+((U.exportPid||'')===p.id?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select><div class="stack"><button class="btn pri" data-act="xlsx">ส่งออก Excel (.xlsx)</button><button class="btn" data-act="pdfView">รายงาน PDF / พิมพ์</button><button class="btn" data-act="csv">คัดลอกเป็น CSV</button></div></div></details>';
   return h+'</section>';
@@ -9099,11 +9165,13 @@ function exportXlsx(){
   function n(v,st){v=Math.round((+v||0)*100)/100;return {v:v,s:st||M};}
   var r1=[['วันที่','ประเภท','หมวด','รายละเอียด','โครงการ','คู่ค้า','จำนวนเงิน (รวม VAT)','ก่อน VAT','VAT','หัก ณ ที่จ่าย','สุทธิ','สถานะ','ช่องทางชำระ','ครบกำหนด','หมายเหตุ','รับหรือจ่ายแล้ว (สุทธิ)','ยอดคงค้าง (สุทธิ)','Ledger ID']];
   list.forEach(function(t){var payment=exportPayment(t);r1.push([t.date,t.type==='in'?'รายรับ':'รายจ่าย',t.cat,t.sub||'',pname(t.pid),t.partner||'',n(t.amount),n(base(t)),n(vatOf(t)),n(whtOf(t)),n(net(t)),payment.label,payment.methods,t.due||'',t.note||'',n(payment.paid),n(payment.remain),t.id||'']);});
-  var r2=[['โครงการ','ลูกค้า','สัญญาเลขที่','ลงวันที่','เริ่มต้นสัญญา','สิ้นสุดสัญญา','สัญญารวมอนุมัติ','งบต้นทุน','รับเงินจริง (สุทธิ)','ต้นทุนรวมประกัน','กำไรคาดการณ์','กระแสเงินสดสุทธิ','ใช้งบ','ค้างรับ (สุทธิ)','ค้างจ่าย (สุทธิ)','เงินประกันที่จ่ายออก','วันที่จ่ายเงินประกัน','วันที่ส่งมอบงาน','ครบกำหนดรับคืน (+2 ปี)','สถานะเงินประกัน','รายจ่ายก่อน VAT','ต้นทุนที่เหลือ','สถานะโครงการ','สัญญาสุทธิ','ต้นทุนที่เกิดขึ้น','ต้นทุนเมื่อจบงาน','อัตรากำไรคาดการณ์','วันที่ประเมิน','สถานะประมาณการ','เป้ากำไร']];
+  var r2=[['โครงการ','ลูกค้า','สัญญาเลขที่','ลงวันที่','เริ่มต้นสัญญา','สิ้นสุดสัญญา','สัญญารวมอนุมัติ','งบต้นทุน','รับเงินจริง (สุทธิ)','ต้นทุนรวมประกัน','กำไรคาดการณ์','กระแสเงินสดสุทธิ','ใช้งบ','ค้างรับ (สุทธิ)','ค้างจ่าย (สุทธิ)','เงินประกันที่จ่ายออก','วันที่จ่ายเงินประกัน','วันที่ส่งมอบงาน','ครบกำหนดรับคืน (+2 ปี)','สถานะเงินประกัน','รายจ่ายก่อน VAT','ต้นทุนที่เหลือ','สถานะโครงการ','สัญญาสุทธิ','ต้นทุนที่เกิดขึ้น','ต้นทุนเมื่อจบงาน','อัตรากำไรคาดการณ์','วันที่ประเมิน','สถานะประมาณการ','เป้ากำไร','กำไรสุทธิ','อัตรากำไรสุทธิ','กำไรเมื่อจบงาน','อัตรากำไรเมื่อจบงาน']];
   S.projects.filter(function(p){return !pid||p.id===pid;}).forEach(function(p){
     var s=stats(p.id);
     var m=financeMetrics(p.id);
-    r2.push([p.name,p.client||'',p.contractNo||'',p.contractDate||'',p.startDate||'',p.endDate||'',n(m.contract),n(p.budget),n(s.recd),n(m.cost),m.completion===null?'':n(m.completion),n(s.recd-s.paidOut),{v:p.budget>0?s.outB/p.budget:0,s:P},n(s.recPend),n(s.payPend),n(p.retAmt||0),p.retPaidDate||'',p.deliveryDate||'',p.retDue||'',p.retAmt>0?(p.retRecv?'ได้รับคืนแล้ว':(p.retDue&&retDays(p)<=0?'ครบกำหนดรับคืนแล้ว':'จ่ายแล้ว / รอรับคืน')):'',n(s.outB),m.remaining===null?'':n(m.remaining),projectHubStatusText(p),m.estimate.netContractValue===null?'':n(m.estimate.netContractValue),n(m.estimate.actualAccruedCost),m.estimate.eac===null?'':n(m.estimate.eac),m.forecastMarginPercent===null?'':{v:m.forecastMarginPercent/100,s:P},m.estimate.asOf,marginStatus(m.estimate),m.estimate.target===null?'':{v:m.estimate.target/100,s:P}]);
+    r2.push([p.name,p.client||'',p.contractNo||'',p.contractDate||'',p.startDate||'',p.endDate||'',n(m.contract),n(p.budget),n(s.recd),n(m.cost),n(m.forecastProfit),n(s.recd-s.paidOut),{v:p.budget>0?s.outB/p.budget:0,s:P},n(s.recPend),n(s.payPend),n(p.retAmt||0),p.retPaidDate||'',p.deliveryDate||'',p.retDue||'',p.retAmt>0?(p.retRecv?'ได้รับคืนแล้ว':(p.retDue&&retDays(p)<=0?'ครบกำหนดรับคืนแล้ว':'จ่ายแล้ว / รอรับคืน')):'',n(s.outB),m.remaining===null?'':n(m.remaining),projectHubStatusText(p),m.estimate.netContractValue===null?'':n(m.estimate.netContractValue),n(m.estimate.actualAccruedCost),m.estimate.eac===null?'':n(m.estimate.eac),m.forecastMarginPercent===null?'':{v:m.forecastMarginPercent/100,s:P},m.estimate.asOf,marginStatus(m.estimate),m.estimate.target===null?'':{v:m.estimate.target/100,s:P},
+      n(m.netProfit),m.netMarginPercent===null?'':{v:m.netMarginPercent/100,s:P},
+      m.completion===null?'':n(m.completion),m.estimate.forecastMarginPercent===null?'':{v:m.estimate.forecastMarginPercent/100,s:P}]);
   });
   var mm={};
   list.forEach(function(t){var k=t.date.slice(0,7),m=mm[k]||(mm[k]={i:0,o:0,vi:0,vo:0,wi:0,wo:0});
@@ -9148,7 +9216,7 @@ function forecastReport(selection){
   var rows=projects.map(function(p){
     var m=financeMetrics(p.id),f=m.estimate;
     return {name:String(p.name||'ไม่ระบุชื่อ'),status:projectHubStatusText(p),estimate:f,
-      source:forecastSource(p,f),cash:m.cashBalance};
+      source:forecastSource(p,f),cash:m.cashBalance,current:m.current};
   });
   var estimates=rows.map(function(r){return r.estimate;}),totals=forecastPortfolio(estimates);
   // Do not silently treat an absent contract or estimate as zero in a total.
@@ -9156,21 +9224,23 @@ function forecastReport(selection){
     totals[key]=estimates.every(function(f){return Number.isFinite(f[key]);})?
       estimates.reduce(function(sum,f){return sum+f[key];},0):null;
   });
-  return {scope:scope,label:sheetScopeLabels[scope],date:today(),rows:rows,totals:totals,
+  return {scope:scope,label:sheetScopeLabels[scope],date:today(),rows:rows,totals:totals,current:totalProfitFigures(rows.map(function(r){return r.current;})),
     cash:rows.reduce(function(sum,r){return sum+r.cash;},0)};
 }
 function forecastCoverage(t){return 'ข้อมูลครบ '+t.complete+' จาก '+t.count+' โครงการ';}
 function forecastBasisLabel(f){return f.basis==='gross7'?'ถอด VAT 7%':f.basis==='net'?'ก่อน VAT หรือไม่มี VAT':'รอยืนยันฐาน VAT';}
 function forecastReportRows(report){
-  var heading=['โครงการ','สถานะงาน','สัญญาสุทธิ','ต้นทุนที่เกิดขึ้น','ต้นทุนที่เหลือ','ต้นทุนเมื่อจบงาน','กำไรคาดการณ์','อัตรากำไร (%)','เป้ากำไร (%)','สถานะประมาณการ','กระแสเงินสดสุทธิ','ประกันที่แยกออก','วันที่ประเมิน','ที่มาต้นทุนที่เหลือ','ฐานสัญญา','ตัวกรอง','วันที่ออกรายงาน'];
-  function values(name,status,f,reason,cash,source,basis){
+  var heading=['โครงการ','สถานะงาน','สัญญาสุทธิ','ต้นทุนที่เกิดขึ้น','ต้นทุนที่เหลือ','ต้นทุนเมื่อจบงาน','กำไรเมื่อจบงาน','อัตรากำไรเมื่อจบงาน (%)','เป้ากำไร (%)','สถานะประมาณการ','กระแสเงินสดสุทธิ','ประกันที่แยกออก','วันที่ประเมิน','ที่มาต้นทุนที่เหลือ','ฐานสัญญา','ตัวกรอง','วันที่ออกรายงาน',
+    'มูลค่างาน','ต้นทุนรวม','รับเงินจริง','กำไรคาดการณ์','อัตรากำไรคาดการณ์ (%)','กำไรสุทธิ','อัตรากำไรสุทธิ (%)'];
+  function values(name,status,f,reason,cash,source,basis,current){
     return [name,status,f.netContractValue,f.actualAccruedCost,f.estimatedRemainingCost,f.eac,f.forecastProfit,
-      f.forecastMarginPercent,f.target??null,reason,cash,f.guaranteePrincipal,f.asOf||'',source,basis,report.label,report.date];
+      f.forecastMarginPercent,f.target??null,reason,cash,f.guaranteePrincipal,f.asOf||'',source,basis,report.label,report.date,
+      current.contract,current.cost,current.received,current.forecastProfit,current.forecastMarginPercent,current.netProfit,current.netMarginPercent];
   }
   var t=report.totals,summary=values('รวมโครงการที่เลือก',forecastCoverage(t),t,
-    t.forecastProfit===null?'ยังประเมินไม่ได้':'อัตราถ่วงน้ำหนักจากกำไรรวม ÷ สัญญาสุทธิรวม',report.cash,'','');
+    t.forecastProfit===null?'ยังประเมินไม่ได้':'อัตราถ่วงน้ำหนักจากกำไรรวม ÷ สัญญาสุทธิรวม',report.cash,'','',report.current);
   return {heading:heading,summary:summary,detail:report.rows.map(function(r){
-    return values(r.name,r.status,r.estimate,marginStatus(r.estimate),r.cash,r.source,forecastBasisLabel(r.estimate));
+    return values(r.name,r.status,r.estimate,marginStatus(r.estimate),r.cash,r.source,forecastBasisLabel(r.estimate),r.current);
   })};
 }
 function forecastSheets(report){
@@ -9178,7 +9248,7 @@ function forecastSheets(report){
   function cell(v,i){
     if(typeof v!=='number')return v;
     if(!Number.isFinite(v))return null;
-    return i===7||i===8?{v:v/100,s:4}:{v:v,s:2};
+    return table.heading[i].endsWith('(%)')?{v:v/100,s:4}:{v:v,s:2};
   }
   return [{name:'ภาพรวม',rows:[table.heading,table.summary.map(cell)]},
     {name:'กำไรรายโครงการ',rows:[table.heading].concat(table.detail.map(function(r){return r.map(cell);}))}];
@@ -9203,8 +9273,12 @@ function forecastReportView(selection){
   var back='<button type="button" data-act="forecastBack">กลับ</button>';
   if(!report)return '<div class="forecast-actions noprint">'+back+'</div><p>ไม่พบโครงการที่เลือก หรือไม่มีสิทธิ์ดูรายงาน</p>';
   var t=report.totals;
-  function metrics(f,cash){
-    return '<dl>'+[['สัญญาสุทธิ',f.netContractValue],['ต้นทุนที่เกิดขึ้น',f.actualAccruedCost],
+  function currentResults(r){
+    return '<dl class="report-profit-pair"><div><dt>กำไรคาดการณ์</dt><dd>'+resultFigure(r.forecastProfit,r.forecastMarginPercent)+'</dd></div>'+
+      '<div><dt>กำไรสุทธิ</dt><dd>'+resultFigure(r.netProfit,r.netMarginPercent)+'</dd></div></dl>';
+  }
+  function metrics(f,cash,r){
+    return '<dl>'+[['มูลค่างาน',r.contract],['ต้นทุนรวม',r.cost],['รับเงินจริง',r.received],['สัญญาสุทธิ',f.netContractValue],['ต้นทุนที่เกิดขึ้น',f.actualAccruedCost],
       ['ต้นทุนที่เหลือ',f.estimatedRemainingCost],['ต้นทุนเมื่อจบงาน',f.eac],
       ['ประกันที่แยกออก',f.guaranteePrincipal],['กระแสเงินสดสุทธิ',cash]].map(function(pair){
         return '<div><dt>'+pair[0]+'</dt><dd>'+forecastAmount(pair[1])+'</dd></div>';
@@ -9218,15 +9292,15 @@ function forecastReportView(selection){
     '<button type="button" data-act="forecastSave" data-v="xlsx">Excel</button>'+
     '<button type="button" data-act="forecastSave" data-v="csv">CSV</button>'+
     '<button type="button" data-act="forecastSave" data-v="print">พิมพ์ / PDF</button></div>';
-  var intro='<div class="forecast-intro"><h1>กำไรคาดการณ์เมื่อจบงาน</h1><p>'+esc(report.label)+' · '+forecastCoverage(t)+'<br><time>ออกเมื่อ '+esc(dstr(report.date))+'</time></p>';
-  if(report.scope!=='project')intro+='<div class="forecast-total"><b>กำไรรวมและอัตราถ่วงน้ำหนัก</b>'+outcome(t)+metrics(t,report.cash)+'</div>';
-  intro+='<p>อัตรากำไร = กำไรคาดการณ์ ÷ สัญญาสุทธิ × 100<br>ต้นทุนรวมยอดค้างจ่ายแล้ว แยกเงินประกันที่ขอคืนได้และค่าใช้จ่ายองค์กรออก</p>'+
+  var intro='<div class="forecast-intro"><h1>รายงานกำไรโครงการ</h1><p>'+esc(report.label)+' · '+forecastCoverage(t)+'<br><time>ออกเมื่อ '+esc(dstr(report.date))+'</time></p>';
+  if(report.scope!=='project')intro+='<div class="forecast-total">'+currentResults(report.current)+'<b>ประมาณการกำไรเมื่อจบงาน</b>'+outcome(t)+metrics(t,report.cash,report.current)+'</div>';
+  intro+='<p>กำไรคาดการณ์ = มูลค่างาน − ต้นทุนรวม · คิด % จากมูลค่างาน<br>กำไรสุทธิ = รับเงินจริง − ต้นทุนรวม · คิด % จากเงินรับจริง<br>อัตรากำไรเมื่อจบงาน = กำไรเมื่อจบงาน ÷ สัญญาสุทธิ × 100<br>ต้นทุนรวมยอดค้างจ่ายแล้ว แยกเงินประกันที่ขอคืนได้และค่าใช้จ่ายองค์กรออก</p>'+
     (t.complete<t.count?'<p class="missing">รอข้อมูลอีก '+(t.count-t.complete)+' โครงการ · ช่องที่เป็นขีดแสดงข้อมูลที่ยังขาด</p>':'')+'</div>';
   return '<section class="forecast-report" data-check="'+backupStateChecksum(report)+'">'+actions+intro+
     report.rows.map(function(r){
       var f=r.estimate;
-      return '<article><p>'+esc(r.status)+' · '+esc(marginStatus(f))+'</p><h2>'+esc(r.name)+'</h2>'+outcome(f)+
-        metrics(f,r.cash)+'<p>'+esc(targetDetail(f))+' · '+forecastBasisLabel(f)+'</p>'+
+      return '<article><p>'+esc(r.status)+' · '+esc(marginStatus(f))+'</p><h2>'+esc(r.name)+'</h2>'+currentResults(r.current)+'<b>ประมาณการกำไรเมื่อจบงาน</b>'+outcome(f)+
+        metrics(f,r.cash,r.current)+'<p>'+esc(targetDetail(f))+' · '+forecastBasisLabel(f)+'</p>'+
         '<p>ต้นทุนที่เหลือ · '+r.source+(f.asOf?' · ประเมิน '+esc(dstr(f.asOf)):' · ไม่มีวันที่ประเมิน')+'</p></article>';
     }).join('')+'</section>';
 }
@@ -9254,8 +9328,8 @@ function vPrint(){
   h+='<div class="pv"><h2 style="font-family:var(--display);margin:20px 0 2px;font-size:1.35rem">รายงานรายรับรายจ่าย</h2><div class="muted" style="font-size:.9rem">'+esc(pid?pname(pid):'ทุกโครงการ')+' &nbsp; พิมพ์เมื่อ '+dstr(today())+'</div>';
   if(pid){var pj=proj(pid);if(pj&&contractText(pj))h+='<div style="font-size:.9rem;margin-top:4px">'+esc(contractText(pj))+'</div>';}
   h+='<div class="grid4"><div><small>รายรับ (ก่อน VAT)</small><b class="in">'+fmt(i,true)+'</b></div><div><small>รายจ่าย (ก่อน VAT)</small><b class="out">'+fmt(o,true)+'</b></div><div><small>ส่วนต่างรายรับ/รายจ่ายที่บันทึก</small><b>'+fmt(i-o,true)+'</b></div><div><small>ค้างรับ / ค้างจ่าย</small><b>'+fmt(rv,true)+' / '+fmt(pv,true)+'</b></div></div>';
-  h+='<div class="sec"><h2>สรุปรายโครงการ</h2><div class="wrapx"><table><tr><th>โครงการ</th><th>มูลค่าสัญญา</th><th>งบ</th><th>รับเงินจริง</th><th>ต้นทุนรวมประกัน</th><th>กำไรคาดการณ์</th></tr>';
-  pr.forEach(function(p){var s=stats(p.id),m=financeMetrics(p.id),retInfo=p.retAmt?'<br><span class="muted">เงินประกันจ่ายแล้ว '+fmt(p.retAmt)+(p.retPaidDate?' · จ่าย '+dstr(p.retPaidDate):'')+(p.deliveryDate?' · ส่งมอบ '+dstr(p.deliveryDate):'')+(p.retDue?' · รับคืนได้ '+dstr(p.retDue):'')+'</span>':'';h+='<tr><td>'+esc(p.name)+(contractText(p)?'<br><span class="muted">'+esc(contractText(p))+'</span>':'')+retInfo+'</td><td class="num">'+fmt(m.contract,true)+'</td><td class="num">'+fmt(p.budget)+'</td><td class="num">'+fmt(s.recd,true)+'</td><td class="num">'+fmt(m.cost,true)+'</td><td class="num"><b>'+(m.completion===null?m.estimate.reason:fmt(m.completion,true)+'<br>'+marginText(m.forecastMarginPercent))+'</b></td></tr>';});
+  h+='<div class="sec"><h2>สรุปรายโครงการ</h2><div class="wrapx"><table><tr><th>โครงการ</th><th>มูลค่าสัญญา</th><th>งบ</th><th>รับเงินจริง</th><th>ต้นทุนรวมประกัน</th><th>กำไรคาดการณ์</th><th>กำไรสุทธิ</th><th>กำไรเมื่อจบงาน</th></tr>';
+  pr.forEach(function(p){var s=stats(p.id),m=financeMetrics(p.id),retInfo=p.retAmt?'<br><span class="muted">เงินประกันจ่ายแล้ว '+fmt(p.retAmt)+(p.retPaidDate?' · จ่าย '+dstr(p.retPaidDate):'')+(p.deliveryDate?' · ส่งมอบ '+dstr(p.deliveryDate):'')+(p.retDue?' · รับคืนได้ '+dstr(p.retDue):'')+'</span>':'';h+='<tr><td>'+esc(p.name)+(contractText(p)?'<br><span class="muted">'+esc(contractText(p))+'</span>':'')+retInfo+'</td><td class="num">'+fmt(m.contract,true)+'</td><td class="num">'+fmt(p.budget)+'</td><td class="num">'+fmt(s.recd,true)+'</td><td class="num">'+fmt(m.cost,true)+'</td><td class="num">'+resultFigure(m.forecastProfit,m.forecastMarginPercent)+'</td><td class="num">'+resultFigure(m.netProfit,m.netMarginPercent)+'</td><td class="num">'+(m.completion===null?m.estimate.reason:resultFigure(m.completion,m.estimate.forecastMarginPercent))+'</td></tr>';});
   h+='</table></div></div>';
   if(pid){var pboq=boqRows(pid),pbs=boqSummary(pid);if(pboq.length){h+='<div class="sec"><h2>BOQ เทียบต้นทุนจริง</h2><div class="muted" style="margin-bottom:8px">งบ BOQ '+fmt(pbs.budget)+' · ใช้จริง '+fmt(pbs.actual)+' · '+(pbs.variance>=0?'คงเหลือ ':'เกินงบ ')+fmt(Math.abs(pbs.variance))+'</div><div class="wrapx"><table><tr><th>รายการ</th><th>ปริมาณ</th><th>งบ</th><th>ใช้จริง</th><th>คงเหลือ/เกิน</th></tr>';pboq.forEach(function(x){var ba=boqAmount(x),aa=boqActual(x.id),vr=ba-aa;h+='<tr><td>'+esc(x.name)+'<br><span class="muted">'+esc(x.category||'')+'</span></td><td class="num">'+(+x.qty||0)+' '+esc(x.unit||'')+'</td><td class="num">'+fmt(ba)+'</td><td class="num">'+fmt(aa)+'</td><td class="num">'+(vr>=0?fmt(vr):'-'+fmt(Math.abs(vr)))+'</td></tr>';});h+='</table></div></div>';}}
   var cs=Object.keys(cat).sort(function(a,b){return cat[b]-cat[a];});
@@ -9878,8 +9952,8 @@ function sheetHtml(){
   }else if(sh.kind==='accountingAudit'){
     b='<h3>ประวัติการเปลี่ยนแปลง</h3><p class="muted">รายการที่ระบบบันทึกไว้ · ไม่แสดงผู้แก้ไขรายบุคคล</p>'+workspaceAuditListHtml(100)+'<button class="btn" data-act="accountingOpen">กลับ</button>';
   }else if(sh.kind==='accountingProjectCost'){
-    var pcPid=sh.pid||U.pid||(S.projects[0]&&S.projects[0].id)||'',pc=pcPid?projectCostAccounting(pcPid):null;
-    b='<h3>Project Cost Accounting</h3><div class="field"><label>โครงการ</label><select id="pcPid" data-f="pcPid">'+S.projects.map(function(p){return '<option value="'+p.id+'"'+(p.id===pcPid?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select></div>'+(pc?'<div class="acct-grid"><div><small>มูลค่าสัญญา</small><b>'+fmt(pc.contract)+'</b></div><div><small>BAC / งบต้นทุน</small><b>'+fmt(pc.bac)+'</b></div><div><small>Actual Cost</small><b>'+fmt(pc.actualCost)+'</b></div><div><small>Commitment/AP</small><b>'+fmt(pc.commitments)+'</b></div><div><small>วางบิล</small><b>'+fmt(pc.billed)+'</b></div><div><small>รับเงินจริง</small><b>'+fmt(pc.received)+'</b></div><div><small>ส่วนต่างก่อนงานที่เหลือ</small><b>'+fmt(pc.forecastProfit,true)+'</b></div><div><small>ส่วนต่าง (%)</small><b>'+Math.round(pc.forecastMargin*100)+'%</b></div><div><small>ต้นทุนที่เหลือ '+(pc.reviewed?'ตามประมาณการ':'อิงงบ')+'</small><b>'+fmt(pc.costToCompleteProxy,true)+'</b></div><div><small>ต้นทุนเมื่อจบงาน</small><b>'+fmt(pc.estimateAtCompletion,true)+'</b></div><div><small>กำไรปลายงาน</small><b>'+(pc.reviewed?fmt(pc.profitAtCompletion,true):pc.estimate.reason)+'</b></div><div><small>อัตรากำไรคาดการณ์</small><b>'+marginText(pc.estimate.forecastMarginPercent)+'</b></div><div><small>Cost Variance @ Completion</small><b class="'+(pc.costVarianceAtCompletion<0?'out':'in')+'">'+fmt(pc.costVarianceAtCompletion)+'</b></div><div><small>Budget Utilization</small><b>'+Math.round(pc.budgetUtilization*100)+'%</b></div></div><div class="sec"><div class="kv"><span>ต้นทุนผูก BOQ</span><span>'+fmt(pc.linkedActual)+'</span></div><div class="kv"><span>ต้นทุนยังไม่ผูก BOQ</span><span>'+fmt(pc.unlinkedActual)+'</span></div><div class="kv"><span>AR / AP</span><span>'+fmt(pc.ar)+' / '+fmt(pc.ap)+'</span></div><div class="kv"><span>WIP proxy (ต้นทุนที่ยังไม่ครอบคลุมด้วยยอดวางบิล)</span><span>'+fmt(pc.wipProxy)+'</span></div></div>':'<div class="empty">ยังไม่มีโครงการ</div>')+'<p class="muted">WIP proxy เป็นตัวชี้วัดเพื่อบริหาร ไม่ใช่การรับรู้ WIP ตามมาตรฐานบัญชีโดยอัตโนมัติ</p><button class="btn" data-act="accountingOpen">กลับ</button>';
+    var pcPid=sh.pid||U.pid||(S.projects[0]&&S.projects[0].id)||'',pc=pcPid?projectCostAccounting(pcPid):null,figures=pc&&projectProfitFigures(pc.contract,pc.actualCost,pc.received);
+    b='<h3>Project Cost Accounting</h3><div class="field"><label>โครงการ</label><select id="pcPid" data-f="pcPid">'+S.projects.map(function(p){return '<option value="'+p.id+'"'+(p.id===pcPid?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select></div>'+(pc?'<div class="acct-grid"><div><small>มูลค่าสัญญา</small><b>'+fmt(pc.contract)+'</b></div><div><small>BAC / งบต้นทุน</small><b>'+fmt(pc.bac)+'</b></div><div><small>Actual Cost</small><b>'+fmt(pc.actualCost)+'</b></div><div><small>Commitment/AP</small><b>'+fmt(pc.commitments)+'</b></div><div><small>วางบิล</small><b>'+fmt(pc.billed)+'</b></div><div><small>รับเงินจริง</small><b>'+fmt(pc.received)+'</b></div><div><small>กำไรสุทธิ</small>'+resultFigure(figures.netProfit,figures.netMarginPercent)+'</div><div><small>กำไรคาดการณ์</small>'+resultFigure(figures.forecastProfit,figures.forecastMarginPercent)+'</div><div><small>ต้นทุนที่เหลือ '+(pc.reviewed?'ตามประมาณการ':'อิงงบ')+'</small><b>'+fmt(pc.costToCompleteProxy,true)+'</b></div><div><small>ต้นทุนเมื่อจบงาน</small><b>'+fmt(pc.estimateAtCompletion,true)+'</b></div><div><small>กำไรปลายงาน</small><b>'+(pc.reviewed?fmt(pc.profitAtCompletion,true):pc.estimate.reason)+'</b></div><div><small>อัตรากำไรเมื่อจบงาน</small><b>'+marginText(pc.estimate.forecastMarginPercent)+'</b></div><div><small>Cost Variance @ Completion</small><b class="'+(pc.costVarianceAtCompletion<0?'out':'in')+'">'+fmt(pc.costVarianceAtCompletion)+'</b></div><div><small>Budget Utilization</small><b>'+Math.round(pc.budgetUtilization*100)+'%</b></div></div><div class="sec"><div class="kv"><span>ต้นทุนผูก BOQ</span><span>'+fmt(pc.linkedActual)+'</span></div><div class="kv"><span>ต้นทุนยังไม่ผูก BOQ</span><span>'+fmt(pc.unlinkedActual)+'</span></div><div class="kv"><span>AR / AP</span><span>'+fmt(pc.ar)+' / '+fmt(pc.ap)+'</span></div><div class="kv"><span>WIP proxy (ต้นทุนที่ยังไม่ครอบคลุมด้วยยอดวางบิล)</span><span>'+fmt(pc.wipProxy)+'</span></div></div>':'<div class="empty">ยังไม่มีโครงการ</div>')+'<p class="muted">WIP proxy เป็นตัวชี้วัดเพื่อบริหาร ไม่ใช่การรับรู้ WIP ตามมาตรฐานบัญชีโดยอัตโนมัติ</p><button class="btn" data-act="accountingOpen">กลับ</button>';
   }else if(sh.kind==='accountingControl2'){
     var c20=accountingControl2('',U.month||today().slice(0,7));
     b='<h3>Accounting Control Center 2.0</h3><p class="muted">ตรวจ Journal, Bank, Billing/Receipt, Tax metadata, AP due date, BOQ link และรายการซ้ำ</p>'+(c20.issues.length?'<div class="acct-table">'+c20.issues.map(function(x){return '<div class="kv"><span>'+esc(x.text)+'</span><b class="'+(x.level==='critical'||x.level==='urgent'?'out':'')+'">'+esc(x.level)+'</b></div>';}).join('')+'</div>':'<div class="empty">ไม่พบความผิดปกติจากกฎที่เปิดใช้งาน</div>')+'<div class="kv"><span>Trial Balance</span><b class="'+(c20.trial.ok?'in':'out')+'">'+(c20.trial.ok?'สมดุล':'ต่าง '+fmt(c20.trial.difference))+'</b></div><div class="kv"><span>Exact duplicate groups</span><b>'+c20.duplicates.length+'</b></div><button class="btn" data-act="accountingOpen">กลับ</button>';
