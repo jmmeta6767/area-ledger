@@ -29,6 +29,7 @@ async function fixture(page,view,count){
 }
 (async()=>{
  cp.execFileSync(process.execPath,['tests/ledger-primary-store-browser.cjs'],{stdio:'inherit'});
+ cp.execFileSync(process.execPath,['tests/home-balances.cjs'],{stdio:'inherit'});
  const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{})});
  const evidence=[];
  try{

@@ -598,6 +598,54 @@ reset();test('v477 books fold retains journal chart GL TB and statements actions
 reset();test('v478 tax and document fold retains reconciliation register flow and audit actions',()=>{c.U.sheet={kind:'accounting'};const out=c.sheetHtml();for(const a of ['accountingTaxReconcile','accountingTaxRegister','accountingDocumentFlow','accountingAudit'])assert(out.includes('data-act="'+a+'"'));assert(out.includes('ภาษีและเอกสาร'))});
 reset();test('v479 project management fold retains cost control executive and export actions',()=>{c.U.sheet={kind:'accounting'};const out=c.sheetHtml();for(const a of ['accountingProjectCost','accountingControl2','accountingReport','accountingExport'])assert(out.includes('data-act="'+a+'"'));assert(out.includes('โครงการและบริหาร'))});
 reset();test('v480 accounting control focus preserves close and bank logic Cloudflare runtime and frozen storage',()=>{assert(code.includes("APP_RELEASE=800"));assert(code.includes("sw.js?v=800"));assert(code.includes("if(a==='periodClose')"));assert(code.includes("if(a==='periodReopen')"));assert(code.includes("if(a==='bankReconcile')"));assert.equal(c.KEY,'site-ledger-v1');assert.equal(c.IDB_NAME,'site-ledger-db');const legacy=fs.readFileSync('index.html','utf8');assert(legacy.includes('LEGACY RECOVERY ONLY'));assert(!legacy.includes('APP_RELEASE='));assert(fs.readFileSync('gateway/public/sw.js','utf8').includes('site-ledger-v800-business-stable-1-source-candidate'))});
+reset();test('home groups owner settlement amounts above project indicators and keeps true pending values',()=>{
+  c.U.homePid='p';c.U.homeFilter='pend';
+  c.S.tx=[
+    {id:'partial',pid:'p',type:'out',amount:50000,cat:'ค่าแรง',paid:false,date:c.today(),payments:[{amount:30000,date:c.today()}]},
+    {id:'cent',pid:'p',type:'in',amount:100,paid:true,cat:'งวดงาน',date:c.today(),payments:[{amount:99.99,date:c.today()}]},
+    {id:'old',pid:'p',type:'out',amount:40,paid:false,cat:'ค่าแรง',date:c.today(),payments:[{amount:40,date:c.today()}]},
+    {id:'outside',pid:'q',type:'out',amount:5000,date:c.today(),cat:'ค่าของ'}
+  ];
+  const before=JSON.stringify(c.S),page=c.vHome();
+  assert(page.indexOf('home-balances')<page.indexOf('ledger-snapshot'));
+  assert.match(page,/class="balance-line payable[^"]*"><small>ค้างจ่าย<\/small><b>฿20,000\.00/);
+  assert.match(page,/class="balance-line receivable"><small>ค้างรับ<\/small><b>฿0\.01/);
+  const recent=page.slice(page.indexOf('feed-result-summary'));
+  assert.match(recent,/ค้างจ่าย ฿20,000\.00/);assert.match(recent,/ค้างรับ ฿0\.01/);
+  assert(!recent.includes('50,000'));assert(!recent.includes('data-id="old"'));assert(!recent.includes('data-id="outside"'));
+  assert.equal(JSON.stringify(c.S),before);c.U.homeFilter='all';
+});
+reset();test('actual, pending and fully settled lists separate partial cash from face amounts and preserve withholding',()=>{
+  const common={pid:'p',type:'out',cat:'ค่าแรง',date:c.today(),paid:false};
+  c.S.tx=[{...common,id:'partial',amount:50000,payments:[{amount:30000,date:c.today()}]},
+    {...common,id:'withheld',amount:1000,wht:true,whtRate:3,paid:true},
+    {...common,id:'unpaid',amount:400.01},{...common,id:'other',pid:'q',paid:true,amount:1500}];
+  const before=JSON.stringify(c.S);
+  c.U.filter={type:'out',pid:'p',status:'payments'};
+  const cash=c.vList();
+  assert(cash.includes('id="listCount">2'));assert(cash.includes('id="listOutTotal" class="out">฿30,970.00'));
+  assert(cash.includes('data-list-value="970"'));assert(cash.includes('data-list-value="30000"'));
+  assert(cash.includes('จ่ายบางส่วน'));assert(!cash.includes('data-id="unpaid"'));
+  c.U.filter.status='pending';
+  const due=c.vList();
+  assert(due.includes('id="listOutTotal" class="out">฿20,400.01'));
+  assert(due.includes('ค่าแรง · 2 รายการ</small><b>฿20,400.01'));
+  c.U.filter.status='paid';
+  const settled=c.vList();assert(settled.includes('id="listCount">1'));assert(settled.includes('data-list-value="1000"'));
+  assert.equal(JSON.stringify(c.S),before);
+});
+reset();test('home recent action discards a stale search and keeps the selected project, including all projects',()=>{
+  const orig=c.go,calls=[];
+  try{
+    c.go=(view,next)=>calls.push([view,next]);
+    c.U.view='home';c.U.homePid='q';c.U.homeFilter='pend';
+    const recent=()=>c.directAction({getAttribute:key=>({'data-act':'openList','data-v':'recent'})[key]});
+    recent();c.U.homePid='__all';c.U.homeFilter='in';recent();
+    assert.deepEqual(calls.map(([view,{filter:f}])=>[view,f.type,f.pid,f.status,f.auditCat,f.q]),
+      [['list','all','q','pending','',''],['list','in','','all','','']]);
+    assert.equal(storage.has(c.KEY),false);
+  }finally{c.go=orig;c.U.homePid='p';c.U.homeFilter='all';}
+});
 reset();test('v481 dashboard focuses on two outgoing status cards only',()=>{c.S.tx=[{id:'i1',pid:'p',type:'in',amount:1000,date:c.today(),paid:true,pay:'transfer',cat:'งวดงาน'},{id:'i2',pid:'p',type:'in',amount:200,date:c.today(),paid:false,due:c.addDays(7),cat:'งวดงาน'},{id:'o1',pid:'p',type:'out',amount:300,date:c.today(),paid:true,pay:'transfer',cat:'ค่าของ'},{id:'o2',pid:'p',type:'out',amount:150,date:c.today(),paid:false,due:c.addDays(7),cat:'ค่าของ'}];c.U.homePid='p';const out=c.vHome();assert(out.includes('จ่ายแล้ว'));assert(out.includes('ค้างจ่าย'));assert(out.includes('data-act="homePaid" data-v="out"'));assert(out.includes('data-act="homePending" data-v="out"'));assert(!out.includes('<span>รับเงินแล้ว</span>'));assert(!out.includes('<span>ค้างรับ</span>'))});
 reset();test('v481 dashboard expense drill-down separates paid and pending outgoing filters',()=>{assert(code.includes("a==='homePaid'"));assert(code.includes("status:'paid'"));assert(code.includes("a==='homePending'"));assert(code.includes("status:'pending'"));assert(c.vHome.toString().includes('data-act="homePaid" data-v="out"'));assert(c.vHome.toString().includes('data-act="homePending" data-v="out"'))});
 reset();test('v481 partial-recovery notice is removed from dashboard while recovery tools remain',()=>{c.S.recoveryNote='fallback ท่าศาลา';c.U.homePid='p';const out=c.vHome();assert(!out.includes('ข้อมูล Cloudflare ชุดนี้เป็นข้อมูลกู้คืนบางส่วน'));assert(!out.includes('นำเข้าไฟล์ข้อมูลเดิม'));assert(code.includes("a==='restoreOpen'"));assert(code.includes("a==='backup'"))});
