@@ -742,16 +742,6 @@ Shared screen interaction contract across ledger workspaces. */
   .google-sync-scope .sheet-scope-grid button:disabled {opacity:.6}
   .google-sync-scope details summary {padding:10px 0;min-height:44px;cursor:pointer}
   .google-sync-scope details li {overflow-wrap:anywhere}
-  .ledger-snapshot .ledger-ar {display:grid; gap:4px; width:100%; background:none; color:inherit;
-    text-align:left; padding:0; margin:0; font:inherit; border:none; min-height:48px}
-  .ledger-snapshot .ledger-ar small {color:#13715f;font-weight:700}
-  body[data-view] #workspace-main .ledger-snapshot .ledger-ar>span {
-    font-size:13px!important; line-height:1.5!important; color:#35465f!important; opacity:1!important
-  }
-  :root[data-theme="dark"] body[data-view] #workspace-main .ledger-snapshot .ledger-ar>span {
-    color:#dbeaff!important
-  }
-  .ledger-snapshot .ledger-ar b {font-variant-numeric:tabular-nums;font-size:clamp(16px,4.3vw,24px)}
   body[data-view] #workspace-main .ledger-snapshot>div b {font-variant-numeric:tabular-nums;letter-spacing:-.025em;font-size:clamp(15px,4.35vw,24px)!important}
   .ledger-estimate>div:nth-child(2) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}
   .ledger-estimate span,.ledger-estimate small {display:block;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
@@ -977,4 +967,94 @@ Shared screen interaction contract across ledger workspaces. */
   .restore-diff summary {cursor:pointer;padding:12px 0;min-height:46px;font-weight:600}
   #app .restore-diff button.btn {min-width:0;width:100%;white-space:normal;min-height:46px;height:auto}
   #restoreFileStatus {overflow-wrap:anywhere;line-height:1.6}
+}
+
+/* Keep the selected project's settlement actions together above the charts. */
+@media screen {
+  #workspace-main .home-balances {
+    --line-item:#dce5ef;--balance-muted:#4e637b;--balance-link:#195996;
+    --balance-surface:#fff;--balance-soft:#f1f6fc;
+    margin:12px 0 16px; border-radius:16px; border:1px solid var(--line-item);
+    background:var(--balance-surface); color:#142f4b; overflow:hidden; font-variant-numeric:tabular-nums;
+  }
+  :root[data-theme="dark"] #workspace-main .home-balances {
+    --line-item:#374e65;--balance-muted:#bdcfe2;--balance-link:#acd5ff;
+    --balance-surface:#14273b;--balance-soft:#1f364e;color:#edf5ff;
+  }
+  .home-balances header {display:flex;align-items:baseline;justify-content:space-between;gap:2px 12px;
+    flex-wrap:wrap;background:var(--balance-soft);padding:10px 14px;font-size:16px}
+  .home-balances header span {font-size:13px;color:var(--balance-muted)}
+  #workspace-main .home-balances .expense-status-grid {gap:0}
+  #workspace-main .home-balances button {
+    display:flex;align-items:center;text-align:left;min-width:0;width:100%;min-height:58px;margin:0;
+    padding:9px 14px;background:none;color:inherit;border:0;border-top:1px solid var(--line-item);
+    box-shadow:none;border-radius:0!important;font:inherit;gap:10px;
+  }
+  #workspace-main .home-balances button:active {background:var(--balance-soft)}
+  .home-balances button>span:last-child {color:var(--balance-link);font-size:22px}
+  .home-balances :is(button,summary):focus-visible {outline:3px solid var(--balance-link);outline-offset:-4px}
+  #workspace-main .home-balances .balance-line {
+    display:grid;flex:1;min-width:0;align-items:center;column-gap:8px;line-height:1.4;
+    grid-template-columns:minmax(0,1fr) auto;
+  }
+  #workspace-main .balance-line small {font-size:14px;font-weight:650;color:inherit;line-height:1.4}
+  #workspace-main .balance-line em {grid-column:1;margin:0;color:var(--balance-muted);font-size:12px;
+    line-height:1.45;font-style:normal;overflow-wrap:anywhere}
+  #workspace-main .balance-line b {grid-area:1/2/3/3;font-size:clamp(15px,4.3vw,20px)!important;letter-spacing:-.02em;
+    color:inherit;line-height:1.5;margin:0;white-space:nowrap;text-align:right}
+  :root:not([data-theme="dark"]) #workspace-main .receivable b {color:#086954}
+  :root:not([data-theme="dark"]) #workspace-main .payable b {color:#ac3c1a}
+  :root[data-theme="dark"] #workspace-main .receivable b {color:#79e3cc}
+  :root[data-theme="dark"] #workspace-main .payable b {color:#ffb89a}
+  .home-balances .balance-guide {border-top:1px solid var(--line-item);padding:0 14px}
+  .balance-guide summary {min-height:44px;line-height:1.5;padding:12px 0;cursor:pointer;font-size:13px;color:var(--balance-link)}
+  .balance-guide p {font-size:14px;line-height:1.55;margin:0 0 12px;color:var(--balance-muted)}
+  .home-section-title {margin:20px 0 8px;font-size:17px;line-height:1.45}
+  #workspace-main .ledger-snapshot.project-finance-kpis {gap:8px!important;margin:0 0 10px}
+  #workspace-main .ledger-snapshot.project-finance-kpis>div {padding:12px!important;text-align:left}
+  #workspace-main .ledger-snapshot.project-finance-kpis>div>span {font-size:12px!important}
+  #workspace-main .feed-result-summary {
+    display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin:6px 0 10px;
+    padding:0 4px;line-height:1.5;font-size:14px;font-variant-numeric:tabular-nums;
+  }
+  .feed-result-summary small {width:100%;font-size:13px}
+  #workspace-main .mgh {flex-wrap:wrap;align-items:center;gap:4px 8px}
+  #workspace-main .mgh b span,.mamt small {display:block}
+  #workspace-main .mamt small {font-size:12px;font-weight:500}
+  #workspace-main .list-status-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  #workspace-main .list-status-tabs button {min-width:0;padding-inline:3px!important;min-height:44px;font-size:14px!important}
+  #workspace-main .list-basis {margin:6px 2px 12px;font-size:14px;line-height:1.6}
+  #workspace-main .list-command-summary b {font-variant-numeric:tabular-nums}
+  @media(min-width:961px){
+    .home-balances button:nth-child(2n) {border-left:1px solid var(--line-item)!important}
+  }
+  @media(max-width:500px){
+    #workspace-main .ledger-cash .ledger-pair {display:flex;flex-wrap:wrap;gap:8px}
+    #workspace-main .ledger-cash .ledger-pair>* {flex:1 0 max-content}
+    #workspace-main .ledger-cash .ledger-pair>span>b {font-size:clamp(14px,4vw,18px);white-space:nowrap}
+    #workspace-main .list-command-summary {display:flex;flex-wrap:wrap}
+    #workspace-main .list-command-summary>span {flex:1 0 max-content}
+    #workspace-main .list-command-summary>span:first-child {flex-basis:100%}
+    #workspace-main .list-results .tx-modern>.r {flex-wrap:wrap;gap:6px}
+    #workspace-main .list-results .tx-modern>.r>.num {white-space:nowrap!important}
+  }
+  @media(max-width:370px){
+    #workspace-main .list-status-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #workspace-main .ledger-snapshot.project-finance-kpis>div {
+      display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;align-items:start;
+    }
+    #workspace-main .ledger-snapshot>div>b {grid-area:1/2/3/3;text-align:right;margin:0}
+    #workspace-main .ledger-snapshot .profit-rate {margin-left:auto}
+  }
+}
+@media screen {
+  #workspace-main .urgent-copy b {font-size:14px;line-height:1.4}
+  #workspace-main .urgent-copy small {font-size:13px;line-height:1.5;white-space:normal;overflow-wrap:anywhere;color:#4e5361}
+  #workspace-main .list-filter-fold summary small {font-size:13px;overflow-wrap:anywhere;line-height:1.5}
+  #workspace-main .project-export-bar :is(b,button) {font-size:14px!important}
+  #workspace-main .project-export-bar small {font-size:12px!important}
+  #workspace-main .list-results .tx-modern .r .num {font-size:16px!important}
+  #workspace-main .list-results .tx-modern .tag {font-size:12px!important}
+  #workspace-main .mgroup .mtext .tx-kind {font-size:12px!important}
+  #workspace-main .list-results .tx-modern .tx-project-name {font-size:12px!important}
 }
