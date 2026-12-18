@@ -3892,6 +3892,34 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
 @media(hover:hover){body[data-view] :is(.docs-kind-grid,.docs-quick-create,.proc-grid)>button:hover{border-color:var(--page-accent)!important;box-shadow:0 5px 14px #213B5B18!important}}
 }
 
+.profit-insight-trigger{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:48px;width:100%;background:var(--m-card,#fff);color:inherit;text-align:left;font:inherit;font-weight:700;padding:12px 14px;margin:10px 0 14px;border:1px solid var(--line);border-radius:16px;cursor:pointer}
+.profit-insight-trigger span:first-child{flex:1 1 auto}
+.profit-insight-trigger small{display:block;font-size:.8rem;font-weight:500;color:var(--muted);margin-top:1px}
+.profit-insight-trigger span:last-child{font-size:1.4rem}
+.pi-warn{font-size:.8rem;color:#903613;background:#fff0d9;border-radius:7px;padding:3px 7px;font-weight:650;display:inline-block}
+.profit-insights{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.5}
+.profit-insights h4{margin:18px 0 4px;font-size:1rem}
+.profit-insights p{font-size:.84rem;color:var(--muted);margin:6px 0 10px}
+.profit-insights .pi-overview{padding:13px 15px;border-radius:15px;background:#ebf4fd;color:#143c60}
+.profit-insights .pi-overview>span{font-size:.87rem}
+.profit-insights .pi-pair{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 10px;justify-content:space-between;padding:4px 0}
+.profit-insights .pi-pair>span{flex:1 1 7em;min-width:0}
+.profit-insights .pi-pair>:is(strong,b){margin-left:auto;max-width:100%;text-align:right}
+.profit-insights .profit-rate{display:block;font-size:.8rem}
+.profit-insights summary{cursor:pointer;min-height:46px;padding:8px 0;list-style:none;font-weight:650}
+.profit-insights summary::-webkit-details-marker{display:none}
+.profit-insights summary .pi-pair>span:before{content:'›';display:inline-block;margin-right:9px;color:var(--muted)}
+.profit-insights details[open]>summary .pi-pair>span:before{transform:rotate(90deg)}
+.profit-insights details{border-top:1px solid var(--line);padding:0 2px 5px}
+.profit-insights .pi-track{height:9px;border-radius:6px;overflow:hidden;background:#dbe5ee;display:block;position:relative;margin:2px 0 5px}
+.profit-insights .pi-track:after{content:'';position:absolute;inset:0 auto 0 50%;width:1px;background:#415773}
+.profit-insights .pi-track i{position:absolute;height:100%;background:#09745d;left:50%}
+.profit-insights .pi-track i.out{background:#b34428;left:auto;right:50%}
+.profit-insights .pi-month{padding:7px 0 6px 12px;border-top:1px dashed var(--line)}
+.profit-insights .pi-values{font-size:.85rem;color:var(--muted);margin-bottom:5px}
+.profit-insights .pi-values .pi-pair{padding:1px 0}
+.profit-insights .btn{margin-top:14px;width:100%;min-height:46px}
+:root[data-theme="dark"] .profit-insights .pi-overview{background:#123554;color:#edf6ff}
 /* A4 forecast preview and print share the same content and order. */
 .forecast-report{max-width:860px;margin:0 auto;padding:12px 0 24px;color:#193756;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .profit-amount{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;white-space:normal}
@@ -5469,18 +5497,20 @@ function guaranteeDueFromDelivery(g){
   return /ประกันสัญญา|ประกันผลงาน|เงินหัก\s*10%/.test(type)?addYearsIso(p.deliveryDate,2):'';
 }
 function guaranteeEffectiveDueDate(g){return g&&g.dueDate?(validIsoDate(g.dueDate)?g.dueDate:''):guaranteeDueFromDelivery(g);}
-function projectCostWithGuarantees(pid,projectStats){
+function projectCostWithGuarantees(pid,projectStats,onUnbooked){
   var st=projectStats||stats(pid),pending=0,booked=0,extra=0,count=0,seen={},rows=(S.guarantees||[]).filter(function(g){return g.pid===pid&&guaranteeCostEligible(g);});
   rows.forEach(function(g){
     var amount=Math.max(0,+g.amount||0);if(!amount)return;pending+=amount;count++;
     var t=guaranteeExpenseTx(g),covered=0;
     if(t&&!seen[t.id]){seen[t.id]=1;covered=Math.min(amount,Math.max(0,base(t)));booked+=covered;}
-    extra+=Math.max(0,amount-covered);
+    var amountDue=Math.max(0,amount-covered);extra+=amountDue;
+    if(onUnbooked&&amountDue)onUnbooked(g.paidDate,amountDue);
   });
   var p=proj(pid),hasLegacy=(S.guarantees||[]).some(function(g){return g.pid===pid&&g.legacyPid;});
   if(p&&!hasLegacy&&(+p.retAmt||0)>0&&!p.retRecv){
     var a=Math.max(0,+p.retAmt||0),lt=(S.tx||[]).find(function(t){return t.pid===pid&&t.type==='out'&&(t.id==='guarantee-expense-'+pid||(t.cat==='ค่าประกัน/ค่างาน'&&(t.sub||'').trim()==='ประกันสัญญา'));}),covered=lt?Math.min(a,Math.max(0,base(lt))):0;
-    pending+=a;booked+=covered;extra+=Math.max(0,a-covered);count++;
+    pending+=a;booked+=covered;var legacyDue=Math.max(0,a-covered);extra+=legacyDue;count++;
+    if(onUnbooked&&legacyDue)onUnbooked(p.retPaidDate,legacyDue);
   }
   return {bookedExpense:st.outB,pendingGuarantee:pending,pendingGuaranteeBooked:booked,pendingGuaranteeAdd:extra,total:st.outB+extra,count:count};
 }
@@ -5674,10 +5704,139 @@ function resultFigure(v,pct){
   return '<b class="profit-amount '+resultTone(v)+'">'+fmt(v,true)+
     ' <span class="profit-rate">'+resultPercent(pct)+'</span></b>';
 }
+// Keep the home view cheap. Full payment histories are only read when the owner opens the sheet.
+function dashboardBudgets(rows){
+  var budgets=new Map();
+  (S.boq||[]).forEach(function(x){budgets.set(x.pid,(budgets.get(x.pid)||0)+boqAmount(x));});
+  return rows.map(function(row){
+    var p=row.project,r=row.current,boq=budgets.get(p.id)||0;
+    var budget=Math.round((boq>0?boq:Math.max(0,+p.budget||0))*100);
+    return {project:p,current:r,budget:budget/100,source:boq>0?'BOQ':'งบโครงการ',
+      over:budget?Math.max(0,Math.round(r.cost*100)-budget)/100:0};
+  });
+}
+function costShareFigure(r){
+  return '<b class="profit-amount out">'+fmt(r.cost,true)+' <span class="profit-rate">'+costShareText(r)+' ของมูลค่างาน</span></b>';
+}
+function costShareText(r){return r.contract>0?marginText(r.cost*100/r.contract):'—';}
+function insightButton(rows){
+  if(S.role!=='owner'||!rows.length)return '';
+  var count=dashboardBudgets(rows).filter(function(row){return row.over>0;}).length;
+  return '<button type="button" class="profit-insight-trigger" data-act="profitInsights" aria-haspopup="dialog">'+
+    '<span>วิเคราะห์กำไร<small>รายโครงการ · รายเดือน · รายปี</small></span>'+
+    (count?'<strong class="pi-warn">เกินงบ '+count+' โครงการ</strong>':'')+'<span aria-hidden="true">›</span></button>';
+}
+// A withholding credit settles part of an invoice even though cash received is net.
+// Only job advances and instalments reduce the contract. Other receipts still affect net profit.
+function contractPaymentCredit(t){
+  if(t.type!=='in'||!['มัดจำ','งวดงาน','รับเงินค่างวดงาน'].includes(t.cat))return 0;
+  var payable=net(t),paid=txPaidNet(t);
+  return payable>0?Math.round(t.amount*100*Math.min(1,paid/payable)):0;
+}
+function profitInsightData(scope,pid){
+  var projects=forecastSelection(scope,pid);
+  if(!projects.length)return null;
+  var grouped=new Map(),periods=new Map(),outstanding=0,extra=0,missing=0;
+  projects.forEach(function(p){grouped.set(p.id,[]);});
+  S.tx.forEach(function(t){if(grouped.has(t.pid))grouped.get(t.pid).push(t);});
+  var rows=projects.map(function(p){
+    var months=new Map(),contractPaid=0,st={outB:0,recd:0};
+    function add(date,field,amount){
+      if(!amount)return;
+      var k=validIsoDate(date)?periodKey(date):'';
+      if(!months.has(k))months.set(k,{cost:0,received:0});
+      months.get(k)[field]+=amount;
+    }
+    grouped.get(p.id).forEach(function(t){
+      if(t.type==='out'){
+        var amount=base(t);st.outB+=amount;add(t.date,'cost',amount);return;
+      }
+      if(t.type!=='in')return;
+      var remaining=txPaidNet(t),parts=txPayments(t);
+      st.recd+=remaining;contractPaid+=contractPaymentCredit(t);
+      if(!parts.length){add(t.date,'received',remaining);return;}
+      parts.forEach(function(part){
+        var partPaid=Math.min(remaining,Math.max(0,+part.amount||0));
+        add(part.date,'received',partPaid);remaining-=partPaid;
+      });
+    });
+    var costs=projectCostWithGuarantees(p.id,st,function(date,unbooked){add(date,'cost',unbooked);});
+    var r=projectProfitFigures(approvedContractValue(p.id,p),costs.total,st.recd);
+    var due=r.contract>0?Math.round(r.contract*100)-contractPaid:null;
+    if(due===null)missing++;else{outstanding+=Math.max(due,0);extra+=Math.max(-due,0);}
+    // Allocate fractions of satang across months so the last period reconciles to the project cards.
+    var keys=Array.from(months.keys()).sort(),running={cost:0,received:0},posted={cost:0,received:0};
+    keys.forEach(function(k,index){
+      if(!periods.has(k))periods.set(k,{cost:0,received:0});
+      ['cost','received'].forEach(function(field){
+        running[field]+=months.get(k)[field];
+        var cents=Math.round(100*(index===keys.length-1?r[field]:running[field]));
+        periods.get(k)[field]+=cents-posted[field];posted[field]=cents;
+      });
+    });
+    return {project:p,current:r,due:due};
+  });
+  var details=dashboardBudgets(rows);
+  details.forEach(function(row,i){row.due=rows[i].due===null?null:rows[i].due/100;});
+  var years=new Map();
+  Array.from(periods.keys()).sort().reverse().forEach(function(key){
+    var year=key.slice(0,4),bucket=periods.get(key);
+    if(!years.has(year))years.set(year,{year:year,received:0,cost:0,months:[]});
+    var y=years.get(year);y.cost+=bucket.cost;y.received+=bucket.received;
+    y.months.push({key:key,figures:projectProfitFigures(0,bucket.cost/100,bucket.received/100)});
+  });
+  var annual=Array.from(years.values()).map(function(y){
+    return {year:y.year,figures:projectProfitFigures(0,y.cost/100,y.received/100),months:y.months};
+  });
+  return {rows:details,summary:totalProfitFigures(rows.map(function(row){return row.current;})),
+    missing:missing,due:missing===rows.length?null:outstanding/100,extra:extra/100,years:annual};
+}
+function profitInsightSheet(sh){
+  var model=profitInsightData(sh.scope,sh.pid);
+  if(!model)return '<h3>ไม่พบโครงการหรือไม่มีสิทธิ์ดูรายงาน</h3><button class="btn" data-act="closeSheet">ปิด</button>';
+  var rows=model.rows,r=model.summary;
+  var scale=rows.reduce(function(max,row){return Math.max(max,Math.abs(row.current.netProfit));},1);
+  function pair(label,value){return '<div class="pi-pair"><span>'+label+'</span><strong>'+value+'</strong></div>';}
+  function periodValues(x){
+    return '<div class="pi-values">'+pair('รับจริง',fmt(x.received,true))+pair('ต้นทุน',fmt(x.cost,true))+'</div>';
+  }
+  function dueText(due){return due===null?'—':fmt(Math.abs(due),true);}
+  function project(row){
+    var figures=row.current,netAmount=figures.netProfit,tone=resultTone(netAmount);
+    var bar=Math.abs(netAmount)/scale*50;
+    return '<details class="pi-project"><summary><span class="pi-pair"><span>'+esc(row.project.name||'ไม่ระบุชื่อ')+'</span>'+
+      resultFigure(netAmount,figures.netMarginPercent)+'</span><span class="pi-track" aria-hidden="true"><i class="'+tone+'" style="width:'+bar.toFixed(3)+'%"></i></span>'+
+      (row.over?'<span class="pi-warn">เกินงบ '+fmt(row.over,true)+'</span>':'')+'</summary>'+
+      pair('มูลค่างาน',fmt(figures.contract,true))+pair('รับเงินจริง',fmt(figures.received,true))+
+      pair('ต้นทุนรวม',fmt(figures.cost,true))+pair('ต้นทุนต่อมูลค่างาน',costShareText(figures))+
+      pair(row.source,row.budget?fmt(row.budget,true):'ยังไม่ระบุ')+
+      pair('กำไรคาดการณ์',fmt(figures.forecastProfit,true))+
+      pair(row.due<0?'รับเกินสัญญา':'เหลือรับตามสัญญา',dueText(row.due))+'</details>';
+  }
+  function year(y){
+    if(!y.year)return '<div class="pi-undated">'+pair('ไม่ระบุวันที่',resultFigure(y.figures.netProfit,y.figures.netMarginPercent))+periodValues(y.figures)+'</div>';
+    return '<details class="pi-year"><summary><span class="pi-pair"><span>ปี '+(+y.year+543)+'</span>'+
+      resultFigure(y.figures.netProfit,y.figures.netMarginPercent)+'</span></summary>'+periodValues(y.figures)+
+      y.months.map(function(m){return '<div class="pi-month">'+pair(esc(mstr(m.key)),resultFigure(m.figures.netProfit,m.figures.netMarginPercent))+
+        periodValues(m.figures)+'</div>';}).join('')+'</details>';
+  }
+  return '<h3>วิเคราะห์กำไร</h3><section class="profit-insights">'+
+    '<div class="pi-overview"><span>'+esc(sh.scope==='project'?rows[0].project.name:'รวม '+rows.length+' โครงการ')+'</span>'+
+    pair('กำไรสุทธิ',resultFigure(r.netProfit,r.netMarginPercent))+
+    pair('ต้นทุนต่อมูลค่างาน',costShareText(r))+pair('เหลือรับตามสัญญา',dueText(model.due))+
+    (model.extra?pair('รับเกินสัญญา',fmt(model.extra,true)):'')+
+    (model.missing?'<small>ยอดเหลือรับเว้น '+model.missing+' โครงการที่ไม่มีมูลค่างาน</small>':'')+'</div>'+
+    '<p>ยอดเหลือรับหักเงินมัดจำและค่างวดที่รับแล้ว รวมส่วนที่หัก ณ ที่จ่าย แยกเงินประกันคืนและรายได้อื่นออก ยอดนี้รวมงานที่ยังไม่วางบิล</p>'+
+    '<h4>กำไรสุทธิรายโครงการ</h4><p>ซ้ายขาดทุน · ขวากำไร · แตะชื่อดูงบและยอดเหลือรับ</p>'+
+    rows.slice().sort(function(a,b){return b.over-a.over||a.current.netProfit-b.current.netProfit;}).map(project).join('')+
+    '<h4>กำไรสุทธิรายปีและรายเดือน</h4><p>แตะปีเพื่อดูเดือนที่มีรายการ ใช้วันที่รับเงินจริงและวันที่บันทึกต้นทุน รวมค้างจ่ายและประกันที่ยังรอคืนตามสถานะปัจจุบัน</p>'+
+    (model.years.length?model.years.map(year).join(''):'<p>ยังไม่มีรายการรับเงินหรือต้นทุน</p>')+
+    '<button type="button" class="btn" data-act="closeSheet">ปิด</button></section>';
+}
 function homeFinancialCards(r,receivable,count){
   return '<section class="project-finance-kpis ledger-snapshot" aria-label="สรุปการเงินโครงการ">'+
     '<div><small>มูลค่างาน</small><b>'+fmt(r.contract,true)+'</b><span>รวมงานเพิ่มลดที่อนุมัติ</span></div>'+
-    '<div><small>ต้นทุนรวม</small><b class="out">'+fmt(r.cost,true)+'</b><span>รวมค้างจ่ายและประกันรอคืน</span></div>'+
+    '<div><small>ต้นทุนรวม</small>'+costShareFigure(r)+'<span>รวมค้างจ่ายและประกันรอคืน</span></div>'+
     '<div class="job-forecast"><small>กำไรคาดการณ์</small>'+resultFigure(r.forecastProfit,r.forecastMarginPercent)+'<span>มูลค่างาน − ต้นทุนรวม</span></div>'+
     '<div class="realized-profit"><small>กำไรสุทธิ</small>'+resultFigure(r.netProfit,r.netMarginPercent)+'<span>รับเงินจริง − ต้นทุนรวม</span></div>'+
     '<div class="ar-summary"><button type="button" class="ledger-ar" data-act="homePending" data-v="in"><small>ค้างรับ ›</small><b>'+fmt(receivable,true)+'</b><span>'+count+' รายการ · ดูรายละเอียด</span></button></div></section>';
@@ -6620,7 +6779,7 @@ function vHome(){
     return {project:p,costs:pc,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
   });
   var summary=totalProfitFigures(dashRows.map(function(row){return row.current;})),jobValue=summary.contract,actualCost=summary.cost;
-  h+=homeFinancialCards(summary,outstandingIn,inW.length);
+  h+=homeFinancialCards(summary,outstandingIn,inW.length)+insightButton(dashRows);
   var profitRows=allMode?dashRows.filter(function(row){
     return !U.marginScope||U.marginScope==='all'||U.marginScope===(row.project.status||'active');
   }):[];
@@ -9951,6 +10110,8 @@ function sheetHtml(){
     else{var activityCount=Array.isArray(S.auditLog)?S.auditLog.length:0;b='<h3>ประวัติการเปลี่ยนแปลง</h3><p class="muted">'+activityCount+' รายการ · แสดงล่าสุดไม่เกิน 100 รายการ</p><div class="workspace-audit-boundary">แสดงเฉพาะรายการที่ระบบบันทึกไว้ ข้อมูลบางประเภทหรือรายการเก่าอาจไม่มีประวัติ · ขณะนี้ยังไม่แยกผู้แก้ไขรายบุคคล</div>'+workspaceAuditListHtml(100)+'<button class="btn" data-act="closeSheet">ปิด</button>'; }
   }else if(sh.kind==='accountingAudit'){
     b='<h3>ประวัติการเปลี่ยนแปลง</h3><p class="muted">รายการที่ระบบบันทึกไว้ · ไม่แสดงผู้แก้ไขรายบุคคล</p>'+workspaceAuditListHtml(100)+'<button class="btn" data-act="accountingOpen">กลับ</button>';
+  }else if(sh.kind==='profitInsights'){
+    b=profitInsightSheet(sh);
   }else if(sh.kind==='accountingProjectCost'){
     var pcPid=sh.pid||U.pid||(S.projects[0]&&S.projects[0].id)||'',pc=pcPid?projectCostAccounting(pcPid):null,figures=pc&&projectProfitFigures(pc.contract,pc.actualCost,pc.received);
     b='<h3>Project Cost Accounting</h3><div class="field"><label>โครงการ</label><select id="pcPid" data-f="pcPid">'+S.projects.map(function(p){return '<option value="'+p.id+'"'+(p.id===pcPid?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select></div>'+(pc?'<div class="acct-grid"><div><small>มูลค่าสัญญา</small><b>'+fmt(pc.contract)+'</b></div><div><small>BAC / งบต้นทุน</small><b>'+fmt(pc.bac)+'</b></div><div><small>Actual Cost</small><b>'+fmt(pc.actualCost)+'</b></div><div><small>Commitment/AP</small><b>'+fmt(pc.commitments)+'</b></div><div><small>วางบิล</small><b>'+fmt(pc.billed)+'</b></div><div><small>รับเงินจริง</small><b>'+fmt(pc.received)+'</b></div><div><small>กำไรสุทธิ</small>'+resultFigure(figures.netProfit,figures.netMarginPercent)+'</div><div><small>กำไรคาดการณ์</small>'+resultFigure(figures.forecastProfit,figures.forecastMarginPercent)+'</div><div><small>ต้นทุนที่เหลือ '+(pc.reviewed?'ตามประมาณการ':'อิงงบ')+'</small><b>'+fmt(pc.costToCompleteProxy,true)+'</b></div><div><small>ต้นทุนเมื่อจบงาน</small><b>'+fmt(pc.estimateAtCompletion,true)+'</b></div><div><small>กำไรปลายงาน</small><b>'+(pc.reviewed?fmt(pc.profitAtCompletion,true):pc.estimate.reason)+'</b></div><div><small>อัตรากำไรเมื่อจบงาน</small><b>'+marginText(pc.estimate.forecastMarginPercent)+'</b></div><div><small>Cost Variance @ Completion</small><b class="'+(pc.costVarianceAtCompletion<0?'out':'in')+'">'+fmt(pc.costVarianceAtCompletion)+'</b></div><div><small>Budget Utilization</small><b>'+Math.round(pc.budgetUtilization*100)+'%</b></div></div><div class="sec"><div class="kv"><span>ต้นทุนผูก BOQ</span><span>'+fmt(pc.linkedActual)+'</span></div><div class="kv"><span>ต้นทุนยังไม่ผูก BOQ</span><span>'+fmt(pc.unlinkedActual)+'</span></div><div class="kv"><span>AR / AP</span><span>'+fmt(pc.ar)+' / '+fmt(pc.ap)+'</span></div><div class="kv"><span>WIP proxy (ต้นทุนที่ยังไม่ครอบคลุมด้วยยอดวางบิล)</span><span>'+fmt(pc.wipProxy)+'</span></div></div>':'<div class="empty">ยังไม่มีโครงการ</div>')+'<p class="muted">WIP proxy เป็นตัวชี้วัดเพื่อบริหาร ไม่ใช่การรับรู้ WIP ตามมาตรฐานบัญชีโดยอัตโนมัติ</p><button class="btn" data-act="accountingOpen">กลับ</button>';
@@ -10578,6 +10739,12 @@ function directAction(el){return storageRun((function*(){
   if(!accountingActionAllowed(a))return true;
   if(a==='primaryPrevious'){yield primaryPreviousDownload();return true;}
   if(a==='primaryEnable'){if(S.role==='owner'&&(yield primaryEnable())){render();toast('ย้ายข้อมูลและตรวจสอบเรียบร้อยแล้ว');}return true;}
+  if(a==='profitInsights'){
+    if(S.role!=='owner'||U.view!=='home'||U.sheet)return true;
+    var scope=U.homePid==='__all'?'all':'project',selected=scope==='project'?(proj(U.homePid)||S.projects[0]):null;
+    if(scope==='all'||selected){U.sheet={kind:'profitInsights',scope:scope,pid:selected?selected.id:''};render();}
+    return true;
+  }
   if(a==='forecastOpen'){
     if(!forecastSelection(v,id).length){toast('ไม่พบโครงการที่เลือก หรือไม่มีสิทธิ์ดูรายงาน');return true;}
     go('print',{forecastPrint:{scope:v,pid:v==='project'?id:''}});

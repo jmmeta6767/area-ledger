@@ -821,6 +821,44 @@ reset();test('project profit uses receipts for net and approved value for foreca
   assert(detail.includes('฿150.00')&&detail.includes('25.00%')&&detail.includes('฿550.00'));
   assert.equal(JSON.stringify(c.S),before);
 });
+reset();test('owner cost ratios, BOQ precedence and contract balances keep projects separate',()=>{
+  c.S.role='owner';c.S.projects.push({id:'n',name:'ไม่มีสัญญา',contract:0});
+  c.S.contractChanges=[{pid:'p',amount:200,status:'approved'},{pid:'p',amount:20,status:'draft'}];
+  c.S.boq=[{pid:'p',qty:1,unitPrice:700}];
+  c.S.tx=[
+    {id:'a',pid:'p',type:'in',cat:'มัดจำ',amount:100,paid:true,date:'2025-12-01'},
+    {id:'b',pid:'p',type:'in',cat:'งวดงาน',amount:1000,wht:true,whtRate:3,date:'2025-12-01',payments:[{amount:485,date:'2026-01-01'}]},
+    {id:'c',pid:'p',type:'in',cat:'เงินประกันสัญญา',amount:30,paid:true,date:'2026-01-01'},
+    {id:'d',pid:'p',type:'out',cat:'ค่าแรง',amount:900,paid:false,date:'2026-01-05'},
+    {id:'e',pid:'q',type:'in',cat:'รับเงินค่างวดงาน',amount:250,paid:true,date:'2026-01-15'},
+    {id:'f',pid:'',type:'out',organizationExpense:true,amount:750,paid:true,date:'2026-01-01'}
+  ];
+  const before=JSON.stringify(c.S),m=c.profitInsightData('all'),p=m.rows[0];
+  assert.equal(p.current.contract,1200);assert.equal(p.over,200);assert.equal(p.source,'BOQ');
+  assert.equal(c.costShareText(p.current),'75.00%');assert.equal(c.costShareText(m.rows[2].current),'—');
+  assert.equal(m.due,600);assert.equal(m.extra,50);assert.equal(m.missing,1);
+  assert.equal(m.years[0].figures.netProfit,-135);assert.equal(m.years[1].figures.netProfit,100);
+  assert.equal(m.summary.netProfit,-35);assert.equal(m.summary.cost,900);
+  assert.equal(c.profitInsightData('project','n').due,null);
+  assert.equal(c.profitInsightData('project','missing'),null);
+  assert.equal(JSON.stringify(c.S),before);
+  c.S.boq=[];assert.equal(c.profitInsightData('project','p').rows[0].over,400);
+  c.S.role='foreman';assert.equal(c.profitInsightData('all'),null);
+});
+reset();test('monthly insights reconcile dated, unallocated and partially recorded guarantee amounts',()=>{
+  c.S.role='owner';c.S.guarantees=[{id:'g',pid:'p',method:'เงินสด/โอน',amount:100,paidDate:'2026-03-01'},
+   {id:'u',pid:'p',method:'เงินสด/โอน',amount:25},{id:'x',pid:'p',method:'เงินสด/โอน',amount:60,returned:true}];
+  c.S.tx=[{id:'guarantee-v2-expense-g',pid:'p',type:'out',amount:40,paid:true,date:'2026-02-01'},
+    {id:'t1',pid:'p',type:'in',amount:90,cat:'งวดงาน',payments:[{amount:50,date:'2026-02-01'},{amount:45,date:'2026-03-01'}]}];
+  const m=c.profitInsightData('project','p');
+  assert.equal(m.summary.cost,125);assert.equal(m.summary.received,90);
+  assert.equal(m.years[0].figures.cost,100);assert.equal(m.years[0].months[0].figures.cost,60);
+  assert.equal(m.years[1].year,'');assert.equal(m.years[1].figures.cost,25);
+  assert.equal(c.costShareText(c.projectProfitFigures(10,12.5,0)),'125.00%');
+  for(let i=0;i<150;i++)c.S.tx.push({pid:'p',type:'out',amount:i/100,vat:true,date:'2026-'+String(i%12+1).padStart(2,'0')+'-01'});
+  const a=c.profitInsightData('project','p'),sum=a.years.flatMap(y=>y.months).reduce((total,row)=>total+Math.round(row.figures.cost*100),0);
+  assert.equal(sum,Math.round(c.financeMetrics('p').cost*100));
+});
 reset();test('profit figures handle zero, losses, break-even and fractional baht',()=>{
   let r=c.projectProfitFigures(0,10.23,0);
   assert.equal(r.netProfit,-10.23);assert.equal(r.forecastProfit,-10.23);
