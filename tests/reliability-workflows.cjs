@@ -33,6 +33,20 @@ const {appContext}=require('./helpers/reliability-context.cjs');
  action('doRestore');assert.equal(c.S.projects.length,6);assert.equal(c.S.tx.length,12);assert.equal(c.S.lastBackupRevision,c.S.dataRevision);assert.equal(writes.filter(x=>x[0]===c.KEY).length,1,'restore commits the complete state once');count++;
  const failedRestore=appContext(),f=failedRestore.c;f.U.sheet={kind:'restore'};f.U.rsText=JSON.stringify(envelope);f.localStorage.setItem(f.KEY,JSON.stringify(f.S));f.committedState=f.localStorage.getItem(f.KEY);const original=f.committedState;
  failedRestore.action('doRestore');const set=f.localStorage.setItem;f.localStorage.setItem=(key,value)=>{if(key===f.KEY)throw Object.assign(Error('quota'),{name:'QuotaExceededError'});return set(key,value);};failedRestore.action('doRestore');assert.equal(JSON.stringify(f.S),original);assert.equal(f.localStorage.getItem(f.KEY),original);assert(f.U.rsText);count++;
+ // A previously empty tab cannot overwrite the first save in another tab.
+ const race=appContext(),initial=JSON.stringify(race.c.S);
+ race.c.U.sheet={kind:'restore'};race.c.U.rsText=JSON.stringify(envelope);race.action('doRestore');
+ assert.equal(race.c.U.confirm,'restore');
+ const otherTab=JSON.stringify({...race.c.S,tx:[{id:'other',pid:'p',type:'in',amount:100}]});
+ race.storage.set(race.c.KEY,otherTab);race.action('doRestore');
+ assert.equal(race.storage.get(race.c.KEY),otherTab);assert.equal(JSON.stringify(race.c.S),initial);
+ assert.equal(race.writes.length,0);assert(!race.c.U.confirm);count++;
+ const duplicate=appContext(),bad=JSON.parse(JSON.stringify(incoming));bad.tx[1].id=bad.tx[0].id;
+ duplicate.c.U.sheet={kind:'restore'};duplicate.c.U.rsText=JSON.stringify(bad);
+ duplicate.action('doRestore');duplicate.action('doRestore');assert(!duplicate.c.U.confirm);assert.equal(duplicate.writes.length,0);
+ const unchanged=JSON.stringify(bad);duplicate.c.restoreParse(bad);assert.equal(JSON.stringify(bad),unchanged);
+ duplicate.c.S.role='foreman';duplicate.c.U.rsText=JSON.stringify(incoming);
+ duplicate.action('doRestore');duplicate.action('doRestore');assert.equal(duplicate.writes.length,0);count++;
  // PWA updates must wait for active speech and Google writes even when there is no sheet.
  c.U.sheet=null;c.U.draft=null;c.U.expenseVoiceRecognition={};assert.equal(c.pwaCanReload(),false);c.U.expenseVoiceRecognition=null;
  c.U.googleWorkspace={syncBusy:true};assert.equal(c.pwaCanReload(),false);c.U.googleWorkspace={bulkSyncBusy:true};assert.equal(c.pwaCanReload(),false);c.U.googleWorkspace={};assert.equal(c.pwaCanReload(),true);count++;

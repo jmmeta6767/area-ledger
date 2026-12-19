@@ -1,0 +1,112 @@
+// Browser regressions on isolated synthetic records. All network requests are intercepted.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const read=p=>fs.readFileSync('gateway/public/'+p,'utf8');
+const html=read('index.html').replace(/<script\b[^>]*src=[^>]*><\/script>/g,'').replace(/\nboot\(\);/,'\n')
+ .replace(/<link\b[^>]*href="assets\/ledger-reliability\.css"[^>]*>/,'<style>'+read('assets/ledger-reliability.css')+'</style>');
+async function run(){
+ const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{})});
+ try{
+ const page=await browser.newPage({isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ page.setDefaultTimeout(10000);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>r.request().url()==='https://ledger.test/'?r.fulfill({contentType:'text/html',body:html}):r.abort());
+ await page.goto('https://ledger.test/');
+ const act=(key,value)=>page.locator('[data-act="'+key+'"]'+(value?'[data-v="'+value+'"]':''));
+ const text=s=>page.locator(s).textContent();
+ async function check(name){
+   const bad=await page.evaluate(()=>{
+     const problems=[];
+     if(document.documentElement.scrollWidth>innerWidth+1)problems.push('page');
+     for(const el of document.querySelectorAll('.home-balances button,.balance-line b,.ledger-snapshot b,.list-command-summary b,.list-status-tabs button,.tx-modern .num,.ledger-cash b,.mamt')){
+       const r=el.getBoundingClientRect();
+       if(!r.width)continue;
+       if(r.left<0||r.right>innerWidth+1||el.scrollWidth>el.clientWidth+1||(el.tagName==='BUTTON'&&r.height<44))problems.push([el.className,el.textContent,r.width,el.scrollWidth,r.height]);
+     }
+     return problems;
+   });
+   assert.deepEqual(bad,[],name);
+ }
+ async function capture(name){
+   if(process.env.BALANCE_OUTPUT)await page.screenshot({path:process.env.BALANCE_OUTPUT+'/'+name+'.png',fullPage:true,animations:'disabled'});
+ }
+ for(const [width,height,dark] of [[390,844],[320,640],[375,812],[430,932],[768,1024],[844,390],[1280,900],[390,844,true]]){
+   const key=width+(dark?'-dark':'');
+   await page.setViewportSize({width,height});
+   const state=await page.evaluate(dark=>{
+     document.documentElement.dataset.theme=dark?'dark':'light';
+     S=emptyState();S.role='owner';S.ui.wallpaper=false;
+     S.projects=[{id:'p',name:'อาคารอเนกประสงค์ โครงการทดสอบ',contract:1900000,budget:1200000,status:'active'},{id:'q',name:'ถนนทดสอบ',contract:500000,status:'active'}];
+     const base={pid:'p',date:'2026-11-12',type:'out',cat:'ค่าแรง',paid:false};
+     S.tx=[{...base,id:'partial',sub:'เบิกงวดช่าง',amount:50000,payments:[{date:'2026-11-15',amount:30000,pay:'transfer'}],due:addDays(-2)},
+       {...base,id:'income',sub:'ค่างวดที่ 1',type:'in',cat:'งวดงาน',amount:220000,paid:false,payments:[{date:'2026-11-16',amount:200000,pay:'transfer'}]},
+       {...base,id:'full',sub:'ทราย',cat:'ค่าของ',amount:900.55,paid:true,pay:'cash'},
+       {...base,id:'one',sub:'ค่าแรงปรับพื้นที่',amount:5000.01,payments:[{date:'2026-11-10',amount:5000,pay:'cash'}]},
+       {...base,id:'excluded',pid:'q',amount:1212.33}];
+     U.view='home';U.homePid='p';U.homeFilter='all';U.sheet=null;U.navStack=[];
+     U.filter={pid:'q',type:'out',status:'paid',q:'old',auditCat:'labor'};
+     render();return JSON.stringify(S);
+   },!!dark);
+   await page.evaluate(()=>scrollTo(0,0));await check('home '+key);await capture('home-'+key);
+   assert.equal(await text('.payable b'),'฿20,000.01');
+   assert.equal(await text('.receivable b'),'฿20,000.00');
+   assert.equal(await text('.settled b'),'฿35,900.55');
+   await act('homePaid','out').click();
+   assert.equal(await text('#listOutTotal'),'฿35,900.55');assert.equal(await text('#listCount'),'3');
+   assert.match(await text('.list-results [data-id="partial"] .num'),/30,000.00/);
+   await check('payments '+key);await capture('payments-'+key);
+   await act('fstatus','paid').click();assert.equal(await text('#listCount'),'1');
+   await act('fstatus','pending').click();
+   assert.equal(await text('#listOutTotal'),'฿20,000.01');
+   assert.match(await text('.list-results [data-id="one"] .num'),/0\.01/);
+   await page.evaluate(()=>navBack());
+   await act('homePending','in').click();assert.equal(await text('#listInTotal'),'฿20,000.00');
+   await page.evaluate(()=>navBack());
+   await act('homeFilter','pend').click();
+   assert.equal(await page.locator('.mitem').count(),3);
+   assert.match(await text('.feed-result-summary'),/ค้างจ่าย ฿20,000.01/);
+   await act('openList','recent').click();
+   assert.equal(await text('#listCount'),'3');assert.equal(await text('#listOutTotal'),'฿20,000.01');
+   assert.equal(await page.evaluate(()=>JSON.stringify(S)),state);
+   await page.evaluate(()=>{
+     U.homePid='__all';U.homeFilter='all';U.view='home';
+     S.tx=[{id:'x',type:'out',pid:'p',amount:99999999.99,paid:true,cat:'ค่าแรง',date:'2026-11-12'}];
+     S.projects[0].contract=99999999.99;render();
+   });
+   await check('large figures '+key);
+   await page.evaluate(()=>{U.guaranteeProjectPid='q';U.guaranteeQuery='stale';U.guaranteeFilter='ready';});
+   await page.locator('.home-guarantee-receivable').click();
+   assert.deepEqual(await page.evaluate(()=>[U.view,U.guaranteeProjectPid,U.guaranteeQuery,U.guaranteeFilter]),['guarantees','','','all']);
+   console.log('PASS',key,'balances, partial payments, drill-down, history and data preservation');
+ }
+ await page.setViewportSize({width:390,height:844});
+ await page.evaluate(()=>{
+   U.view='list';U.filter={type:'out',pid:'p',status:'pending',q:''};U.listRenderLimit=120;
+   S.tx=Array.from({length:145},(_,i)=>({id:'bill'+i,pid:'p',type:'out',cat:'ค่าแรง',sub:i===144?'ปลายทาง':'อื่น',amount:120.25,paid:false,payments:[{amount:20,date:'2026-10-10'}],date:'2026-10-05'}));render();
+ });
+ const search=page.locator('#listQuickSearch');
+ await search.fill('ปลายทาง');
+ assert.equal(await text('#listCount'),'1');assert.equal(await text('#listOutTotal'),'฿100.25');
+ assert.equal(await page.locator('.list-row-wrap [data-id="bill144"]').count(),1);
+ assert.equal(await page.locator('.incremental-load').count(),0);
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'listQuickSearch');
+ await act('listQuickClear').click();assert.equal(await text('#listCount'),'145');
+ assert.equal(await text('#listOutTotal'),'฿14,536.25');assert.equal(await page.locator('.list-row-wrap').count(),120);
+ await act('listLoadMore').click();assert.equal(await page.locator('.list-row-wrap').count(),145);
+ await page.evaluate(()=>{
+   S.tx=Array.from({length:1250},(_,i)=>({...S.tx[0],id:'s'+i,sub:i===1249?'วัสดุท้ายเดือน':'อื่น'}));
+   U.listRenderLimit=120;render();
+ });
+ await search.fill('วัสดุ');await search.fill('วัสดุท้ายเดือน');
+ await page.locator('.list-row-wrap [data-id="s1249"]').waitFor();
+ assert.equal(await text('#listCount'),'1');assert.equal(await text('#listOutTotal'),'฿100.25');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'listQuickSearch');
+ await search.fill('ไม่มีรายการ');await act('listQuickClear').click();
+ assert.equal(await text('#listCount'),'1250');assert.equal(await page.locator('.list-row-wrap').count(),120);
+ await page.evaluate(()=>{S.role='foreman';U.view='home';render();});
+ assert.equal(await page.locator('.home-balances,.ledger-snapshot,.profit-insight-trigger').count(),0);
+ assert.deepEqual(errors,[]);console.log('PASS full-data query, clear, pagination, Thai input focus and foreman exclusion');
+ }finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

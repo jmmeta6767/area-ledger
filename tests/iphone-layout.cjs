@@ -29,6 +29,7 @@ async function fixture(page,view,count){
 }
 (async()=>{
  cp.execFileSync(process.execPath,['tests/ledger-primary-store-browser.cjs'],{stdio:'inherit'});
+ cp.execFileSync(process.execPath,['tests/home-balances.cjs'],{stdio:'inherit'});
  const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{})});
  const evidence=[];
  try{
@@ -155,7 +156,7 @@ async function fixture(page,view,count){
       await fixture(page,'project',0);
       await page.locator('[data-act="estimateOpen"]').click();
       await page.locator('#remainingCost').fill('250.50');
-      assert.match(await page.locator('#estimatePreview').innerText(),/กำไรคาดการณ์/);
+      assert.match(await page.locator('#estimatePreview').innerText(),/คาดว่ามีกำไรเมื่อจบงาน/);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       await page.screenshot({animations:'disabled',path:path.join(out,'project-estimate.png')});
       await page.locator('[data-act="estimateSave"]').click();

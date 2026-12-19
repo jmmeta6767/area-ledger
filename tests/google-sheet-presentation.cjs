@@ -15,6 +15,13 @@ assert.equal(tabs.length,9);assert.equal(tabs[0].title,'ภาพรวมโค
 assert.deepEqual(tabs.map(t=>t.title),['ภาพรวมโครงการ','กำไร','ต้นทุน','ค่าใช้จ่าย','รายรับ','BOQ','สรุปหมวด','ค่าวัสดุ','ค่าแรง']);
 assert.equal(tabs[0].values.find(r=>r[0]==='กำไร/ขาดทุนสุทธิ')[1],'รอรับรายได้');
 for(const row of finance.profit.slice(1))if(typeof row[1]==='number')assert.equal(tabs[0].values.find(r=>r[0]===row[0])[1],row[1]);
+// Current profit chart compares amounts only. Percentages are separate summary rows.
+const latest=copy(tabs[0]);
+latest.values.splice(8,2,['กำไรคาดการณ์',3500,''],['กำไรสุทธิ',-1500,''],['อัตรากำไรสุทธิ (%)','—','']);
+const changes=w.googleProjectChartRequests([{tab:latest,sheet:{sheetId:9},detail:{}}]);
+const compare=changes.map(r=>r.addChart?.chart.spec).find(x=>x?.altText==='AREA_LEDGER_CHART_PROFIT');
+const span=compare.basicChart.series[0].series.sourceRange.sources[0];
+assert.deepEqual(latest.values.slice(span.startRowIndex,span.endRowIndex).map(r=>r[0]),['กำไรคาดการณ์','กำไรสุทธิ']);
 const mapped=tabs.find(t=>t.title==='ค่าใช้จ่าย');assert.deepEqual(mapped.values[0].slice(0,7),['วันที่','หมวด','รายการ','ผู้รับเงิน','ยอดรวม','สถานะ','ช่องทาง']);
 for(let i=0;i<headers.length;i++)assert.equal(mapped.values[1][mapped.values[0].indexOf(headers[i])],expense[1][i]);assert.equal(JSON.stringify(finance),original);
 let model=[...input.map((t,i)=>({properties:{sheetId:i+1,title:t.title,gridProperties:{rowCount:1000,columnCount:30}},...(t.title==='ค่าใช้จ่าย'?{basicFilter:{range:{sheetId:i+1,startRowIndex:0,endRowIndex:3,startColumnIndex:0,endColumnIndex:15},criteria:{11:{hiddenValues:['ยังค้าง']}},sortSpecs:[{dimensionIndex:11,sortOrder:'ASCENDING'}]},conditionalFormats:[{booleanRule:{condition:{type:'NUMBER_GREATER',values:[{userEnteredValue:'100'}]}}}]}:{})})),{properties:{sheetId:99,title:'บันทึกส่วนตัว',gridProperties:{rowCount:1000,columnCount:30}}}];
