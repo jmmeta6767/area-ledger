@@ -6959,7 +6959,7 @@ function vList(){
     var rows=groups[k],shown=rows.length;
     h+='<section class="list-month-group" data-list-month="'+esc(k)+'"><div class="list-month-head"><b>'+esc(listMonthLabel(k))+'</b><small data-month-count>'+shown+' รายการที่แสดง</small></div>';
     rows.forEach(function(t){
-      h+='<div class="list-row-wrap" data-list-type="'+esc(t.type)+'" data-list-value="'+listValue(t,fs)+'">'+
+      h+='<div class="list-row-wrap" data-list-type="'+esc(t.type)+'" data-list-value="'+listValue(t,fs)+'" data-list-search="'+esc(searchOf(t))+'">'+
         rowTx(t,true,{register:true,outstanding:pendingMode,payments:paymentsMode})+'</div>';
     });
     h+='</section>';
