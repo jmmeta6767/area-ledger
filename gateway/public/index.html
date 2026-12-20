@@ -5725,10 +5725,12 @@ function insightButton(rows){
 }
 // A withholding credit settles part of an invoice even though cash received is net.
 // Only job advances and instalments reduce the contract. Other receipts still affect net profit.
-function contractPaymentCredit(t){
+function contractPaymentCredit(t,basis){
   if(t.type!=='in'||!['มัดจำ','งวดงาน','รับเงินค่างวดงาน'].includes(t.cat))return 0;
   var payable=net(t),paid=txPaidNet(t);
-  return payable>0?Math.round(t.amount*100*Math.min(1,paid/payable)):0;
+  // Compare the settled portion to the approved contract on the same VAT basis.
+  var credit=basis==='net'?base(t):t.amount;
+  return payable>0?Math.round(credit*100*Math.min(1,paid/payable)):0;
 }
 function profitInsightData(scope,pid){
   var projects=forecastSelection(scope,pid);
@@ -5737,7 +5739,7 @@ function profitInsightData(scope,pid){
   projects.forEach(function(p){grouped.set(p.id,[]);});
   S.tx.forEach(function(t){if(grouped.has(t.pid))grouped.get(t.pid).push(t);});
   var rows=projects.map(function(p){
-    var months=new Map(),contractPaid=0,st={outB:0,recd:0};
+    var months=new Map(),basis=estimateBasis(p),contractPaid=0,st={outB:0,recd:0};
     function add(date,field,amount){
       if(!amount)return;
       var k=validIsoDate(date)?periodKey(date):'';
@@ -5750,7 +5752,7 @@ function profitInsightData(scope,pid){
       }
       if(t.type!=='in')return;
       var remaining=txPaidNet(t),parts=txPayments(t);
-      st.recd+=remaining;contractPaid+=contractPaymentCredit(t);
+      st.recd+=remaining;contractPaid+=contractPaymentCredit(t,basis);
       if(!parts.length){add(t.date,'received',remaining);return;}
       parts.forEach(function(part){
         var partPaid=Math.min(remaining,Math.max(0,+part.amount||0));
@@ -5759,7 +5761,7 @@ function profitInsightData(scope,pid){
     });
     var costs=projectCostWithGuarantees(p.id,st,function(date,unbooked){add(date,'cost',unbooked);});
     var r=projectProfitFigures(approvedContractValue(p.id,p),costs.total,st.recd);
-    var due=r.contract>0?Math.round(r.contract*100)-contractPaid:null;
+    var due=r.contract>0&&basis?Math.round(r.contract*100)-contractPaid:null;
     if(due===null)missing++;else{outstanding+=Math.max(due,0);extra+=Math.max(-due,0);}
     // Allocate fractions of satang across months so the last period reconciles to the project cards.
     var keys=Array.from(months.keys()).sort(),running={cost:0,received:0},posted={cost:0,received:0};
@@ -5822,7 +5824,7 @@ function profitInsightSheet(sh){
     pair('กำไรสุทธิ',resultFigure(r.netProfit,r.netMarginPercent))+
     pair('ต้นทุนต่อมูลค่างาน',costShareText(r))+pair('เหลือรับตามสัญญา',dueText(model.due))+
     (model.extra?pair('รับเกินสัญญา',fmt(model.extra,true)):'')+
-    (model.missing?'<small>ยอดเหลือรับเว้น '+model.missing+' โครงการที่ไม่มีมูลค่างาน</small>':'')+'</div>'+
+    (model.missing?'<small>ยอดเหลือรับเว้น '+model.missing+' โครงการที่ยังไม่ระบุมูลค่างานหรือฐาน VAT</small>':'')+'</div>'+
     '<p>ยอดเหลือรับหักเงินมัดจำและค่างวดที่รับแล้ว รวมส่วนที่หัก ณ ที่จ่าย แยกเงินประกันคืนและรายได้อื่นออก ยอดนี้รวมงานที่ยังไม่วางบิล</p>'+
     '<h4>กำไรสุทธิรายโครงการ</h4><p>ซ้ายขาดทุน · ขวากำไร · แตะชื่อดูงบและยอดเหลือรับ</p>'+
     rows.slice().sort(function(a,b){return b.over-a.over||a.current.netProfit-b.current.netProfit;}).map(project).join('')+
@@ -6505,7 +6507,7 @@ function workspaceSyncStatus(){
   return {label:label,tone:tone,at:info.meta.savedAt||info.meta.updatedAt};
 }
 function workspaceRefreshStatus(){
-  var button=document.querySelector('.workspace-sync');if(!button)return;var sync=workspaceSyncStatus();button.className='workspace-sync '+sync.tone;button.setAttribute('aria-label',sync.label+' เปิดการสำรองและซิงค์ข้อมูล');button.innerHTML=ic(sync.tone==='success'?'check':'clock')+'<span>'+esc(sync.label)+'</span>';var status=document.getElementById('workspace-sync-announcement');if(status&&status.textContent!==sync.label)status.textContent=sync.label;
+  var button=document.querySelector('.workspace-sync');if(!button)return;var sync=workspaceSyncStatus();button.className='workspace-sync '+sync.tone;button.setAttribute('aria-label',sync.label+(S.role==='owner'?' เปิดการสำรองและซิงค์ข้อมูล':''));button.innerHTML=ic(sync.tone==='success'?'check':'clock')+'<span>'+esc(sync.label)+'</span>';var status=document.getElementById('workspace-sync-announcement');if(status&&status.textContent!==sync.label)status.textContent=sync.label;
 }
 window.addEventListener('online',workspaceRefreshStatus);window.addEventListener('offline',workspaceRefreshStatus);
 function workspaceContextHtml(){
@@ -6513,7 +6515,8 @@ function workspaceContextHtml(){
   return '<section class="workspace-context" aria-label="บริษัท โครงการ ผู้ใช้งาน และสถานะข้อมูล">'+
     '<div class="workspace-company"><span>บริษัท</span><b>'+esc(name)+'</b></div><div class="workspace-role"><span>ผู้ใช้งาน</span><b>'+role+'</b><small>บทบาทบนอุปกรณ์นี้</small></div>'+
     '<div class="workspace-project"><span>โครงการ</span><b>'+esc(p?p.name:'ทุกโครงการ')+'</b></div>'+
-    '<button class="workspace-sync '+sync.tone+'" data-act="backup" aria-label="'+esc(sync.label)+' เปิดการสำรองและซิงค์ข้อมูล">'+ic(sync.tone==='success'?'check':'clock')+'<span>'+esc(sync.label)+'</span></button><span id="workspace-sync-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span></section>';
+    (S.role==='owner'?'<button class="workspace-sync '+sync.tone+'" data-act="backup" aria-label="'+esc(sync.label)+' เปิดการสำรองและซิงค์ข้อมูล">':'<span class="workspace-sync '+sync.tone+'">')+
+    ic(sync.tone==='success'?'check':'clock')+'<span>'+esc(sync.label)+'</span>'+(S.role==='owner'?'</button>':'</span>')+'<span id="workspace-sync-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span></section>';
 }
 function workspaceTasksHtml(site,secondary){
   var tasks=site?[
@@ -8839,6 +8842,7 @@ async function primaryPreviousDownload(){
   try{
     var previous=await primaryStore.readSnapshot(primaryHead.previous);
     var payload=await backupPortableJson(previous.state);
+    if(S.role!=='owner')return;
     if(await saveFile('AREA-Ledger-previous-'+today()+'.json',new Blob([payload],{type:'application/json'})))toast(payload.includes('"separateHandoverFiles":')?'สำเนาก่อนหน้าแยกไฟล์ส่งมอบ ต้องเก็บต้นฉบับไว้ด้วย':'ดาวน์โหลดสำเนาก่อนหน้าแล้ว ข้อมูลปัจจุบันคงเดิม');
   }catch(_){toast('ตรวจสอบสำเนาหรือรูปไม่ครบ จึงหยุดดาวน์โหลด');}
 }
@@ -8876,26 +8880,36 @@ async function appendEvidencePayload(envelope){
   envelope.handoverFiles=originals;
 }
 function separateEvidencePicker(){
-  return '<label class="ledger-separate no-print">หาก JSON แยกหลักฐานส่งมอบ ให้เลือกต้นฉบับทั้งหมดที่นี่ก่อนตรวจหรือยืนยันกู้คืน<input type="file" id="separateEvidence" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label>';
+  var n=U.sheet&&U.sheet.kind==='restore'&&U.restoreFiles?U.restoreFiles.length:0;
+  return '<label class="ledger-separate no-print">หาก JSON แยกหลักฐานส่งมอบ ให้เลือกต้นฉบับทั้งหมดที่นี่ก่อนตรวจหรือยืนยันกู้คืน<input type="file" id="separateEvidence" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label>'+
+    (n?'<p role="status">เลือกไว้แล้ว '+n+' ไฟล์ · เลือกใหม่เพื่อเปลี่ยนชุด</p>':'');
 }
 function chosenEvidence(){
   var picker=document.getElementById('separateEvidence');
-  return Array.from(picker&&picker.files||[]);
+  if(picker&&picker.files&&picker.files.length)return Array.from(picker.files);
+  return U.sheet&&U.sheet.kind==='restore'&&U.restoreFiles||[];
+}
+// Versions predating evidence export preserved references but no payload.
+// Require all matching originals just as for an explicitly split backup.
+function separateOriginalCount(data,rows){
+  return data.handoverFiles===undefined&&data.separateHandoverFiles===undefined?
+    rows.length:data.separateHandoverFiles;
 }
 async function checkEvidencePayload(data,current,write,files){
   var rows=evidenceManifest(data.state),payload=data.handoverFiles||{},separate=new Map();
-  if(data.separateHandoverFiles){
-    if(data.separateHandoverFiles!==rows.length)throw Error('EVIDENCE');
+  var count=separateOriginalCount(data,rows);
+  if(count){
+    if(count!==rows.length)throw Error('EVIDENCE');
     for(var file of files||[]){
       if(!current())throw Error('STALE');
       separate.set(await evidenceHash(file),file);
     }
   }
-  if(Object.keys(payload).length!==(data.separateHandoverFiles?0:rows.length))throw Error('EVIDENCE');
+  if(Object.keys(payload).length!==(count?0:rows.length))throw Error('EVIDENCE');
   for(var row of rows){
     if(!current())throw Error('STALE');
     var blob=separate.get(row.sha256);
-    if(!data.separateHandoverFiles){
+    if(!count){
       var text=payload[row.sha256],prefix='data:'+row.mime+';base64,';
       if(typeof text!=='string'||!text.startsWith(prefix)||text.length!==prefix.length+4*Math.ceil(row.size/3))throw Error('EVIDENCE');
       var binary=atob(text.slice(prefix.length)),bytes=new Uint8Array(binary.length);
@@ -8914,8 +8928,8 @@ async function checkEvidencePayload(data,current,write,files){
 }
 async function restoreEvidenceFiles(raw,parsed){
   if(U.saveLock||U.primaryWriteBusy||U.storageReadBlocked||U.storageConflict||S.role!=='owner')return false;
-  var currentState=S,revision=S.dataRevision,base=committedState,sheet=U.sheet;
-  function current(){return S===currentState&&S.role==='owner'&&revision===S.dataRevision&&raw===U.rsText&&sheet===U.sheet&&
+  var currentState=S,revision=S.dataRevision,base=committedState,sheet=U.sheet,files=U.restoreFiles;
+  function current(){return files===U.restoreFiles&&S===currentState&&S.role==='owner'&&revision===S.dataRevision&&raw===U.rsText&&sheet===U.sheet&&
     sheet&&sheet.kind==='restore'&&committedState===base&&!U.storageConflict&&!U.storageReadBlocked&&!primaryStale;}
   U.saveLock=true;
   try{
@@ -8924,6 +8938,7 @@ async function restoreEvidenceFiles(raw,parsed){
   }catch(_){return false;}finally{U.saveLock=false;}
 }
 async function backupPortableJson(previous){
+  if(S.role!=='owner')throw Error('BACKUP_OWNER_ONLY');
   var source=previous||S;
   if(!previous&&!primaryActive&&!evidenceCount(source)&&!(source.tx||[]).some(function(t){return t.photoRef&&!/^data:image\//i.test(String(t.photo||''));}))return JSON.stringify(backupEnvelope());
   var original=JSON.stringify(S),state=JSON.parse(previous?JSON.stringify(previous):original);
@@ -9013,7 +9028,7 @@ async function portableReadback(file,current,progress,files){
   // creating another base64 copy in migrate(). The originals were checked above.
   receipts.forEach(function(t){t.photo='';});
   var isolated=migrate(state);
-  if(!stateHealth(isolated).ok||isolated.projects.length!==state.projects.length||isolated.tx.length!==state.tx.length||(isolated.boq||[]).length!==(state.boq||[]).length)throw Error('HEALTH');
+  if(!restoreHealth(isolated).ok||isolated.projects.length!==state.projects.length||isolated.tx.length!==state.tx.length||(isolated.boq||[]).length!==(state.boq||[]).length)throw Error('HEALTH');
   if(!current())throw Error('STALE');
   return {projects:isolated.projects.length,tx:isolated.tx.length,boq:isolated.boq.length,images:receipts.length,evidence:evidence};
 }
@@ -9060,12 +9075,12 @@ function backupPortableUi(busy,message,tone){
   });
 }
 async function backupPortableAction(mode){
-  if(U.portableBackupBusy)return false;
+  if(S.role!=='owner'||U.portableBackupBusy)return false;
   U.portableBackupBusy=true;
   backupPortableUi(true,'กำลังเตรียมสำเนาข้อมูลและรูปใบเสร็จ…','pending');
   var revision=+S.dataRevision||0,source=S,baseline=committedState;
   function sameBackupSource(){
-    return S===source&&committedState===baseline&&revision===(Number(S.dataRevision)||0)&&
+    return S.role==='owner'&&S===source&&committedState===baseline&&revision===(Number(S.dataRevision)||0)&&
       !U.storageConflict&&!U.storageReadBlocked&&!U.primaryWriteBusy&&!primaryStale;
   }
   var previousBackup=S.lastBackup,previousRevision=S.lastBackupRevision;
@@ -9076,6 +9091,7 @@ async function backupPortableAction(mode){
   }
   try{
     var payload=await backupPortableJson();
+    if(S.role!=='owner'||S!==source)throw Error('BACKUP_STATE_CHANGED');
     if(payload.includes('"separateHandoverFiles":')){
       var saved=mode==='download'&&await saveFile('AREA-Ledger-separate-'+today()+'.json',new Blob([payload],{type:'application/json'}));
       backupPortableUi(true,(saved?'ส่ง JSON ให้บันทึกแล้ว · ':'กรุณาใช้ปุ่มดาวน์โหลด · ')+'สำเนาแยกหลักฐานส่งมอบเพราะไฟล์ใหญ่หรือไม่พบต้นฉบับ ต้องเก็บไฟล์จากแต่ละโครงการและเลือกตรวจพร้อม JSON ก่อนย้ายเครื่อง','warning');
@@ -9130,6 +9146,7 @@ function hostMigrationReadiness(){
 // replacement selection or pasted backup invalidates the prior file at once.
 function resetRestoreSelection(){
   U.rsText='';U.restoreInfo='';U.restoreConfirmToken='';U.rsFromFile=false;
+  U.restoreFiles=null;U.restoreConfirmSource=null;
   U.restoreReading=null;U.confirm=null;
 }
 function readRestoreFile(file){
@@ -9186,7 +9203,7 @@ function restoreHealth(state){
     })});
   });
   var health=stateHealth(Object.assign({},state,{tx:rows}));
-  return {ok:health.ok,legacy:legacy,issues:health.totalIssues};
+  return {ok:health.ok,legacy:legacy,issues:health.totalIssues,health:health};
 }
 function restoreStorageUnchanged(){
   if(primaryActive)return true; // The primary store compares the revision inside its transaction.
@@ -9203,8 +9220,11 @@ function restoreParse(text){
   var meta={},format=+((o&&o.backupFormat)||0);if(o&&format>=1&&o.state){meta={backupFormat:format,sourceOrigin:String(o.sourceOrigin||''),exportedAt:String(o.exportedAt||''),dataRevision:+o.dataRevision||0,stateChecksum:String(o.stateChecksum||'')};if(format===2){if(!/^[0-9a-f]{8}$/i.test(meta.stateChecksum)||backupStateChecksum(o.state)!==meta.stateChecksum.toLowerCase())return {ok:false,error:'BACKUP_CHECKSUM'};}o=o.state;}
   if(!o||typeof o!=='object'||!Array.isArray(o.projects)||!Array.isArray(o.tx))return {ok:false,error:'BACKUP_SHAPE'};
   try{
+    // Legacy migration supplies missing record IDs and timestamps on each parse.
+    // Identify the original input before those temporary defaults are assigned.
+    if(format<2)meta.stateChecksum=backupStateChecksum(o);
     var state=migrate(o,{isolatedBackup:typeof text==='string'});
-    evidenceManifest(state);
+    separateHandoverFiles=separateOriginalCount({handoverFiles:handoverFiles,separateHandoverFiles:separateHandoverFiles},evidenceManifest(state));
     if(state.tx.some(function(t){return txPayments(t).some(function(p){return !p||typeof p!=='object'||Array.isArray(p);});}))throw Error('PAYMENTS');
     return {ok:true,state:state,meta:meta,handoverFiles:handoverFiles,separateHandoverFiles:separateHandoverFiles,summary:{projects:state.projects.length,tx:state.tx.length,boq:(state.boq||[]).length,loans:(state.loans||[]).length,quotes:(state.quotes||[]).length,bills:(state.bills||[]).length,receipts:(state.receipts||[]).length}};
   }catch(_){return {ok:false,error:'BACKUP_MIGRATION'};}
@@ -9351,7 +9371,7 @@ function restoreComparisonHtml(){
 function restoreFingerprint(parsed){if(!parsed||!parsed.state)return '';return String(parsed.meta&&parsed.meta.stateChecksum||backupStateChecksum(parsed.state));}
 function migrationCoreSnapshot(o){o=o||{};var keys=['projects','tx','boq','guarantees','loans','quotes','bills','receipts','materialApprovals','siteEvents','contractChanges','timeExtensions','accountingPeriods','bankReconciliations','auditLog','manualJournals','chartAccounts','inventoryItems','inventoryMovements','businessAssets','leaseContracts'];var x={};keys.forEach(function(k){x[k]=Array.isArray(o[k])?o[k]:[];});x.business=o.business||{};x.opening=+o.opening||0;x.openCash=+o.openCash||0;x.bank=String(o.bank||'');x.docSeq=o.docSeq||{};x.customSubs=o.customSubs||{};return x;}
 function migrationBusinessDigest(o){return backupChecksumText(JSON.stringify(migrationCoreSnapshot(o)));}
-function migrationDrill(parsed){if(!parsed||!parsed.ok||!parsed.state)return {ok:false,error:'PARSE'};var h=stateHealth(parsed.state),digest=migrationBusinessDigest(parsed.state),sm=parsed.summary||{};return {ok:h.ok,digest:digest,health:h,sourceOrigin:String(parsed.meta&&parsed.meta.sourceOrigin||''),sourceRevision:+(parsed.meta&&parsed.meta.dataRevision)||0,summary:{projects:+sm.projects||0,tx:+sm.tx||0,boq:+sm.boq||0,quotes:+sm.quotes||0,bills:+sm.bills||0,receipts:+sm.receipts||0}};}
+function migrationDrill(parsed){if(!parsed||!parsed.ok||!parsed.state)return {ok:false,error:'PARSE'};var h=restoreHealth(parsed.state).health,digest=migrationBusinessDigest(parsed.state),sm=parsed.summary||{};return {ok:h.ok,digest:digest,health:h,sourceOrigin:String(parsed.meta&&parsed.meta.sourceOrigin||''),sourceRevision:+(parsed.meta&&parsed.meta.dataRevision)||0,summary:{projects:+sm.projects||0,tx:+sm.tx||0,boq:+sm.boq||0,quotes:+sm.quotes||0,bills:+sm.bills||0,receipts:+sm.receipts||0}};}
 function migrationAcceptanceCertificate(){
   var m=S.ops&&S.ops.lastMigration||null,current=migrationBusinessDigest(S),counts={projects:(S.projects||[]).length,tx:(S.tx||[]).length,boq:(S.boq||[]).length,loans:(S.loans||[]).length,quotes:(S.quotes||[]).length,bills:(S.bills||[]).length,receipts:(S.receipts||[]).length,guarantees:(S.guarantees||[]).length,journals:(S.manualJournals||[]).length,periods:(S.accountingPeriods||[]).length};
   return {ok:!!(m&&m.matched&&m.targetDigest===current),at:m&&m.at||0,sourceOrigin:m&&m.sourceOrigin||'',sourceRevision:+(m&&m.sourceRevision)||0,sourceDigest:m&&m.sourceDigest||'',targetDigest:m&&m.targetDigest||'',currentDigest:current,matched:!!(m&&m.matched),summary:m&&m.summary||null,counts:counts,targetOrigin:String(location.origin||''),dataRevision:+S.dataRevision||0};
@@ -10296,6 +10316,8 @@ function sheetHtml(){
       '<div class="stack"><button class="btn" data-act="closeSheet">ปิด</button></div>';
   }else if(sh.kind==='resetConfirm'){
     b='<h3 style="color:var(--out)">ยืนยันรีเซ็ตข้อมูล?</h3><p class="muted" style="margin:8px 0 4px">การรีเซ็ตจะลบโครงการและรายการบัญชีทั้งหมดในเครื่องนี้ และไม่สามารถย้อนกลับได้หากยังไม่ได้สำรองข้อมูล</p><div class="stack"><button class="btn dng sure" data-act="resetDo">ยืนยันรีเซ็ตข้อมูลทั้งหมด</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div>';
+  }else if((sh.kind==='backup'||sh.kind==='restore')&&S.role!=='owner'){
+    b='<h3>สำรองและกู้คืนข้อมูล</h3><p>เฉพาะเจ้าของบัญชี</p><button class="btn" data-act="closeSheet">ปิด</button>';
   }else if(sh.kind==='backup'){
     var csi=cloudSyncInfo(),csm=csi.meta;
     b='<h3>สำรองและกู้คืนข้อมูล</h3><p class="muted">เลือกวิธีเก็บสำเนาข้อมูล หรือเรียกข้อมูลที่เคยสำรองกลับมาใช้</p>'+storageSpaceHtml()+
@@ -11290,7 +11312,7 @@ document.addEventListener('click',function(e){return storageRun((function*(){
     }
   }
   else if(a==='install'){U.sheet={kind:'install'};render();}
-  else if(a==='backup'){U.sheet={kind:'backup'};render();}
+  else if(a==='backup'){if(S.role!=='owner'){toast('เฉพาะเจ้าของบัญชี');return;}U.sheet={kind:'backup'};render();}
   else if(a==='storagePrepare'){storagePrepareSpace().then(function(){if(U.sheet&&U.sheet.kind==='backup')render();});}
   else if(a==='cloudEnable'){U.confirm=null;cloudSyncEnableCurrent().then(function(){render();});}
   else if(a==='cloudDisable'){cloudSetEnabled(false);U.cloudConflict=false;U.cloudRemote=null;U.confirm=null;render();toast('ปิด Auto Sync แล้ว · ข้อมูล Cloudflare ไม่ถูกลบ');}
@@ -11351,7 +11373,9 @@ document.addEventListener('click',function(e){return storageRun((function*(){
     }
     var restoreToken=restoreApprovalKey(parsed),warning=restoreDiffWarning(diff);
     if(health.legacy)warning+=(warning?' · ':'')+'พบการชำระแบบเก่า '+health.legacy+' ครั้งที่ไม่มีรหัสย่อย จะคงรายละเอียดเดิม';
-    if(U.restoreConfirmToken!==restoreToken){U.confirm=null;U.restoreConfirmToken=restoreToken;}
+    if(U.restoreConfirmToken!==restoreToken||U.restoreConfirmSource!==U.rsText){
+      U.confirm=null;U.restoreConfirmToken=restoreToken;U.restoreConfirmSource=U.rsText;
+    }
     var restoreFp=restoreFingerprint(parsed),repeatKey='restore-repeat:'+restoreFp,repeatConfirmed=U.confirm===repeatKey;
     if(S.lastRestoreFingerprint&&S.lastRestoreFingerprint===restoreFp&&!repeatConfirmed){U.confirm=repeatKey;U.restoreInfo=(warning?warning+' · ':'')+'ไฟล์นี้เคยกู้คืนบนอุปกรณ์นี้แล้ว · แตะยืนยันอีกครั้งเฉพาะเมื่อจำเป็นต้องย้อนกลับจริง';render();return;}
     if(U.confirm!=='restore'&&!repeatConfirmed){U.confirm='restore';U.restoreInfo=(warning?warning+' · ':'')+(!primaryActive&&U.rsText.length>4000000?'ไฟล์ใหญ่ ระบบจะย้ายไป IndexedDB ก่อนกู้คืน · ':'')+'พร้อมแทนที่ · '+parsed.summary.projects+' โครงการ · '+parsed.summary.tx+' รายการ · '+parsed.summary.boq+' BOQ'+(parsed.meta.sourceOrigin&&parsed.meta.sourceOrigin!==location.origin?' · ย้ายจาก '+parsed.meta.sourceOrigin:'');render();return;}
@@ -11642,6 +11666,11 @@ document.addEventListener('change',function(e){
   if(e.target&&e.target.id==='dueProjectFilter'){var dp=e.target.value||'';U.dueProjectPid=dp&&proj(dp)?dp:'';U.dueOpen={};saveNavSession();render();return;}
   if(e.target&&e.target.id==='googleDriveFiles'&&e.target.files&&e.target.files[0]){googleWorkspaceUploadFiles(e.target.files,U.sheet&&U.sheet.pid||U.boqProjectPid||'');return;}
   if(e.target&&e.target.id==='portableCheckFile'){checkPortableSelection(e.target);return;}
+  if(e.target&&e.target.id==='separateEvidence'&&U.sheet&&U.sheet.kind==='restore'){
+    // A confirmation redraw replaces the native file input. Hold its File
+    // references only for this selection, without loading bytes into the ledger.
+    U.restoreFiles=Array.from(e.target.files||[]);return;
+  }
   if(e.target&&e.target.id==='restoreFile'&&e.target.files&&e.target.files[0]){
     readRestoreFile(e.target.files[0]);return;
   }

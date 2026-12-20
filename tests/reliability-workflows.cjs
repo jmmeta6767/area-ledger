@@ -47,6 +47,20 @@ const {appContext}=require('./helpers/reliability-context.cjs');
  const unchanged=JSON.stringify(bad);duplicate.c.restoreParse(bad);assert.equal(JSON.stringify(bad),unchanged);
  duplicate.c.S.role='foreman';duplicate.c.U.rsText=JSON.stringify(incoming);
  duplicate.action('doRestore');duplicate.action('doRestore');assert.equal(duplicate.writes.length,0);count++;
+ // Legacy files can acquire fresh missing IDs on every preview. Confirm the
+ // exact source bytes and local revision, never a freshly generated ID.
+ for(const format of [0,1]){
+  const test=appContext(),a=test.c,state={projects:[{id:'p',name:'demo'}],tx:[{pid:'p',amount:20,type:'out',date:'2026-10-13'}]};
+  const payload=()=>JSON.stringify(format?{backupFormat:1,stateChecksum:'ignored',state}:state);
+  a.U.sheet={kind:'restore'};a.U.rsText=payload();test.action('doRestore');
+  assert.equal(a.U.confirm,'restore');assert.equal(test.writes.length,0);
+  state.tx[0].amount=30;a.U.rsText=payload();test.action('doRestore');
+  assert.equal(test.writes.length,0,'new input requires fresh confirmation');
+  test.action('doRestore');assert.equal(a.S.tx[0].amount,30);assert(a.S.tx[0].id);
+  assert.equal(test.writes.filter(x=>x[0]===a.KEY).length,1);assert(!a.U.restoreConfirmSource);
+  assert.equal(a.S.lastRestoreFingerprint,a.restoreFingerprint(a.restoreParse(payload())));
+ }
+ count++;
  // PWA updates must wait for active speech and Google writes even when there is no sheet.
  c.U.sheet=null;c.U.draft=null;c.U.expenseVoiceRecognition={};assert.equal(c.pwaCanReload(),false);c.U.expenseVoiceRecognition=null;
  c.U.googleWorkspace={syncBusy:true};assert.equal(c.pwaCanReload(),false);c.U.googleWorkspace={bulkSyncBusy:true};assert.equal(c.pwaCanReload(),false);c.U.googleWorkspace={};assert.equal(c.pwaCanReload(),true);count++;

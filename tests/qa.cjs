@@ -893,6 +893,26 @@ reset();test('owner cost ratios, BOQ precedence and contract balances keep proje
   c.S.boq=[];assert.equal(c.profitInsightData('project','p').rows[0].over,400);
   c.S.role='foreman';assert.equal(c.profitInsightData('all'),null);
 });
+reset();test('contract credit matches net or VAT inclusive basis and keeps actual payment amounts',()=>{
+  c.S.business.vatRegistered=true;
+  const p=c.S.projects[0],t={id:'vat',pid:'p',type:'in',cat:'รับเงินค่างวดงาน',amount:1070,vat:true,paid:true,date:'2026-12-01'};
+  c.S.tx=[t];const show=()=>c.profitInsightData('project','p');
+  assert.equal(show().due,null);assert.equal(show().missing,1);
+  p.estimateBasis='net';assert.equal(show().due,0);assert.equal(show().extra,0);assert.equal(show().summary.received,1070);
+  t.wht=true;t.whtRate=3;t.payments=[{id:'partial',amount:520,date:'2026-12-02'}];
+  assert.equal(show().due,500);assert.equal(show().summary.received,520);
+  p.estimateBasis='gross7';p.contract=1070;assert.equal(show().due,535);
+  t.payments[0].amount=1040;assert.equal(show().due,0);assert.equal(show().extra,0);
+  p.estimateBasis='net';p.contract=950;assert.equal(show().extra,50);assert.equal(show().due,0);
+});
+reset();test('foreman status is read only and cannot expose the backup or restore controls',()=>{
+  c.S.role='foreman';assert(!c.workspaceContextHtml().includes('data-act="backup"'));
+  for(const kind of ['backup','restore']){
+    c.U.sheet={kind};const markup=c.sheetHtml();
+    assert(markup.includes('เฉพาะเจ้าของบัญชี'));
+    assert(!/backupFile|restoreFile|cloudCopyKey|previewBackup|copyBk/.test(markup));
+  }
+});
 reset();test('monthly insights reconcile dated, unallocated and partially recorded guarantee amounts',()=>{
   c.S.role='owner';c.S.guarantees=[{id:'g',pid:'p',method:'เงินสด/โอน',amount:100,paidDate:'2026-03-01'},
    {id:'u',pid:'p',method:'เงินสด/โอน',amount:25},{id:'x',pid:'p',method:'เงินสด/โอน',amount:60,returned:true}];

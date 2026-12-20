@@ -194,6 +194,44 @@ let n=0;async function check(name,fn){await fn();n++;console.log('PASS',name);}
    assert.equal(await ctx.restoreEvidenceFiles(raw,ctx.restoreParse(raw)),true);
    assert(await ctx.evidenceMatches(originals.get(ctx.evidenceKey(sha)),ctx.proj('p').handoverEvidence[0]));
  });
+ await check('rollback exports without an evidence envelope require every verified original',async()=>{
+   setup();await attach();const raw=ctx.backupJson(),parsed=ctx.restoreParse(raw);
+   assert.equal(parsed.separateHandoverFiles,1);
+   const sha=ctx.proj('p').handoverEvidence[0].sha256;
+   ctx.U.sheet={kind:'restore'};ctx.U.rsText=raw;
+   assert.match(ctx.restoreComparisonHtml(),/id="separateEvidence"/);
+   originals.delete(ctx.evidenceKey(sha));
+   assert.equal(await ctx.restoreEvidenceFiles(raw,parsed),false);
+   ctx.U.restoreFiles=[new Blob(['%PDF-1.7 changed %%EOF'],{type:'application/pdf'})];
+   assert.equal(await ctx.restoreEvidenceFiles(raw,parsed),false);
+   ctx.U.restoreFiles=[file];
+   assert.equal(await ctx.restoreEvidenceFiles(raw,parsed),true);
+   assert(await ctx.evidenceMatches(originals.get(ctx.evidenceKey(sha)),ctx.proj('p').handoverEvidence[0]));
+   const read=doc=>ctx.portableReadback(new Blob([JSON.stringify(doc)]),()=>true,()=>{},[file]);
+   const copy=JSON.parse(raw);assert.equal((await read(copy)).evidence,1);
+   copy.handoverFiles={};await assert.rejects(read(copy),/EVIDENCE/);
+   ctx.resetRestoreSelection();assert.equal(ctx.chosenEvidence().length,0);
+ });
+ await check('portable verification accepts old payment rows without changing them and rejects invalid amounts',async()=>{
+   fixture(false);ctx.portableImageOpens=async()=>true;
+   const t=ctx.S.tx[0];t.payments=[{date:'2026-10-12',pay:'transfer',amount:20}];
+   const audit=()=>ctx.portableReadback(new Blob([ctx.backupJson()]),()=>true,()=>{});
+   assert.equal((await audit()).tx,1);assert.equal(t.payments[0].id,undefined);
+   assert(ctx.migrationDrill(ctx.restoreParse(ctx.backupJson())).ok);
+   t.payments[0].amount=501;await assert.rejects(audit(),/HEALTH/);
+   t.payments[0].amount=20;t.payments[0].date='bad';await assert.rejects(audit(),/HEALTH/);
+ });
+ await check('only the owner can share, copy or preview portable evidence, including after a role change',async()=>{
+   setup();await attach();ctx.S.role='foreman';elements.bkbox.value='';ctx.lastCopy=null;
+   await assert.rejects(ctx.backupPortableJson(),/OWNER/);
+   for(const mode of ['download','copy','preview'])assert.equal(await ctx.backupPortableAction(mode),false);
+   assert.equal(downloaded,null);assert.equal(ctx.lastCopy,null);assert.equal(elements.bkbox.value,'');
+   ctx.S.role='owner';const previous=ctx.backupPortableJson;
+   try{
+     ctx.backupPortableJson=async()=>{ctx.S.role='foreman';return '{}';};
+     assert.equal(await ctx.backupPortableAction('download'),false);assert.equal(downloaded,null);
+   }finally{ctx.backupPortableJson=previous;ctx.S.role='owner';}
+ });
  await check('private R2 round trip, network failure, retry without duplicate upload and stale backup rejection',async()=>{
    setup();const secret='a'.repeat(48),key='b'.repeat(64)+'/20261001/'+'c'.repeat(32);
    storage.set(ctx.CLOUD_ENABLED_NAME,'1');storage.set(ctx.CLOUD_KEY_NAME,secret);
