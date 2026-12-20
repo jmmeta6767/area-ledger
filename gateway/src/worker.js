@@ -149,7 +149,7 @@ function googleSheetStyleRequests(tab,sheet,detail){
   if(overview)paint(range(0,1),{textFormat:{fontFamily:'Arial',fontSize:15,foregroundColor:white,bold:true}});
   tab.values.forEach((row,i)=>{
     if(i<=header)return;
-    if(['ต้นทุนรวม','กำไรคาดการณ์','กำไร/ขาดทุนสุทธิ','รับจริงหักต้นทุน','ส่วนต่างก่อนงานที่เหลือ','กระแสเงินสดสุทธิ'].includes(row[0]))paint(range(i,i+1),{backgroundColor:yellow,textFormat:{fontFamily:'Arial',fontSize:11,foregroundColor:text,bold:true}});
+    if(['ต้นทุนรวม','กำไรคาดการณ์','กำไรสุทธิ','กำไร/ขาดทุนสุทธิ','รับจริงหักต้นทุน','ส่วนต่างก่อนงานที่เหลือ','กระแสเงินสดสุทธิ'].includes(row[0]))paint(range(i,i+1),{backgroundColor:yellow,textFormat:{fontFamily:'Arial',fontSize:11,foregroundColor:text,bold:true}});
     if(row[0]==='เงินประกันรอคืนทั้งหมด')paint(range(i,i+1),{backgroundColor:gray,textFormat:{fontFamily:'Arial',fontSize:11,foregroundColor:color('#667085'),italic:true}});
   });
   // Only remove our own conditional rules, retaining user-created rules.
@@ -183,6 +183,8 @@ function googleProjectChartRequests(resolved){
   if(overview.tab.title==='ภาพรวมกิจการ'){define('ORGRESULTS','รายได้ ค่าใช้จ่าย และกำไรบริษัท','ผลรวมกิจการในงวด · แยกจากกำไรแต่ละโครงการ',overview.sheet.sheetId,row('รายได้บริษัท'),row('ภาษี / ค่าธรรมเนียมองค์กร'),'COLUMN','#083F79');define('ORGEXPENSES','ค่าใช้จ่ายองค์กรแยกหมวด','ค่าใช้จ่ายภาษี ค่าสนับสนุน และรายการอื่นของงวด',overview.sheet.sheetId,row('ภาษี / ค่าธรรมเนียมองค์กร'),row('ชำระภาษีค้าง'),'COLUMN','#D97706');}
   else{define('FINANCE','มูลค่าสัญญา รายรับจริง และต้นทุน','ยอดจาก AREA Ledger ณ เวลาซิงค์',overview.sheet.sheetId,row('มูลค่าสัญญารวมอนุมัติ'),row('ต้นทุนรวม')+1,'COLUMN','#083F79');if(row('ส่วนต่างก่อนงานที่เหลือ')>=0){
     define('PROFIT','ส่วนต่างสัญญาและยอดรับจริงหลังหักต้นทุน','ทั้งสองยอดยังไม่หักต้นทุนที่เหลือ',overview.sheet.sheetId,row('ส่วนต่างก่อนงานที่เหลือ'),row('รับจริงหักต้นทุน')+1,'COLUMN','#D99A00');
+  }else if(row('กำไรสุทธิ')>=0){
+    define('PROFIT','กำไรคาดการณ์ และกำไรสุทธิ','มูลค่างานและเงินรับจริง หักต้นทุนรวม',overview.sheet.sheetId,row('กำไรคาดการณ์'),row('กำไรสุทธิ')+1,'COLUMN','#D99A00');
   }else define('PROFIT','กำไรคาดการณ์ และกำไรสุทธิ',typeof rows[row('กำไร/ขาดทุนสุทธิ')]?.[1]==='number'?'กำไรสุทธิอ้างอิงรายรับที่ได้รับจริง':'ยังไม่มีรายรับจริง จึงยังไม่แสดงแท่งกำไรสุทธิ',overview.sheet.sheetId,row('กำไรคาดการณ์'),row('กำไร/ขาดทุนสุทธิ')+1,'COLUMN','#D99A00');}
   const categoryEnd=cost?.tab.values.findIndex(r=>r[0]==='รายจ่ายที่บันทึก')??-1;
   if(cost&&categoryEnd>1)define('CATEGORIES','ต้นทุนรายจ่ายแยกตามหมวด','ยอดก่อน VAT รวมรายการที่ยังค้าง ไม่รวมแถวสรุปและเงินประกันอ้างอิง',cost.sheet.sheetId,1,categoryEnd,'BAR','#267A60');
