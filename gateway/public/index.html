@@ -6570,11 +6570,20 @@ document.addEventListener('keydown',function(e){
 });
 
 
+// Safari can shorten both site addresses to the same visible suffix.
+function isLedgerStaging(){
+  return APP_BUILD.environment==='staging'||appDeploymentEnvironment()==='staging';
+}
+function ledgerBarBrand(title,profile){
+  if(isLedgerStaging())return '<div class="ledger-test-brand"><span>AREA Ledger</span><b>เว็บทดสอบ</b></div>';
+  if(profile)return '<div class="app-topbar-brand" aria-label="AREA Ledger"><span class="sr-only">AREA Ledger · '+esc(title)+'</span></div>';
+  return '<div class="app-topbar-brand" aria-label="AREA Ledger">AREA <strong>Ledger</strong><span class="sr-only"> · '+esc(title||'')+'</span></div>';
+}
 function appTopBar(title){
   var due=urgentCount();
   if(title==='โปรไฟล์บริษัท')return '<header class="app-social-topbar profile-overlay-topbar" aria-label="เมนูโปรไฟล์บริษัท">'+
     '<button class="app-menu-btn app-topbar-menu" data-act="appMenu" aria-label="เปิดเมนูหลัก" title="เมนูหลัก"><span></span><span></span><span></span></button>'+
-    '<div class="app-topbar-brand" aria-label="AREA Ledger"><span class="sr-only">AREA Ledger · '+esc(title)+'</span></div>'+
+    ledgerBarBrand(title,true)+
     '<div class="app-topbar-actions">'+
       '<button class="app-topbar-action" data-act="profileEdit" aria-label="แก้ไขโปรไฟล์บริษัท" title="แก้ไขโปรไฟล์"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.7 3.5 3.5"/></svg></button>'+
       '<button class="app-topbar-action" data-act="openList" aria-label="ค้นหารายการ" title="ค้นหารายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>'+
@@ -6582,7 +6591,7 @@ function appTopBar(title){
     '</div></header>';
   return '<header class="app-social-topbar" aria-label="แถบเมนูหลัก">'+
     '<button class="app-menu-btn app-topbar-menu" data-act="appMenu" aria-label="เปิดเมนูหลัก" title="เมนูหลัก"><span></span><span></span><span></span></button>'+
-    '<div class="app-topbar-brand" aria-label="AREA Ledger">AREA <strong>Ledger</strong><span class="sr-only"> · '+esc(title||'')+'</span></div>'+
+    ledgerBarBrand(title,false)+
     '<div class="app-topbar-actions">'+
       '<button class="app-topbar-action" data-act="newTx" aria-label="เพิ่มรายการ" title="เพิ่มรายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'+
       '<button class="app-topbar-action" data-act="openList" aria-label="ค้นหารายการ" title="ค้นหารายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>'+
@@ -8884,13 +8893,16 @@ async function portableCloudOriginal(row){
   }catch(_){}
   return '';
 }
+function ledgerBackupName(kind){
+  return 'AREA-Ledger-'+kind+'-'+(isLedgerStaging()?'STAGING-':'')+today()+'.json';
+}
 async function primaryPreviousDownload(){
   if(S.role!=='owner'||!primaryActive||!primaryHead.previous||U.primaryWriteBusy)return;
   try{
     var previous=await primaryStore.readSnapshot(primaryHead.previous);
     var payload=await backupPortableJson(previous.state);
     if(S.role!=='owner')return;
-    if(await saveFile('AREA-Ledger-previous-'+today()+'.json',new Blob([payload],{type:'application/json'})))toast(payload.includes('"separateHandoverFiles":')?'สำเนาก่อนหน้าแยกไฟล์ส่งมอบ ต้องเก็บต้นฉบับไว้ด้วย':'ดาวน์โหลดสำเนาก่อนหน้าแล้ว ข้อมูลปัจจุบันคงเดิม');
+    if(await saveFile(ledgerBackupName('previous'),new Blob([payload],{type:'application/json'})))toast(payload.includes('"separateHandoverFiles":')?'สำเนาก่อนหน้าแยกไฟล์ส่งมอบ ต้องเก็บต้นฉบับไว้ด้วย':'ดาวน์โหลดสำเนาก่อนหน้าแล้ว ข้อมูลปัจจุบันคงเดิม');
   }catch(_){toast('ตรวจสอบสำเนาหรือรูปไม่ครบ จึงหยุดดาวน์โหลด');}
 }
 // Keep binary data out of the ledger, including during restore. De-duplicate by
@@ -9140,13 +9152,13 @@ async function backupPortableAction(mode){
     var payload=await backupPortableJson();
     if(S.role!=='owner'||S!==source)throw Error('BACKUP_STATE_CHANGED');
     if(payload.includes('"separateHandoverFiles":')){
-      var saved=mode==='download'&&await saveFile('AREA-Ledger-separate-'+today()+'.json',new Blob([payload],{type:'application/json'}));
+      var saved=mode==='download'&&await saveFile(ledgerBackupName('separate'),new Blob([payload],{type:'application/json'}));
       backupPortableUi(true,(saved?'ส่ง JSON ให้บันทึกแล้ว · ':'กรุณาใช้ปุ่มดาวน์โหลด · ')+'สำเนาแยกหลักฐานส่งมอบเพราะไฟล์ใหญ่หรือไม่พบต้นฉบับ ต้องเก็บไฟล์จากแต่ละโครงการและเลือกตรวจพร้อม JSON ก่อนย้ายเครื่อง','warning');
       return false;
     }
     if(mode==='download'){
       var fileBlob=new Blob([payload],{type:'application/json'});
-      var ok=await saveFile('AREA-Ledger-backup-'+today()+'.json',fileBlob);
+      var ok=await saveFile(ledgerBackupName('backup'),fileBlob);
       if(!ok)backupPortableUi(true,'ยังไม่ได้บันทึกไฟล์สำรอง · กดดาวน์โหลดเพื่อลองใหม่','warning');
       if(!ok)return false;
       if(fileBlob.size>portableFileLimit){
@@ -9360,11 +9372,26 @@ function restoreDiffWarning(diff,local,incoming){
   }
   return text.length?'หากยืนยันแทนที่ '+text.join(' · ')+' ควรสำรองข้อมูลในเครื่องก่อน':'';
 }
+// Source metadata is advisory only. Never infer account ownership from it.
+function restoreReviewWarning(diff,parsed){
+  var source=parsed.meta&&parsed.meta.sourceOrigin;
+  var notices=[];
+  if(isLedgerStaging()){
+    notices.push('ปลายทางเป็นเว็บทดสอบ ใช้ไฟล์จำลองเท่านั้น ห้ามนำบัญชีจริงเข้ามา');
+  }else if(source===aiGatewayStagingBase()){
+    notices.push('ไฟล์ระบุว่ามาจากเว็บทดสอบ การกู้คืนจะแทนที่บัญชีในเครื่องทั้งหมด');
+  }else if(source&&source!==location.origin){
+    notices.push('ไฟล์มาจากคนละเว็บไซต์ ตรวจสอบต้นทางก่อนแทนที่ข้อมูล');
+  }
+  var diffWarning=restoreDiffWarning(diff,S,parsed.state);
+  if(diffWarning)notices.push(diffWarning);
+  return notices.join(' · ');
+}
 function restoreDiffHtml(parsed){
   var diff;
   try{diff=restoreEntryDiff(S,parsed.state);}
   catch(_){return '<p class="restore-risk" role="alert">พบรหัสรายการซ้ำหรือไม่ครบ ตรวจเทียบไม่ได้ กรุณาตรวจข้อมูลก่อนกู้คืน</p>';}
-  var warning=restoreDiffWarning(diff,S,parsed.state);
+  var warning=restoreReviewWarning(diff,parsed);
   var h='<section class="restore-diff" aria-label="ผลตรวจรายการรับจ่าย"><h4>ตรวจรายการรับจ่ายทุกโครงการ</h4>'+
     '<p>เทียบตามรหัสรายการ รวมค่าใช้จ่ายองค์กรและการชำระบางส่วน</p>';
   function brief(t){
@@ -10408,7 +10435,9 @@ function sheetHtml(){
       '<section class="backup-section"><h4>3. กู้คืนข้อมูล</h4><p>เลือกไฟล์ .json ที่เคยดาวน์โหลด ระบบจะให้ตรวจข้อมูลและยืนยันก่อนแทนที่ข้อมูลในเครื่องนี้</p><button class="btn" data-act="restoreOpen">เลือกไฟล์เพื่อกู้คืน</button></section><button class="btn" data-act="closeSheet">ปิด</button>';
   }else if(sh.kind==='restore'){
     var confirmingRestore=U.confirm==='restore'||String(U.confirm||'').indexOf('restore-repeat:')===0;
-    b='<h3>กู้คืนจากไฟล์สำรอง</h3><p class="muted">เลือกไฟล์ .json ที่เคยสำรองไว้ ระบบจะตรวจข้อมูลก่อนให้ยืนยันแทนที่ข้อมูลในเครื่องนี้</p><section class="backup-section"><h4>เลือกข้อมูลที่จะกู้คืน</h4><label class="btn pri" for="restoreFile">เลือกไฟล์สำรอง .json</label><input id="restoreFile" type="file" accept=".json,application/json"><div id="restoreFileStatus" class="muted" role="status" style="margin-top:8px">'+esc(U.restoreInfo||'ยังไม่ได้เลือกไฟล์')+'</div><details><summary>ใช้ข้อมูลที่คัดลอกไว้แทนไฟล์</summary><label for="rsbox">วางข้อมูลสำรองทั้งหมด</label><textarea class="csv" id="rsbox" placeholder="วางข้อมูลสำรองที่คัดลอกไว้ที่นี่">'+esc(U.rsFromFile?'':U.rsText||'')+'</textarea></details></section><details class="backup-section"><summary>ตรวจการย้ายข้อมูลเพิ่มเติม</summary><div class="stack"><button class="btn" data-act="migrationDrillCheck">ตรวจความพร้อมก่อนย้ายข้อมูล</button><button class="btn" data-act="migrationCertificateOpen">ดูผลตรวจการย้ายข้อมูล</button></div></details><div id="restoreResults">'+restoreComparisonHtml()+'</div><div class="stack"><button class="btn" data-act="restorePreview">ตรวจเทียบข้อมูลก่อนกู้คืน</button><button class="btn pri'+(confirmingRestore?' dng sure':'')+'" data-act="doRestore"'+(U.restoreReading?' disabled':'')+'>'+(confirmingRestore?'แตะอีกครั้งเพื่อยืนยันแทนที่ข้อมูลเดิม':'ตรวจและกู้คืนข้อมูล')+'</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div><p class="muted">เว็บที่จะรับข้อมูล: '+esc(location.origin)+'</p>';
+    b='<h3>กู้คืนจากไฟล์สำรอง</h3>'+
+      (isLedgerStaging()?'<p class="ledger-test-note">เว็บทดสอบ · เลือกเฉพาะไฟล์จำลอง ห้ามนำบัญชีจริงเข้าเว็บนี้</p>':'')+
+      '<p class="muted">เลือกไฟล์ .json ที่เคยสำรองไว้ ระบบจะตรวจข้อมูลก่อนให้ยืนยันแทนที่ข้อมูลในเครื่องนี้</p><section class="backup-section"><h4>เลือกข้อมูลที่จะกู้คืน</h4><label class="btn pri" for="restoreFile">เลือกไฟล์สำรอง .json</label><input id="restoreFile" type="file" accept=".json,application/json"><div id="restoreFileStatus" class="muted" role="status" style="margin-top:8px">'+esc(U.restoreInfo||'ยังไม่ได้เลือกไฟล์')+'</div><details><summary>ใช้ข้อมูลที่คัดลอกไว้แทนไฟล์</summary><label for="rsbox">วางข้อมูลสำรองทั้งหมด</label><textarea class="csv" id="rsbox" placeholder="วางข้อมูลสำรองที่คัดลอกไว้ที่นี่">'+esc(U.rsFromFile?'':U.rsText||'')+'</textarea></details></section><details class="backup-section"><summary>ตรวจการย้ายข้อมูลเพิ่มเติม</summary><div class="stack"><button class="btn" data-act="migrationDrillCheck">ตรวจความพร้อมก่อนย้ายข้อมูล</button><button class="btn" data-act="migrationCertificateOpen">ดูผลตรวจการย้ายข้อมูล</button></div></details><div id="restoreResults">'+restoreComparisonHtml()+'</div><div class="stack"><button class="btn" data-act="restorePreview">ตรวจเทียบข้อมูลก่อนกู้คืน</button><button class="btn pri'+(confirmingRestore?' dng sure':'')+'" data-act="doRestore"'+(U.restoreReading?' disabled':'')+'>'+(confirmingRestore?'แตะอีกครั้งเพื่อยืนยันแทนที่ข้อมูลเดิม':'ตรวจและกู้คืนข้อมูล')+'</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div><p class="muted">เว็บที่จะรับข้อมูล: '+esc(location.origin)+'</p>';
   }else if(sh.kind==='migrationCertificate'){
     var mc=migrationAcceptanceCertificate();b='<h3>Migration Acceptance Certificate</h3><p class="muted">หลักฐานตรวจการย้ายข้อมูลจาก backup → origin ปัจจุบัน</p><div class="acct-grid"><div><small>สถานะ</small><b class="'+(mc.ok?'in':'out')+'">'+(mc.ok?'PASS':'CHECK')+'</b></div><div><small>Source revision</small><b>'+mc.sourceRevision+'</b></div><div><small>Target revision</small><b>'+mc.dataRevision+'</b></div><div><small>Digest</small><b>'+(mc.ok?'MATCH':'CHECK')+'</b></div></div><div class="sec"><div class="kv"><span>Source</span><small>'+esc(mc.sourceOrigin||'-')+'</small></div><div class="kv"><span>Target</span><small>'+esc(mc.targetOrigin||'-')+'</small></div><div class="kv"><span>Projects / Tx / BOQ</span><span>'+mc.counts.projects+' / '+mc.counts.tx+' / '+mc.counts.boq+'</span></div><div class="kv"><span>Quote / Bill / Receipt</span><span>'+mc.counts.quotes+' / '+mc.counts.bills+' / '+mc.counts.receipts+'</span></div><div class="kv"><span>Guarantees / Journals / Periods</span><span>'+mc.counts.guarantees+' / '+mc.counts.journals+' / '+mc.counts.periods+'</span></div></div><button class="btn" data-act="restoreOpen">กลับหน้ากู้คืน</button>';
   }else if(sh.kind==='googleWorkspace'){
@@ -11449,7 +11478,7 @@ document.addEventListener('click',function(e){return storageRun((function*(){
       U.confirm=null;U.restoreInfo='พบปัญหาในไฟล์ '+health.issues+' จุด กรุณาตรวจสอบก่อนกู้คืน ข้อมูลเดิมยังอยู่';
       render();return;
     }
-    var restoreToken=restoreApprovalKey(parsed),warning=restoreDiffWarning(diff,S,parsed.state);
+    var restoreToken=restoreApprovalKey(parsed),warning=restoreReviewWarning(diff,parsed);
     if(health.legacy)warning+=(warning?' · ':'')+'พบการชำระแบบเก่า '+health.legacy+' ครั้งที่ไม่มีรหัสย่อย จะคงรายละเอียดเดิม';
     if(U.restoreConfirmToken!==restoreToken||U.restoreConfirmSource!==U.rsText){
       U.confirm=null;U.restoreConfirmToken=restoreToken;U.restoreConfirmSource=U.rsText;

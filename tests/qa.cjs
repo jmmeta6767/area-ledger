@@ -649,6 +649,31 @@ reset();test('backup counts transactions with cloud and embedded photos once and
     c.window.navigator={};assert(c.backupStorageSummary().includes('เบราว์เซอร์ · ledger.test'));
   }finally{c.window.navigator=initialNav;c.APP_BUILD=oldBuild;}
 });
+reset();test('staging has a visible label on the dashboard and profile, same production brand remains',()=>{
+  const oldHost=c.location.hostname;
+  try{
+    c.APP_BUILD.environment='production';
+    assert(!c.appTopBar('บัญชีหน้างาน').includes('เว็บทดสอบ'));
+    assert(c.appTopBar('บัญชีหน้างาน').includes('AREA <strong>Ledger</strong>'));
+    c.location.hostname=new URL(c.aiGatewayStagingBase()).hostname;
+    assert(c.appTopBar('โปรไฟล์บริษัท').includes('เว็บทดสอบ'));
+    c.location.hostname=oldHost;c.APP_BUILD.environment='staging';
+    assert(c.appTopBar('บัญชีหน้างาน').includes('เว็บทดสอบ'));
+    c.U.sheet={kind:'restore'};assert(c.sheetHtml().includes('เลือกเฉพาะไฟล์จำลอง'));
+  }finally{c.location.hostname=oldHost;}
+});
+reset();test('review discloses cross-site backups even for matching records without trusting metadata as HTML',()=>{
+  const parsed={state:copy(c.S),meta:{sourceOrigin:c.aiGatewayStagingBase()}},before=JSON.stringify(c.S);
+  c.APP_BUILD.environment='production';
+  assert.match(c.restoreDiffHtml(parsed),/ไฟล์ระบุว่ามาจากเว็บทดสอบ/);
+  parsed.meta.sourceOrigin='<script>untrusted</script>';
+  const markup=c.restoreDiffHtml(parsed);assert(markup.includes('คนละเว็บไซต์'));assert(!markup.includes('<script>'));
+  parsed.meta.sourceOrigin=c.location.origin;
+  assert(!c.restoreDiffHtml(parsed).includes('restore-risk'));
+  c.APP_BUILD.environment='staging';
+  assert(c.restoreDiffHtml(parsed).includes('ปลายทางเป็นเว็บทดสอบ'));
+  assert.equal(JSON.stringify(c.S),before);
+});
 reset();test('restore warns for project loss or BOQ edits even when every transaction matches',()=>{
   c.S.projects=[{id:'p',name:'เดิม'},{id:'empty',name:'งานว่าง'}];c.S.tx=[];
   c.S.boq=[{id:'1',pid:'p',qty:25,unitPrice:300},{id:'2',pid:'p',qty:1,unitPrice:400}];

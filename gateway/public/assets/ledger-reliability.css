@@ -1091,3 +1091,19 @@ Shared screen interaction contract across ledger workspaces. */
   .restore-comparison .project-compare .amount-changed {background:#fff3dc;color:#74340f;border-inline-start:3px solid #c4731a}
   :root[data-theme="dark"] .restore-comparison .project-compare .amount-changed {background:#47321c;color:#ffe1ae;border-color:#efb355}
 }
+
+/* Keep the test host identifiable on phones, including the profile cover. */
+@media screen {
+  .app-social-topbar .ledger-test-brand {display:grid;justify-items:start;gap:3px;min-width:0;line-height:1.25}
+  .ledger-test-brand span {font-size:14px;color:white;font-weight:750;white-space:nowrap}
+  .app-social-topbar .ledger-test-brand b,.master-sheet .ledger-test-note {
+    background:#ffda71!important;color:#392607!important;font-weight:750;letter-spacing:0;
+  }
+  .app-social-topbar .ledger-test-brand b {font-size:13px;line-height:1.35;padding:2px 8px;border-radius:6px;white-space:nowrap}
+  .profile-overlay-topbar .ledger-test-brand span {display:none}
+  .master-sheet .ledger-test-note {border-radius:10px;padding:10px 12px;line-height:1.5}
+}
+@media screen and (max-width:359px) {
+  .app-social-topbar .ledger-test-brand b {font-size:12px;padding-inline:5px}
+  .app-social-topbar .ledger-test-brand span {font-size:13px}
+}
