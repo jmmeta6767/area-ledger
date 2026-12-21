@@ -1058,3 +1058,36 @@ Shared screen interaction contract across ledger workspaces. */
   #workspace-main .mgroup .mtext .tx-kind {font-size:12px!important}
   #workspace-main .list-results .tx-modern .tx-project-name {font-size:12px!important}
 }
+
+/* Owner cash by project and on-device comparison. Keep amounts readable on small screens. */
+@media screen {
+  .home-balances .cash-breakdown summary,.storage-overview summary {
+    font-weight:650;font-size:14px;min-height:44px;padding-block:11px;cursor:pointer;
+  }
+  .storage-overview details {border-top:1px solid #bcd1e7}
+  .storage-overview details p {font-size:14px;margin:0 0 8px;line-height:1.55}
+  .home-balances .cash-breakdown ul {padding:0;margin:0;list-style:none}
+  .home-balances .cash-breakdown li {padding:13px 0;border-top:1px solid var(--line-item);overflow-wrap:anywhere}
+  .cash-row-title,.cash-row-net {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 8px;line-height:1.55}
+  .cash-row-title strong {font-size:15px;min-width:0;flex:1 1 150px}
+  .cash-row-title small,.cash-row-values span {font-size:13px;color:var(--balance-muted)}
+  .cash-row-net {font-size:14px;margin:6px 0}
+  .cash-row-net b {font-size:18px}
+  .cash-row-net .cash-out {color:#a4391b}
+  .cash-row-net .cash-in {color:#076651}
+  :root[data-theme="dark"] .cash-row-net .cash-out {color:#ffb89a}
+  :root[data-theme="dark"] .cash-row-net .cash-in {color:#79e3cc}
+  .cash-row-values {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:7px;
+    padding:10px;background:var(--balance-soft);border-radius:10px;line-height:1.55}
+  .home-balances .cash-row-values b {display:block;color:#142f4b;font-weight:650;font-size:14px}
+  :root[data-theme="dark"] .home-balances .cash-row-values b {color:#edf5ff}
+  :root[data-theme="dark"] .storage-overview {background:#1f364e;color:#edf5ff}
+  :root[data-theme="dark"] .storage-overview details {border-color:#53677e}
+  :root[data-theme="dark"] .storage-overview details p {color:#d4e5f7}
+  .restore-comparison .project-compare li {min-width:0;overflow-wrap:anywhere}
+  .restore-comparison .project-compare dl {margin:0}
+  .restore-comparison .project-compare dl>div {display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;padding:6px 4px}
+  .restore-comparison .project-compare dd {margin-inline-start:auto}
+  .restore-comparison .project-compare .amount-changed {background:#fff3dc;color:#74340f;border-inline-start:3px solid #c4731a}
+  :root[data-theme="dark"] .restore-comparison .project-compare .amount-changed {background:#47321c;color:#ffe1ae;border-color:#efb355}
+}

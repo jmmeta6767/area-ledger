@@ -615,6 +615,52 @@ reset();test('home groups owner settlement amounts above project indicators and 
   assert(!recent.includes('50,000'));assert(!recent.includes('data-id="old"'));assert(!recent.includes('data-id="outside"'));
   assert.equal(JSON.stringify(c.S),before);c.U.homeFilter='all';
 });
+reset();test('cash breakdown preserves all projects and organization payments even with a home filter',()=>{
+  c.S.projects=[{id:'p',name:'อาคาร <A>'},{id:'q',name:'โครงการสอง'},{id:'zero',name:'ยังไม่มีรายการ'}];
+  c.U.homePid='__all';c.U.homeFilter='pend';
+  c.S.tx=[
+    {id:'a',pid:'p',type:'out',amount:50000,date:c.today(),payments:[{amount:30000.01,date:c.today()}]},
+    {id:'b',pid:'p',type:'in',amount:10700,vat:true,wht:true,whtRate:3,paid:true,date:c.today()},
+    {id:'c',pid:'q',type:'in',amount:5000,date:c.today()},
+    {id:'d',pid:'',organizationExpense:true,type:'out',paid:true,amount:12.01,date:c.today()}
+  ];
+  const original=JSON.stringify(c.S),markup=c.vHome(),rows=c.restoreProjectSummary(c.S);
+  const card=markup.split('class="balance-guide cash-breakdown"')[1].split('</details>')[0];
+  assert(card.includes('อาคาร &lt;A&gt;')&&!card.includes('<A>'));
+  assert(card.includes('ยังไม่มีรายการ')&&card.includes('รายการไม่ผูกโครงการ'));
+  assert(card.includes('−฿19,600.01')&&card.includes('฿19,999.99')&&card.includes('฿5,000.00'));
+  assert.equal(rows.projects.p.received,10400);assert.equal(rows.totals.tx,4);
+  assert.equal(Math.round(rows.totals.paid*100),3001202);
+  assert.equal(rows.projects[''].paid,12.01);assert.equal(rows.projects.zero.tx,0);
+  c.U.homePid='p';const scoped=c.vHome();assert(scoped.includes('แสดง 2 จาก 4 รายการ'));
+  assert(!scoped.includes('cash-breakdown'));assert.equal(JSON.stringify(c.S),original);
+  c.S.role='foreman';assert(!c.vHome().includes('cash-breakdown'));assert.equal(c.backupStorageSummary(),'');
+  c.U.homeFilter='all';
+});
+reset();test('backup counts transactions with cloud and embedded photos once and discloses separate app storage',()=>{
+  const initialNav=c.window.navigator,oldBuild=c.APP_BUILD;
+  try{
+    c.S.tx=[{id:'a',pid:'p',type:'out',amount:10,photo:'same',photoRef:'ref',photoHash:'hash'},
+      {id:'b',pid:'p',type:'in',amount:10,photo:'same'},{id:'c',pid:'p',type:'in',amount:10,photoRef:'ref2'}];
+    const summary=c.restoreProjectSummary(c.S);
+    assert.equal(summary.receiptReferences,3);assert.equal(summary.totals.referencesOnly,1);
+    c.window.navigator={standalone:true};c.APP_BUILD={environment:'staging',version:1108,sha:'abcd1234'.repeat(5)};
+    assert.match(c.backupStorageSummary(),/ทดสอบ · abcd1234.*ไอคอนหน้าจอโฮม · ledger.test/);
+    c.window.navigator={};assert(c.backupStorageSummary().includes('เบราว์เซอร์ · ledger.test'));
+  }finally{c.window.navigator=initialNav;c.APP_BUILD=oldBuild;}
+});
+reset();test('restore warns for project loss or BOQ edits even when every transaction matches',()=>{
+  c.S.projects=[{id:'p',name:'เดิม'},{id:'empty',name:'งานว่าง'}];c.S.tx=[];
+  c.S.boq=[{id:'1',pid:'p',qty:25,unitPrice:300},{id:'2',pid:'p',qty:1,unitPrice:400}];
+  const initial=JSON.stringify(c.S),incoming=copy(c.S);
+  incoming.boq[0]={qty:25,pid:'p',unitPrice:300,id:'1'};
+  assert(!c.restoreDiffHtml({state:incoming}).includes('restore-risk'));
+  incoming.projects[1]={id:'other',name:'อื่น'};incoming.boq[0].qty=24;incoming.boq[1].id='3';
+  const text=c.restoreDiffHtml({state:incoming});
+  assert.match(text,/โครงการในเครื่องจะหายไป 1 โครงการ/);
+  assert.match(text,/BOQ จะหายไป 1 รายการ/);assert.match(text,/BOQ จะเปลี่ยน 1 รายการ/);
+  assert(text.includes('รายการรับจ่ายตรงกัน 0 รายการ'));assert.equal(JSON.stringify(c.S),initial);
+});
 reset();test('actual, pending and fully settled lists separate partial cash from face amounts and preserve withholding',()=>{
   const common={pid:'p',type:'out',cat:'ค่าแรง',date:c.today(),paid:false};
   c.S.tx=[{...common,id:'partial',amount:50000,payments:[{amount:30000,date:c.today()}]},

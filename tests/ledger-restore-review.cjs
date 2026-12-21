@@ -27,6 +27,14 @@ module.exports=async function checkRestoreReview(page,width,dir){
   await page.locator('.restore-risk').waitFor({state:'visible'});
   assert.equal(await page.locator('#rsbox').inputValue(),'');
   assert.deepEqual(await page.locator('.restore-counts b').allTextContents(),['1','1','1']);
+  await page.locator('.project-compare summary').click();
+  const byProject=await page.locator('.project-compare').innerText();
+  assert.match(byProject,/จ่ายแล้ว[\s\S]*15,000\.00 → ฿10,000\.00/);
+  assert.match(byProject,/ค้างจ่าย[\s\S]*10,800\.00 → ฿15,800\.00/);
+  assert.equal(await page.locator('.project-compare .amount-changed').count(),2);
+  assert(await page.locator('.project-compare').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(width===390)await page.locator('.project-compare').screenshot({path:dir+'/compare-payments.png'});
+  await page.locator('.project-compare summary').click();
   await page.locator('.restore-diff summary').click();
   assert.match(await page.locator('.restore-row').first().innerText(),/10,800\.00/);
   assert.match(await page.locator('.restore-row').first().innerText(),/15,800\.00/);

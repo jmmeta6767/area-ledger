@@ -49,6 +49,8 @@ async function run(){
      render();return JSON.stringify(S);
    },!!dark);
    await page.evaluate(()=>scrollTo(0,0));await check('home '+key);await capture('home-'+key);
+   assert.match(await text('.scope-current small'),/แสดง 4 จาก 5 รายการ/);
+   assert.equal(await page.locator('.cash-breakdown').count(),0);
    assert.equal(await text('.payable b'),'฿20,000.01');
    assert.equal(await text('.receivable b'),'฿20,000.00');
    assert.equal(await text('.settled b'),'฿35,900.55');
@@ -75,6 +77,18 @@ async function run(){
      S.projects[0].contract=99999999.99;render();
    });
    await check('large figures '+key);
+   await page.locator('.cash-breakdown summary').click();
+   assert.equal(await page.locator('.cash-breakdown li').count(),2);
+   assert.equal(await text('.cash-row-net .cash-out'),'−฿99,999,999.99');
+   const clipped=await page.locator('.cash-breakdown, .cash-breakdown li, .cash-row-values b, .cash-row-net b').evaluateAll(
+     els=>els.filter(el=>el.scrollWidth>el.clientWidth+1||el.getBoundingClientRect().right>innerWidth+1).map(el=>el.className));
+   assert.deepEqual(clipped,[]);
+   if(dark){
+     const ink=await page.locator('.cash-row-values b').first().evaluate(el=>getComputedStyle(el).color);
+     assert(Number(ink.match(/\d+/)[0])>180,'dark mode needs light cash figures');
+   }
+   if(process.env.BALANCE_OUTPUT)await page.locator('.cash-breakdown').screenshot({path:process.env.BALANCE_OUTPUT+'/cash-'+key+'.png'});
+   await page.locator('.cash-breakdown summary').click();
    await page.evaluate(()=>{U.guaranteeProjectPid='q';U.guaranteeQuery='stale';U.guaranteeFilter='ready';});
    await page.locator('.home-guarantee-receivable').click();
    assert.deepEqual(await page.evaluate(()=>[U.view,U.guaranteeProjectPid,U.guaranteeQuery,U.guaranteeFilter]),['guarantees','','','all']);
