@@ -1157,3 +1157,98 @@ Shared screen interaction contract across ledger workspaces. */
     #workspace-main .work-matrix th:first-child {padding-left:8px;width:31%}
   }
 }
+
+/* Owner dashboard. All drill-downs and date controls stay inside the same sheet. */
+@media screen {
+  #workspace-main .work-position button.od-open {
+    width:calc(100% - 24px);margin:0 12px 12px;display:flex;align-items:center;justify-content:space-between;
+    gap:12px;text-align:left;color:#fff;background:linear-gradient(110deg,#103e73,#0c6267);border:0;
+    font-size:16px;font-weight:700;min-height:60px;border-radius:12px;padding:10px 14px;line-height:1.5;white-space:normal;
+  }
+  .work-position .od-open small {display:block;color:#dfedf9;font-size:13px;font-weight:500}
+  .work-position .od-open b {font-size:24px}
+  .owner-desk {
+    --od-ink:#153453;--od-soft:#edf4fa;--od-card:#fff;--od-line:#d4e0ea;--od-muted:#4a6279;
+    --od-link:#145592;--od-late:#a23611;--od-positive:#096551;--od-gold:#fff3d3;
+    color:var(--od-ink);font-size:15px;line-height:1.55;min-width:0;overflow-wrap:anywhere;
+    font-variant-numeric:tabular-nums;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;
+    padding:3px 0 max(12px,env(safe-area-inset-bottom));
+  }
+  :root[data-theme="dark"] .owner-desk {
+    --od-ink:#f0f6ff;--od-soft:#203954;--od-card:#13283c;--od-line:#3a536c;--od-muted:#c1d2e2;
+    --od-link:#a4d4ff;--od-late:#ffb68b;--od-positive:#71e5c7;--od-gold:#44341e;
+  }
+  #app .owner-desk :is(button,summary) {
+    font:inherit;font-size:14px;color:inherit;letter-spacing:normal;line-height:1.45;text-align:left;
+    cursor:pointer;min-width:0;min-height:46px;height:auto;white-space:normal;overflow-wrap:anywhere;
+    box-shadow:none;border:0;margin:0;padding:9px 10px;background:transparent;border-radius:0;
+  }
+  #app .owner-desk :is(button,summary):focus-visible {outline:2px solid var(--od-link);outline-offset:-3px}
+  .owner-desk .od-scope {font-weight:650;color:var(--od-link)}
+  #app .owner-desk p {margin:0;font-size:13px;line-height:1.6;color:var(--od-muted)}
+  #app .owner-desk :is(.od-late,.od-caution,#odError) {color:var(--od-late);font-weight:650}
+  .owner-desk #odError:empty {display:none}
+  .owner-desk h4 {font-size:15px;color:var(--od-ink);margin:0;font-weight:700}
+  .owner-desk .od-box {border:1px solid var(--od-line);border-radius:14px;overflow:hidden;background:var(--od-card)}
+  .owner-desk .od-box h4 {padding:11px 12px;background:var(--od-soft)}
+  .od-tabs,.od-buttons,.od-period {display:flex;align-items:stretch;gap:5px}
+  .od-buttons>span {align-self:center;font-size:13px}
+  .od-tabs {background:var(--od-soft);border-radius:12px;padding:4px}
+  #app .owner-desk :is(.od-control,.od-apply,.od-back) {
+    flex:1 1 0;text-align:center;border-radius:9px;font-weight:650;padding:7px 2px;
+    background:var(--od-card);border:1px solid var(--od-line);color:var(--od-link);
+  }
+  #app .owner-desk .od-tabs button {background:none;border:0}
+  #app .owner-desk .od-period button {font-size:13px}
+  #app .owner-desk .od-period button:is(:first-child,:last-child) {flex-grow:1.6}
+  #app .owner-desk button[aria-pressed="true"],#app .owner-desk button.od-apply {background:#14558b;color:#fff;border-color:#14558b}
+  #app .owner-desk button.od-back {justify-self:start;padding-inline:16px}
+  .od-fields {display:flex;gap:10px;flex-wrap:wrap}
+  .od-fields>div {flex:1 1 160px;min-width:0}
+  #app .owner-desk .od-fields input {box-sizing:border-box;display:block;max-width:100%;min-width:0;width:100%;min-height:48px;font-size:16px}
+  #app .owner-desk .od-fields label {display:block;color:var(--od-ink);margin:0 0 4px}
+  #app .owner-desk button.od-metric,.od-row {
+    display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;width:100%;padding:11px 12px;
+    border-top:1px solid var(--od-line);background:var(--od-card);
+  }
+  .owner-desk .od-metric span,.od-row span {flex:1 1 6em;min-width:0}
+  .owner-desk .od-metric b,.od-row b {margin-left:auto;font-size:16px;max-width:100%;letter-spacing:-.02em}
+  .od-metric i {font-size:18px;font-style:normal;color:var(--od-link)}
+  #app .owner-desk button.od-emphasis {color:var(--od-positive);font-weight:700}
+  #app .owner-desk button.od-tied {background:var(--od-gold);font-weight:700}
+  #app .owner-desk .od-total {display:grid;gap:4px;padding:14px;border-radius:14px;background:linear-gradient(110deg,#103e73,#0c6267);color:#fff}
+  .od-total strong {font-size:clamp(20px,6vw,27px);line-height:1.4}
+  .od-total small {font-size:14px;color:#d7ebfa}
+  .od-entry,.od-static,#app .owner-desk button.od-job {border:1px solid var(--od-line);border-radius:12px;background:var(--od-card)}
+  #app .owner-desk .od-entry summary,#app .owner-desk button.od-job,.od-static {
+    display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;list-style:none;padding:12px;
+  }
+  .od-entry summary::-webkit-details-marker {display:none}
+  .od-entry summary>span,.od-job>span {flex:1 1 8em;font-weight:650;color:var(--od-link)}
+  .od-entry summary>span:before,.od-job>span:before {content:'›';display:inline-block;margin-right:7px}
+  .od-entry[open] summary>span:before {transform:rotate(90deg)}
+  .od-entry strong,.od-job strong,.od-static strong {font-size:16px;max-width:100%;margin-left:auto}
+  .od-entry small,.od-job small,.od-static span {font-size:13px;color:var(--od-muted);flex-basis:100%}
+  .od-origin {padding:10px 12px;display:grid;gap:6px;background:var(--od-soft);border-radius:0 0 12px 12px}
+  .od-origin .od-row {padding:5px 0;background:none}
+  .od-empty {padding:18px;text-align:center;background:var(--od-soft);border-radius:10px}
+}
+@media screen {
+  #workspace-main .work-position .work-matrix td {padding:0}
+  #workspace-main .work-matrix td button {
+    width:100%;display:block;font:inherit;font-variant-numeric:tabular-nums;letter-spacing:inherit;
+    min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:right;
+    color:inherit;background:none;box-shadow:none;border:none;border-radius:5px;cursor:pointer;padding:6px 12px 6px 1px;
+  }
+  #workspace-main .work-matrix td button:is(:focus-visible,:hover) {text-decoration:underline;text-underline-offset:3px}
+  @media (max-width:400px) {#workspace-main .work-matrix td button {padding-right:7px}}
+  :root[data-theme="dark"] body[data-sheet-kind="ownerDesk"] #app .master-sheet {
+    background:#102132!important;color:#f0f6ff!important;color-scheme:dark
+  }
+  :root[data-theme="dark"] body[data-sheet-kind="ownerDesk"] #app .system-dialog-header {
+    background:#162d45!important;border-color:#34536e!important
+  }
+  :root[data-theme="dark"] body[data-sheet-kind="ownerDesk"] #app :is(.system-dialog-header h2,.od-fields input,.system-dialog-close) {
+    background:#162d45!important;color:#eef6ff!important;border-color:#66819b!important
+  }
+}

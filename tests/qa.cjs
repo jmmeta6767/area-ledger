@@ -1026,6 +1026,107 @@ reset();test('unknown contract is flagged and scope and permissions never show h
   assert.equal(c.workStatusPanel([{}],null,true),'');
   c.S.role='owner';c.S.projects=[];assert(!c.vHome().includes('work-position'));
 });
+function testDesk(period,scope='all',pid=''){
+  return c.ownerDeskData({scope,pid,range:period||c.ownerPeriod('all')},'2026-12-26');
+}
+reset();test('owner filter validates leap days, Thai years and inclusive custom dates',()=>{
+  assert.equal(c.ownerPeriod('day','2026-02-29'),null);
+  assert.equal(c.ownerPeriod('month','2024-02').to,'2024-02-29');
+  assert.equal(c.ownerPeriod('month','2026-13'),null);
+  assert.equal(c.ownerPeriod('year','2569').from,'2026-01-01');
+  assert.equal(c.ownerPeriod('year','2026').to,'2026-12-31');
+  assert.equal(c.ownerPeriod('range','2026-01-03','2026-01-01'),null);
+  const r=c.ownerPeriod('range','2025-12-31','2026-01-01');
+  for(const date of ['2025-12-31','2026-01-01'])assert(c.ownerInPeriod(r,date));
+  for(const date of ['2026-01-02','2025-12-30','',undefined,'2026-02-31'])assert(!c.ownerInPeriod(r,date));
+});
+reset();test('owner desk separates payment dates, due dates, posted costs and current exposure without writing',()=>{
+  c.S.role='owner';c.S.opening=60;c.S.openCash=40;
+  c.S.projects[1].status='delivered';
+  c.S.tx=[
+    {id:'job1',pid:'p',type:'in',cat:'งวดงาน',amount:1000,date:'2025-11-30',due:'2026-12-19',
+      payments:[{date:'2025-12-30',amount:200},{date:'2026-01-01',amount:100},{date:'2026-12-10',amount:50}]},
+    {id:'dep',pid:'p',type:'in',cat:'มัดจำ',amount:100,paid:true,date:'2026-01-01'},
+    {id:'bill',pid:'p',type:'out',amount:750,date:'2025-12-01',payments:[{amount:630,date:'2026-01-01'}]},
+    {id:'complete',pid:'q',type:'in',cat:'รับเงินค่างวดงาน',amount:200,paid:true,date:'2026-01-02'},
+    {id:'org',pid:'',type:'out',amount:20,paid:true,date:'2026-01-01'}
+  ];
+  const before=JSON.stringify(c.S),all=testDesk(),t=all.totals;
+  assert.equal(t.periodCash,2000);assert.equal(t.cash,10000);assert.equal(t.outside,-2000);
+  assert.equal(t.pending,65000);assert.equal(t.periodInstalments,55000);assert.equal(t.late,65000);
+  assert.equal(t.payable,12000);assert.equal(t.tied,18000);assert.equal(t.cost,75000);
+  assert.equal(t.net,-10000);assert.equal(t.forecast,45000);assert.equal(t.remaining,55000);
+  assert.equal(all.pending[0].days,-7);assert.match(c.ownerDeadline(all.pending[0]),/เกินกำหนด 7 วัน/);
+  const jan=testDesk(c.ownerPeriod('day','2026-01-01'));
+  assert.equal(jan.totals.periodPaid,63000);assert.equal(jan.totals.periodReceived,20000);
+  assert.equal(jan.totals.periodInstalments,10000);assert.equal(jan.totals.periodCost,0);
+  assert.equal(jan.totals.tied,t.tied);assert.equal(jan.totals.pending,0);
+  const source=c.ownerDeskLines(jan,'periodInstalments');
+  assert.equal(source.length,1);assert.equal(source[0].value,100);assert.equal(source[0].entry.t.id,'job1');
+  assert.equal(testDesk(null,'delivered').totals.tied,0);assert.equal(testDesk(null,'project','p').totals.cash,-18000);
+  assert.equal(testDesk(c.ownerPeriod('month','2026-12')).totals.late,65000);
+  assert.equal(testDesk(c.ownerPeriod('year','2569')).totals.periodInstalments,35000);
+  assert.equal(c.ownerDeskLines(all,'outside')[0].value,-20);assert.equal(JSON.stringify(c.S),before);
+});
+reset();test('owner due queue sorts overdue, today, upcoming and undated, without duplicate invoices or excess receipts',()=>{
+  c.S.role='owner';
+  c.S.bills=[{id:'A',pid:'p',dueDate:'2026-12-01'},{id:'B',pid:'q',dueDate:'2025-01-01'}];
+  const tx={pid:'p',type:'in',cat:'รับเงินค่างวดงาน',amount:100,paid:false};
+  c.S.tx=[{...tx,id:'future',due:'2026-12-27'},{...tx,id:'wrong',billId:'B',due:'bad'},
+    {...tx,id:'today',due:'2026-12-26'},{...tx,id:'old',billId:'A',payments:[{date:'2026-10-01',amount:20}]},
+    {...tx,id:'settled',due:'2026-10-01',payments:[{amount:70,date:'2026-11-01'},{amount:40,date:'2026-11-02'}]},
+    {...tx,id:'other',cat:'เงินประกันสัญญา',due:'2026-12-20'},
+    {...tx,id:'advance',cat:'มัดจำ',due:'2026-11-01'}];
+  const m=testDesk();assert.deepEqual(copy(m.pending.map(x=>x.t.id)),['old','today','future','wrong']);
+  assert.equal(m.totals.late,8000);assert.equal(m.totals.pending,38000);assert.equal(m.totals.undated,10000);
+  assert.match(c.ownerDeadline(m.pending[1]),/ครบวันนี้/);assert.match(c.ownerDeadline(m.pending[2]),/อีก 1 วัน/);
+  assert.equal(c.ownerDeskLines(m,'late').length,1);
+  assert.equal(testDesk(c.ownerPeriod('day','2026-11-02')).totals.periodInstalments,3000);
+  assert.equal(testDesk(c.ownerPeriod('month','2026-12')).totals.pending,28000);
+});
+reset();test('owner ranking changes by tied cash versus cost and reconciles guarantee and contract sources',()=>{
+  c.S.role='owner';c.S.contractChanges=[{pid:'q',status:'approved',amount:35},{pid:'q',status:'draft',amount:60}];
+  c.S.guarantees=[{id:'a',pid:'p',method:'เงินสด/โอน',amount:60,paidDate:'2026-12-18'},
+    {id:'b',pid:'q',method:'เงินสด/โอน',amount:120,paidDate:'2026-11-03'}];
+  c.S.tx=[{id:'guarantee-v2-expense-a',pid:'p',type:'out',amount:60,date:'2026-12-18',paid:true},
+    {id:'item',pid:'q',type:'out',amount:150,date:'2026-10-01',paid:false}];
+  const m=testDesk(c.ownerPeriod('month','2026-12'));
+  assert.equal(c.ownerRank(m,'cost')[0].project.id,'q');assert.equal(c.ownerRank(m,'tied')[0].project.id,'p');
+  assert.equal(m.totals.cost,33000);assert.equal(m.totals.periodCost,6000);assert.equal(m.totals.guarantee,18000);
+  for(const k of ['contract','cost','periodCost','payable','guarantee','paid']){
+    assert.equal(Math.round(c.ownerDeskLines(m,k).reduce((s,x)=>s+x.value,0)*100),m.totals[k],k);
+  }
+});
+reset();test('owner sheet keeps date filters isolated, escapes notes, limits source pages and denies foreman',()=>{
+  c.S.role='owner';c.U.view='home';c.U.homePid='__all';c.S.tx=Array.from({length:45},(_,i)=>({
+    pid:'p',id:'t'+i,type:'in',cat:'งวดงาน',amount:25,paid:true,note:'<img src=x onerror=alert(1)>',date:'2026-12-21'
+  }));
+  const before=JSON.stringify(c.S);c.ownerDeskAction('ownerDesk');c.ownerDeskAction('ownerSee','periodInstalments');
+  const first=c.sheetHtml();assert.equal(first.split('class="od-entry"').length-1,40);
+  assert(first.includes('&lt;img'));assert(!first.includes('<img src=x'));
+  c.ownerDeskAction('ownerPage','next');assert.equal(c.sheetHtml().split('class="od-entry"').length-1,5);
+  c.ownerDeskAction('ownerBack');assert.equal(c.U.sheet.page,0);
+  c.S.role='foreman';assert.equal(testDesk(),null);assert(!c.sheetHtml().includes('class="owner-desk"'));
+  c.U.sheet=null;c.ownerDeskAction('ownerDesk');assert.equal(c.U.sheet,null);
+  c.S.role='owner';assert.equal(JSON.stringify(c.S),before);
+});
+reset();test('cash rounds once and drill-down shows sub-satang differences without adjusting booked entries',()=>{
+  c.S.role='owner';c.U.view='home';
+  c.S.tx=['p','p','q'].map((pid,i)=>({id:'i'+i,pid,type:'in',cat:'งวดงาน',wht:true,whtRate:1,amount:10.40,date:'2026-01-20',paid:true}));
+  // Each receipt is 10.40 × 0.99 = 10.296. Three round to 30.89, two to 20.59.
+  const snapshot=JSON.stringify(c.S),m=testDesk(),lines=c.ownerDeskLines(m,'periodInstalments');
+  assert.equal(m.totals.cash,Math.round(c.cashBalance()*100));
+  assert.equal(m.totals.cash,3089);assert.equal(m.totals.received,3089);
+  const displayed=lines.reduce((n,l)=>n+c.ownerLineSatang(l),0);
+  assert.equal(displayed,3090);assert.match(c.ownerRounding(m.totals.periodInstalments,displayed),/−฿0.01/);
+  const sh={scope:'all',range:c.ownerPeriod('all'),drill:'periodInstalments'};
+  assert.match(c.ownerDeskSheet(sh),/ผลต่างจากการปัดเศษ/);
+  assert.equal(c.ownerRounding(100,100),'');
+  c.S.tx.shift();const two=testDesk();
+  assert.equal(two.totals.cash,2059);assert.equal(two.totals.received,2060);
+  sh.drill='cash';assert.match(c.ownerDeskSheet(sh),/ผลต่างจากการปัดเศษ/);
+  assert.deepEqual(c.S.tx,JSON.parse(snapshot).tx.slice(1));
+});
 reset();test('owner cost ratios, BOQ precedence and contract balances keep projects separate',()=>{
   c.S.role='owner';c.S.projects.push({id:'n',name:'ไม่มีสัญญา',contract:0});
   c.S.contractChanges=[{pid:'p',amount:200,status:'approved'},{pid:'p',amount:20,status:'draft'}];

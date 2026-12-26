@@ -119,13 +119,15 @@ async function run(){
    assert(await work.locator('.work-help p').first().isVisible());
    const layout=await work.evaluate(panel=>{
      const bad=[];
-     for(const el of panel.querySelectorAll('summary, .work-table, th, td, dt, dd, p')){
+     for(const el of panel.querySelectorAll('summary, button, .work-table, th, td, dt, dd, p')){
        const r=el.getBoundingClientRect();
        if(!r.width)continue;
        if(r.left<0||r.right>innerWidth+1||el.scrollWidth>el.clientWidth+1||
-          (el.tagName==='SUMMARY'&&r.height<44))bad.push(el.tagName+' '+el.className);
-       if(el.tagName==='TD'&&r.height>parseFloat(getComputedStyle(el).lineHeight)+22){
-         const range=document.createRange();range.selectNodeContents(el);
+          (el.matches('summary,button')&&r.height<44))bad.push(el.tagName+' '+el.className);
+       if(el.tagName==='TD'){
+         // Measure the amount itself. Selecting the whole cell also counts its new button box.
+         const button=el.querySelector('button');if(!button){bad.push('missing drill-down');continue;}
+         const range=document.createRange();range.selectNodeContents(button);
          if(range.getClientRects().length>1)bad.push('wrapped amount '+el.textContent);
        }
      }
@@ -138,7 +140,66 @@ async function run(){
      assert(Number(colors[0].match(/\d+/)[0])>180&&Number(colors[1].match(/\d+/)[0])<90,'dark work table contrast');
    }
    assert.equal(await page.evaluate(()=>JSON.stringify(S)),beforeReview);
-   console.log('PASS',key,'balances, status comparison, partial payments, drill-down, history and data preservation');
+   await page.evaluate(()=>{
+     U.view='home';U.homePid='__all';U.sheet=null;
+     S.tx.push({id:'part',pid:'p',type:'in',cat:'งวดงาน',amount:30000,sub:'งวดงานทดสอบ',
+       date:'2024-12-31',due:'2025-01-12',payments:[{date:'2025-01-02',amount:9000},{date:'2025-02-02',amount:1500}]});
+     render();
+   });
+   const original=await page.evaluate(()=>JSON.stringify(S));
+   const desk=page.locator('.owner-desk');
+   const command=(a,v)=>desk.locator('[data-act="owner'+a+'"]'+(v?'[data-v="'+v+'"]':''));
+   async function fitDesk(name){
+     const clipped=await desk.evaluate(panel=>{
+       const elements=[panel,panel.closest('.master-sheet'),...panel.querySelectorAll('button, input, summary, .od-row, .od-origin, .od-metric b')];
+       return elements.filter(e=>{
+         const r=e.getBoundingClientRect();
+         return r.width&&(r.left<-1||r.right>innerWidth+1||e.scrollWidth>e.clientWidth+1||
+           (e.matches('button,summary,input')&&r.height<44));
+       }).map(e=>e.className||e.id);
+     });
+     assert.deepEqual(clipped,[],key+' '+name);
+   }
+   await act('ownerGroup','active|pending').click();
+   assert.equal(await desk.locator('.od-entry').count(),1);
+   assert.match(await desk.innerText(),/19,500.00/);assert(!/โครงการทดสอบชื่อยาว/.test(await desk.innerText()));
+   await desk.locator('summary').click();
+   assert.match(await desk.innerText(),/ประวัติชำระทั้งรายการ/);
+   await fitDesk('entry');await page.locator('.system-dialog-close').click();
+   await act('ownerDesk').click();await fitDesk('owner overview');
+   await command('Tab','dues').click();await fitDesk('receivables');
+   await command('Period','month').click();await desk.locator('#odFrom').fill('2025-01');
+   await command('Apply').click();
+   assert.match(await command('See','periodInstalments').innerText(),/9,000.00/);
+   assert.match(await command('See','pending').innerText(),/19,500.00/);
+   await command('See','periodInstalments').click();
+   assert.equal(await desk.locator('.od-entry').count(),1);
+   await command('Back').click();await command('Tab','rank').click();
+   await fitDesk('capital');assert.equal(await command('Job').first().getAttribute('data-v'),'p');
+   await command('Sort','cost').click();await command('Job','p').click();
+   await command('See','periodProfit').click();await command('See','periodReceived').click();
+   assert.match(await desk.innerText(),/9,000.00/);
+   await command('Back').click();await command('Back').click();await command('Back').click();
+   assert.equal(await command('Period','month').getAttribute('aria-pressed'),'true');
+   assert.equal(await command('Sort','cost').getAttribute('aria-pressed'),'true');
+   await command('Period','range').click();await fitDesk('date fields');
+   await desk.locator('#odFrom').fill('2025-02-02');await desk.locator('#odTo').fill('2025-01-02');
+   await command('Apply').click();assert.match(await text('#odError'),/วันเริ่ม/);
+   await desk.locator('#odFrom').fill('2025-01-02');await desk.locator('#odTo').fill('2025-02-02');
+   await command('Apply').click();await command('Tab','overview').click();
+   assert.match(await command('See','periodInstalments').innerText(),/10,500.00/);
+   await command('Period','all').click();await command('See','cash').click();
+   assert.equal(await command('See','outside').count(),1);
+   await page.locator('.system-dialog-close').click();
+   assert.equal(await page.evaluate(()=>JSON.stringify(S)),original);
+   await page.evaluate(()=>{U.homePid='q';render();});await act('ownerDesk').click();
+   assert.equal(await command('See','outside').count(),0);
+   await command('Tab','rank').click();assert.equal(await command('Job').count(),1);
+   await command('Job','q').click();assert.equal(await command('See','contract').count(),1);
+   await page.evaluate(()=>{S.role='foreman';render();});
+   assert.equal(await desk.count(),0);assert.equal(await act('ownerDesk').count(),0);
+   await page.evaluate(()=>{U.sheet=null;S.role='owner';render();});
+   console.log('PASS',key,'owner dashboard, date filters, status comparison, partial payments, drill-down, history and data preservation');
  }
  await page.setViewportSize({width:390,height:844});
  await page.evaluate(()=>{
