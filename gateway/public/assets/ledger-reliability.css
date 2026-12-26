@@ -1107,3 +1107,53 @@ Shared screen interaction contract across ledger workspaces. */
   .app-social-topbar .ledger-test-brand b {font-size:12px;padding-inline:5px}
   .app-social-topbar .ledger-test-brand span {font-size:13px}
 }
+
+/* Compare work stages without horizontal scrolling in the home workspace. */
+@media screen {
+  #workspace-main .work-position {
+    --work-line:#dae4ed;--work-soft:#f2f7fb;--work-ink:#142f4b;--work-muted:#4a637b;
+    --work-link:#185994;--work-green:#08674f;--work-warm:#fff6db;--work-brown:#834410;
+    color:var(--work-ink);background:#fff;border:1px solid var(--work-line);
+    border-radius:16px;margin:0 0 12px;overflow:hidden;font-variant-numeric:tabular-nums;
+    line-height:1.5;min-width:0;
+  }
+  :root[data-theme="dark"] #workspace-main .work-position {
+    --work-line:#384f66;--work-soft:#1e364e;--work-ink:#f1f7ff;--work-muted:#bed2e7;
+    --work-link:#a6d4ff;--work-green:#75e2c2;--work-warm:#43361e;--work-brown:#ffdb87;background:#14273b;
+  }
+  .work-heading {padding:12px 14px;font-size:16px}
+  .work-table {overflow-x:auto}
+  #workspace-main .work-matrix {width:100%;margin:0;table-layout:fixed;border-collapse:collapse;color:var(--work-ink)}
+  #workspace-main .work-matrix :is(td,th) {
+    text-align:right;font-size:clamp(13px,3.68vw,16px);padding:9px 12px 9px 2px;
+    border:0;border-top:1px solid var(--work-line);white-space:normal;line-height:1.45;overflow-wrap:anywhere;
+  }
+  #workspace-main .work-matrix th:first-child {width:32%;padding:9px 0 9px 12px;text-align:left}
+  .work-matrix th {color:var(--work-muted)}
+  .work-matrix tbody tr:nth-child(even) {background:var(--work-soft)}
+  .work-matrix thead {background:var(--work-soft)}
+  .work-matrix th[data-status] {font-weight:700}
+  .work-matrix th[data-status=active] {color:var(--work-link)}
+  .work-matrix th[data-status=delivered],.work-matrix [data-work=instalments] td {color:var(--work-green)}
+  .work-matrix th small {color:var(--work-muted);font-size:12px;display:block;font-weight:500}
+  .work-matrix td {font-weight:650;letter-spacing:-.02em}
+  #workspace-main .work-matrix [data-work=tied] {background:var(--work-warm)}
+  .work-matrix [data-work=tied] :is(th,td),.work-project summary b {color:var(--work-brown);font-weight:700}
+  .work-position summary {cursor:pointer;min-height:46px;padding:12px 14px;font-size:14px;color:var(--work-link);overflow-wrap:anywhere}
+  .work-position summary:focus-visible {outline:2px solid var(--work-link);outline-offset:-3px}
+  .work-fold,.work-project {border-top:1px solid var(--work-line)}
+  .work-fold>summary {font-weight:650}
+  .work-block>b {display:block;background:var(--work-soft);font-size:14px;padding:7px 14px}
+  .work-project summary b {display:block;font-size:14px}
+  .work-project dl {margin:0 14px 12px;font-size:14px}
+  .work-project dl>div {display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 12px;padding:6px 0;border-top:1px solid var(--work-line)}
+  .work-project dt {color:var(--work-muted)}
+  .work-project dd {text-align:right;font-weight:650;margin:0 0 0 auto;overflow-wrap:anywhere}
+  .work-position p {margin:0;padding:0 14px 12px;font-size:14px;color:var(--work-muted);line-height:1.65}
+  .work-position .work-caution {color:var(--work-brown);padding-top:6px}
+  .work-position .work-tip {font-size:13px;padding-top:6px}
+  @media (max-width:400px) {
+    #workspace-main .work-matrix :is(td,th) {padding-right:7px;font-size:clamp(12px,3.52vw,14px)}
+    #workspace-main .work-matrix th:first-child {padding-left:8px;width:31%}
+  }
+}

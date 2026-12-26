@@ -5731,9 +5731,13 @@ function insightButton(rows){
 }
 // A withholding credit settles part of an invoice even though cash received is net.
 // Only job advances and instalments reduce the contract. Other receipts still affect net profit.
-function contractPaymentCredit(t,basis){
-  if(t.type!=='in'||!['มัดจำ','งวดงาน','รับเงินค่างวดงาน'].includes(t.cat))return 0;
-  var payable=net(t),paid=txPaidNet(t);
+function isContractReceipt(t){
+  return t.type==='in'&&['มัดจำ','งวดงาน','รับเงินค่างวดงาน'].includes(t.cat);
+}
+function contractPaymentCredit(t,basis,paid){
+  if(!isContractReceipt(t))return 0;
+  var payable=net(t);
+  if(paid===undefined)paid=txPaidNet(t);
   // Compare the settled portion to the approved contract on the same VAT basis.
   var credit=basis==='net'?base(t):t.amount;
   return payable>0?Math.round(credit*100*Math.min(1,paid/payable)):0;
@@ -5758,7 +5762,7 @@ function profitInsightData(scope,pid){
       }
       if(t.type!=='in')return;
       var remaining=txPaidNet(t),parts=txPayments(t);
-      st.recd+=remaining;contractPaid+=contractPaymentCredit(t,basis);
+      st.recd+=remaining;contractPaid+=contractPaymentCredit(t,basis,remaining);
       if(!parts.length){add(t.date,'received',remaining);return;}
       parts.forEach(function(part){
         var partPaid=Math.min(remaining,Math.max(0,+part.amount||0));
@@ -5837,6 +5841,98 @@ function profitInsightSheet(sh){
     '<h4>กำไรสุทธิรายปีและรายเดือน</h4><p>แตะปีเพื่อดูเดือนที่มีรายการ ใช้วันที่รับเงินจริงและวันที่บันทึกต้นทุน รวมค้างจ่ายและประกันที่ยังรอคืนตามสถานะปัจจุบัน</p>'+
     (model.years.length?model.years.map(year).join(''):'<p>ยังไม่มีรายการรับเงินหรือต้นทุน</p>')+
     '<button type="button" class="btn" data-act="closeSheet">ปิด</button></section>';
+}
+// Keep cash received, outstanding recorded instalments and contract credit distinct.
+// All accumulators belong to this render only. No entries, documents or projects are edited.
+function workReceiptRows(projects){
+  var rows=new Map();
+  projects.forEach(function(p){
+    rows.set(p.id,{basis:estimateBasis(p),instalments:0,advance:0,pending:0,credit:0});
+  });
+  return rows;
+}
+function addWorkReceipt(row,t,paid,due){
+  if(!row||!isContractReceipt(t))return;
+  if(t.cat==='มัดจำ')row.advance+=paid;
+  else{row.instalments+=paid;row.pending+=due;}
+  row.credit+=contractPaymentCredit(t,row.basis,paid);
+}
+function workPosition(row,receipt){
+  var r=row.current;
+  var contract=Math.round(r.contract*100),paid=Math.round(row.paid*100),received=Math.round(r.received*100);
+  var missing=contract<=0||!receipt.basis,delta=missing?0:contract-receipt.credit;
+  // A surplus or an overpayment on one job cannot cover a deficit on another.
+  return {contract:contract,cost:Math.round(r.cost*100),paid:paid,received:received,
+    tied:Math.max(0,paid-received),payable:Math.round(row.payable*100),
+    instalments:Math.round(receipt.instalments*100),advance:Math.round(receipt.advance*100),
+    pending:Math.round(receipt.pending*100),remaining:Math.max(0,delta),over:Math.max(0,-delta),missing:missing?1:0};
+}
+function workStatusGroups(rows,receipts){
+  var groups=new Map();
+  rows.forEach(function(row){
+    var p=row.project,status=p.status||'active';
+    if(!['active','waiting','delivered','closed'].includes(status))status='active';
+    var amounts=workPosition(row,receipts.get(p.id));
+    if(!groups.has(status))groups.set(status,{status:status,projects:[],totals:{}});
+    var group=groups.get(status);
+    group.projects.push({project:p,values:amounts});
+    Object.keys(amounts).forEach(function(k){group.totals[k]=(group.totals[k]||0)+amounts[k];});
+  });
+  return ['active','delivered','waiting','closed'].map(function(k){return groups.get(k);}).filter(Boolean);
+}
+function workStatusPanel(rows,receipts,allMode){
+  if(S.role!=='owner'||!rows.length)return '';
+  var groups=workStatusGroups(rows,receipts),title=allMode?'ทุนและค่างวดตามสถานะ':'ทุนและค่างวดโครงการนี้';
+  var money=new Intl.NumberFormat('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+  var labels={contract:'มูลค่างาน',cost:'ต้นทุนรวม',tied:'ทุนจม',paid:'จ่ายจริง',received:'รับจริงทุกหมวด',
+    payable:'ค้างจ่าย',instalments:'รับค่างวดแล้ว',pending:'ค่างวดค้างรับ',advance:'รับมัดจำแล้ว',remaining:'เหลือรับตามสัญญา',over:'รับเกินสัญญา'};
+  function amount(v,k,count){
+    if(k==='remaining'&&v.missing===count)return '—';
+    return money.format(v[k]/100)+(k==='remaining'&&v.missing?' *':'');
+  }
+  function table(columns){
+    if(!columns.length)return '';
+    var fields=['contract','cost','payable','tied','instalments','pending','advance','remaining','over'];
+    var heading=columns.map(function(g){
+      return '<th scope="col" data-status="'+g.status+'">'+sheetScopeLabels[g.status]+
+        (allMode?'<small>'+g.projects.length+' โครงการ</small>':'')+'</th>';
+    }).join('');
+    var body=fields.map(function(k){
+      if((k==='over'||k==='advance'||k==='payable')&&!columns.some(function(g){return g.totals[k];}))return '';
+      return '<tr data-work="'+k+'"><th scope="row">'+labels[k]+'</th>'+columns.map(function(g){
+        return '<td>'+amount(g.totals,k,g.projects.length)+'</td>';
+      }).join('')+'</tr>';
+    }).join('');
+    var notes=columns.map(function(g){
+      var missing=g.totals.missing;
+      return missing?'<p class="work-caution">'+(missing===g.projects.length?'—':'*')+' '+sheetScopeLabels[g.status]+
+        ' · ยอดเหลือรับไม่รวม '+missing+' โครงการที่ยังไม่ระบุมูลค่างานหรือฐาน VAT</p>':'';
+    }).join('');
+    return '<div class="work-table"><table aria-label="'+title+'" class="work-matrix"><thead><tr><th scope="col">หน่วยบาท</th>'+heading+
+      '</tr></thead><tbody>'+body+'</tbody></table></div>'+notes;
+  }
+  function projectDetail(item){
+    var v=item.values,p=item.project;
+    var fields=['contract','cost','paid','payable','received','tied','instalments','pending','advance','remaining','over'];
+    return '<details class="work-project"><summary><span>'+esc(p.name||p.id)+'</span><b>ทุนจม '+amount(v,'tied',1)+'</b></summary>'+
+      '<dl>'+fields.map(function(k){
+        if((k==='over'||k==='advance')&&!v[k])return '';
+        return '<div><dt>'+labels[k]+'</dt><dd>'+amount(v,k,1)+'</dd></div>';
+      }).join('')+'</dl></details>';
+  }
+  var other=groups.filter(function(g){return g.status==='waiting'||g.status==='closed';});
+  var main=groups.filter(function(g){return g.status==='active'||g.status==='delivered';});
+  return '<section class="work-position" aria-label="'+title+'"><div class="work-heading"><b>'+title+'</b></div>'+
+    table(main)+table(other)+
+    (allMode?'<details class="work-fold work-list"><summary>ตรวจยอดรายโครงการ ('+rows.length+')</summary>'+
+      groups.map(function(g){return '<div class="work-block"><b>'+sheetScopeLabels[g.status]+'</b>'+
+        g.projects.map(projectDetail).join('')+'</div>';}).join('')+'</details>':
+      (S.projects.length>1?'<p class="work-tip">เลือก “รวมทุกโครงการ” ด้านบนเพื่อเทียบสถานะงาน</p>':''))+
+    '<details class="work-fold work-help"><summary>วิธีคิดทุนจมและค่างวด</summary>'+
+    '<p><b>ทุนจม</b> คือเงินที่จ่ายจริงหักเงินรับจริงทุกหมวด นับเฉพาะส่วนที่ยังขาดทีละโครงการ ไม่หักกลบข้ามงาน ไม่รวมยอดยกมาและยอดค้างจ่าย</p>'+
+    '<p><b>ต้นทุนรวม</b> รวมค้างจ่ายและเงินประกันรอคืนตามสรุปการเงิน แยกงานรอเริ่มและงานปิดออกจากงานที่กำลังทำและส่งมอบแล้ว</p>'+
+    '<p><b>ค่างวด</b> แยกยอดรับสุทธิกับยอดที่ยังค้างจากรายการงวดงานที่บันทึก แยกมัดจำ เงินประกันคืน และรายได้อื่นออก</p>'+
+    '<p><b>เหลือรับตามสัญญา</b> คิดจากมูลค่างานรวมงานเพิ่มลดที่อนุมัติ หักมัดจำและค่างวดที่ชำระแล้วตามฐานสัญญา รวมส่วนหัก ณ ที่จ่าย ยอดนี้รวมงานที่ยังไม่วางบิล จึงไม่ต้องบวกค่างวดค้างรับอีก</p></details></section>';
 }
 function homeFinancialCards(r){
   return '<section class="project-finance-kpis ledger-snapshot" aria-label="สรุปการเงินโครงการ">'+
@@ -6799,11 +6895,14 @@ function vHome(){
   if(S.role==='foreman')return vSiteWorkspace();
   var allMode=U.homePid==='__all',active=allMode?null:(proj(U.homePid)||S.projects[0]||null),pid=active?active.id:'',all=allMode?S.tx.slice():(pid?S.tx.filter(function(t){return t.pid===pid;}):S.tx.slice());
   var paidOut=[],inW=[],outW=[],rec=0,spent=0,outstandingIn=0,outstandingOut=0,inCount=0,outCount=0;
+  var dashProjects=allMode?S.projects:(active?[active]:[]);
+  var workReceipts=S.role==='owner'?workReceiptRows(dashProjects):null;
   var cashRows=allMode?projectCashRows(S.projects):null;
   all.forEach(function(t){
     var paid=txPaidNet(t),due=txOutstandingNet(t);
     if(cashRows)addCashEntry(cashRows,t,paid,due);
     if(t.type==='in'){
+      if(workReceipts)addWorkReceipt(workReceipts.get(t.pid),t,paid,due);
       inCount++;
       if(paid>0)rec+=paid;
       if(due>0){inW.push(t);outstandingIn+=due;}
@@ -6819,7 +6918,6 @@ function vHome(){
   h+=homeScope(active,all.length);
   h+=homeUrgentAlert(allMode,active,all);
   h+=cashOverview(rec,spent);
-  var dashProjects=allMode?S.projects:(active?[active]:[]);
   var dashGuaranteeSummary=portfolioGuaranteeSummary(dashProjects),dashGuarantee=dashGuaranteeSummary.amount;
   var guaranteeNav='data-act="projectGuarantees" data-v="guarantees" data-id="'+esc(active?active.id:'')+'"';
   var guaranteeAlert=dashGuaranteeSummary.ready?'ถึงกำหนด '+dashGuaranteeSummary.ready+' รายการ':
@@ -6844,10 +6942,11 @@ function vHome(){
   var execProjects=dashProjects.filter(function(p){return (p.status||'active')!=='closed';}),execDismissed=(S.ui&&S.ui.executiveDismissed)||{},execRisk=execProjects.map(function(p){var c=contractControl(p.id);return{p:p,c:c,q:contractActionQueue(p.id)};}).filter(function(x){return x.c.days!==null&&x.c.days<=30&&!execDismissed[x.p.id];}).sort(function(a,b){var w={critical:4,urgent:3,watch:2,normal:1};return w[b.c.risk]-w[a.c.risk];});if(execRisk.length)h+='<div class="executive-control"><div class="cc-head"><div><b>โครงการใกล้ครบกำหนด</b></div><span>'+execRisk.length+' โครงการ</span></div><div class="executive-list">'+execRisk.slice(0,6).map(function(x){return '<div class="executive-row-wrap '+x.c.risk+'"><button data-act="openProj" data-id="'+x.p.id+'" class="executive-row-main"><span><b>'+esc(x.p.name)+'</b><small>'+esc(({normal:'ปกติ',watch:'เฝ้าระวัง',urgent:'เร่งดำเนินการ',critical:'วิกฤต'})[x.c.risk])+(x.q.length?' · งานค้าง '+x.q.length:'')+'</small></span><em>'+(x.c.days>=0?x.c.days+' วัน':'เกิน '+Math.abs(x.c.days)+' วัน')+'</em></button><button class="executive-dismiss" data-act="execDismiss" data-id="'+x.p.id+'" aria-label="ปิดการแจ้งเตือนโครงการนี้">×</button></div>';}).join('')+'</div></div>';
   var dashRows=dashProjects.map(function(p){
     var st=stats(p.id),pc=projectCostWithGuarantees(p.id,st),v=approvedContractValue(p.id,p);
-    return {project:p,costs:pc,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
+    return {project:p,costs:pc,paid:st.paidOut,payable:st.payPend,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
   });
   var summary=totalProfitFigures(dashRows.map(function(row){return row.current;})),jobValue=summary.contract,actualCost=summary.cost;
-  h+='<h2 class="home-section-title">ผลการเงินโครงการ</h2>'+homeFinancialCards(summary)+insightButton(dashRows);
+  h+='<h2 class="home-section-title">ผลการเงินโครงการ</h2>'+homeFinancialCards(summary)+
+    workStatusPanel(dashRows,workReceipts,allMode)+insightButton(dashRows);
   var profitRows=allMode?dashRows.filter(function(row){
     return !U.marginScope||U.marginScope==='all'||U.marginScope===(row.project.status||'active');
   }):[];

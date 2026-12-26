@@ -51,6 +51,11 @@ async function run(){
    await page.evaluate(()=>scrollTo(0,0));await check('home '+key);await capture('home-'+key);
    assert.match(await text('.scope-current small'),/แสดง 4 จาก 5 รายการ/);
    assert.equal(await page.locator('.cash-breakdown').count(),0);
+   assert.equal(await page.locator('.work-matrix [data-status]').count(),1);
+   assert.equal(await text('.work-matrix [data-work="payable"] td'),'20,000.01');
+   assert.equal(await text('.work-matrix [data-work="instalments"] td'),'200,000.00');
+   assert.equal(await text('.work-matrix [data-work="pending"] td'),'20,000.00');
+   assert.equal(await text('.work-matrix [data-work="remaining"] td'),'1,700,000.00');
    assert.equal(await text('.payable b'),'฿20,000.01');
    assert.equal(await text('.receivable b'),'฿20,000.00');
    assert.equal(await text('.settled b'),'฿35,900.55');
@@ -92,7 +97,48 @@ async function run(){
    await page.evaluate(()=>{U.guaranteeProjectPid='q';U.guaranteeQuery='stale';U.guaranteeFilter='ready';});
    await page.locator('.home-guarantee-receivable').click();
    assert.deepEqual(await page.evaluate(()=>[U.view,U.guaranteeProjectPid,U.guaranteeQuery,U.guaranteeFilter]),['guarantees','','','all']);
-   console.log('PASS',key,'balances, partial payments, drill-down, history and data preservation');
+   await page.evaluate(()=>{
+     U.view='home';U.homePid='__all';U.sheet=null;
+     S.projects[1].status='delivered';
+     S.projects[1].name='โครงการทดสอบชื่อยาว'.repeat(7);
+     S.tx.push({id:'over',pid:'q',type:'in',cat:'รับเงินค่างวดงาน',amount:500000,paid:true,date:'2026-11-11'});
+     render();
+   });
+   const beforeReview=await page.evaluate(()=>JSON.stringify(S));
+   const amounts=k=>page.locator('.work-matrix [data-work="'+k+'"] td').allTextContents();
+   assert.deepEqual(await amounts('cost'),['99,999,999.99','0.00']);
+   assert.deepEqual(await amounts('tied'),['99,999,999.99','0.00']);
+   assert.deepEqual(await amounts('instalments'),['0.00','500,000.00']);
+   assert.deepEqual(await amounts('remaining'),['99,999,999.99','0.00']);
+   const work=page.locator('.work-position');
+   await work.locator('.work-list > summary').click();
+   assert.equal(await work.locator('.work-project').count(),2);
+   await work.locator('.work-project summary').last().click();
+   assert.match(await work.locator('.work-project[open] dl').innerText(),/รับค่างวดแล้ว[\s\S]*500,000.00/);
+   await work.locator('.work-help summary').click();
+   assert(await work.locator('.work-help p').first().isVisible());
+   const layout=await work.evaluate(panel=>{
+     const bad=[];
+     for(const el of panel.querySelectorAll('summary, .work-table, th, td, dt, dd, p')){
+       const r=el.getBoundingClientRect();
+       if(!r.width)continue;
+       if(r.left<0||r.right>innerWidth+1||el.scrollWidth>el.clientWidth+1||
+          (el.tagName==='SUMMARY'&&r.height<44))bad.push(el.tagName+' '+el.className);
+       if(el.tagName==='TD'&&r.height>parseFloat(getComputedStyle(el).lineHeight)+22){
+         const range=document.createRange();range.selectNodeContents(el);
+         if(range.getClientRects().length>1)bad.push('wrapped amount '+el.textContent);
+       }
+     }
+     return bad;
+   });
+   assert.deepEqual(layout,[],'work status layout '+key);
+   if(dark){
+     const colors=await work.locator('[data-work=cost] td').first().evaluate(cell=>
+       [getComputedStyle(cell).color,getComputedStyle(cell.parentNode).backgroundColor]);
+     assert(Number(colors[0].match(/\d+/)[0])>180&&Number(colors[1].match(/\d+/)[0])<90,'dark work table contrast');
+   }
+   assert.equal(await page.evaluate(()=>JSON.stringify(S)),beforeReview);
+   console.log('PASS',key,'balances, status comparison, partial payments, drill-down, history and data preservation');
  }
  await page.setViewportSize({width:390,height:844});
  await page.evaluate(()=>{
@@ -119,7 +165,7 @@ async function run(){
  await search.fill('ไม่มีรายการ');await act('listQuickClear').click();
  assert.equal(await text('#listCount'),'1250');assert.equal(await page.locator('.list-row-wrap').count(),120);
  await page.evaluate(()=>{S.role='foreman';U.view='home';render();});
- assert.equal(await page.locator('.home-balances,.ledger-snapshot,.profit-insight-trigger').count(),0);
+ assert.equal(await page.locator('.home-balances,.ledger-snapshot,.profit-insight-trigger,.work-position').count(),0);
  assert.deepEqual(errors,[]);console.log('PASS full-data query, clear, pagination, Thai input focus and foreman exclusion');
  }finally{await browser.close();}
 }

@@ -940,6 +940,92 @@ reset();test('project profit uses receipts for net and approved value for foreca
   assert(detail.includes('฿150.00')&&detail.includes('25.00%')&&detail.includes('฿550.00'));
   assert.equal(JSON.stringify(c.S),before);
 });
+// Read the dashboard's actual values rather than recomputing its transaction filter in the tests.
+function readWorkGroups(scope){
+  const panel=c.workStatusPanel;let groups;
+  try{
+    c.U.homePid=scope;
+    c.workStatusPanel=(rows,receipts,all)=>{
+      if(receipts)groups=copy(c.workStatusGroups(rows,receipts));
+      return panel(rows,receipts,all);
+    };
+    const html=c.vHome();
+    return {html,groups};
+  }finally{c.workStatusPanel=panel;}
+}
+reset();test('work stages reconcile approved contracts and cost, retain a partial payable and move on handover',()=>{
+  c.S.role='owner';c.S.projects[1].status='delivered';
+  c.S.projects.push({id:'w',status:'waiting',contract:300,name:'W'},{id:'z',status:'closed',contract:400,name:'Z'});
+  c.S.contractChanges=[{pid:'p',amount:100,status:'approved'},{pid:'p',amount:900,status:'draft'}];
+  c.S.tx=[
+    {id:'a',pid:'p',type:'out',amount:500,cat:'ค่าแรง',payments:[{amount:300}]},
+    {id:'b',pid:'p',type:'in',amount:200,cat:'งวดงาน',payments:[{amount:50},{amount:25.25}]},
+    {id:'c',pid:'q',type:'out',amount:20.50,cat:'ค่าของ',paid:true},
+    {id:'d',pid:'q',type:'in',amount:200,cat:'รับเงินค่างวดงาน',paid:true},
+    {id:'e',pid:'z',type:'out',amount:35.90,paid:true},
+    {id:'f',pid:'w',type:'out',amount:7,paid:false},
+    {id:'org',pid:'',type:'out',amount:5000,paid:true,organizationExpense:true},
+    {id:'orphan',pid:'missing',type:'in',amount:9000,cat:'งวดงาน',paid:true}
+  ];
+  const before=JSON.stringify(c.S),result=readWorkGroups('__all'),[a,d,w,z]=result.groups;
+  assert.deepEqual(result.groups.map(g=>g.status),['active','delivered','waiting','closed']);
+  assert.deepEqual(a.totals,{contract:110000,cost:50000,paid:30000,received:7525,tied:22475,payable:20000,
+    instalments:7525,advance:0,pending:12475,remaining:102475,over:0,missing:0});
+  assert.equal(d.totals.tied,0);assert.equal(d.totals.instalments,20000);assert.equal(d.totals.remaining,0);
+  assert.equal(w.totals.cost,700);assert.equal(w.totals.tied,0);assert.equal(z.totals.cost,3590);
+  const sum=k=>result.groups.reduce((n,g)=>n+g.totals[k],0);
+  assert.equal(sum('contract'),c.profitInsightData('all').summary.contract*100);
+  assert.equal(sum('cost'),Math.round(c.profitInsightData('all').summary.cost*100));
+  const one=readWorkGroups('q');assert.equal(one.groups.length,1);assert(!one.html.includes('class="work-block"'));
+  assert.equal(JSON.stringify(c.S),before);
+  c.S.projects[0].status='delivered';
+  const next=readWorkGroups('__all').groups;
+  assert.deepEqual(next.map(g=>g.status),['delivered','waiting','closed']);
+  assert.equal(next[0].totals.cost,52050);assert.equal(next[0].totals.tied,22475);
+  assert.equal(next[0].totals.instalments,27525);
+});
+reset();test('work capital uses only actual cash and does not net a surplus against another job or double count guarantees',()=>{
+  c.S.role='owner';c.S.guarantees=[{id:'deposit',pid:'p',amount:40,method:'เงินสด/โอน'},
+    {id:'extra',pid:'p',amount:15,method:'เงินสด/โอน'}];
+  c.S.tx=[
+    {id:'guarantee-v2-expense-deposit',pid:'p',type:'out',amount:40,paid:true},
+    {id:'g',pid:'p',type:'in',cat:'เงินประกันสัญญา',amount:10,paid:true},
+    {id:'other',pid:'p',type:'in',cat:'อื่นๆ',amount:3,paid:true},
+    {id:'over',pid:'q',type:'in',cat:'งวดงาน',amount:230,paid:true}
+  ];
+  const g=readWorkGroups('__all').groups[0];
+  assert.equal(g.projects.length,2);assert.equal(g.totals.cost,5500);
+  assert.equal(g.totals.tied,2700);assert.equal(g.totals.received,24300);
+  assert.equal(g.totals.instalments,23000);assert.equal(g.totals.over,3000);assert.equal(g.totals.remaining,100000);
+  assert.equal(g.projects[0].values.remaining,100000);
+});
+reset();test('work instalments split deposit, net cash, withholding and outstanding invoice on the selected tax basis',()=>{
+  c.S.role='owner';c.S.business.vatRegistered=true;
+  c.S.tx=[{id:'a',pid:'p',type:'in',cat:'มัดจำ',amount:100,paid:true},
+    {id:'b',pid:'p',type:'in',cat:'รับเงินค่างวดงาน',amount:1070,vat:true,wht:true,whtRate:3,
+      payments:[{amount:200},{amount:320}]}];
+  const show=()=>readWorkGroups('p').groups[0].totals;
+  assert.equal(show().missing,1);assert.match(readWorkGroups('p').html,/ยอดเหลือรับไม่รวม/);
+  for(const [basis,remaining] of [['net',40000],['gross7',36500]]){
+    c.S.projects[0].estimateBasis=basis;const v=show();
+    assert.equal(v.instalments,52000);assert.equal(v.advance,10000);assert.equal(v.pending,52000);
+    assert.equal(v.remaining,remaining);assert.equal(v.remaining,c.profitInsightData('project','p').due*100);
+    assert.equal(v.missing,0);
+  }
+  c.S.tx[1].payments.push({amount:520});assert.equal(show().pending,0);
+  assert.equal(show().instalments,104000);assert.equal(show().over,17000);
+});
+reset();test('unknown contract is flagged and scope and permissions never show hidden project details',()=>{
+  c.S.role='owner';c.S.projects[1].name='<img src=x onerror=alert(1)>';c.S.projects[1].contract=0;
+  const all=readWorkGroups('__all');assert.equal(all.groups[0].totals.missing,1);
+  assert.equal(all.groups[0].totals.remaining,100000);assert.match(all.html,/1,000\.00 \*/);
+  const panel=all.html.split('class="work-position"')[1].split('</section>')[0];
+  assert(panel.includes('&lt;img'));assert(!panel.includes('<img'));
+  assert(!readWorkGroups('p').html.includes('class="work-project"'));
+  c.S.role='foreman';assert(!c.vHome().includes('work-position'));
+  assert.equal(c.workStatusPanel([{}],null,true),'');
+  c.S.role='owner';c.S.projects=[];assert(!c.vHome().includes('work-position'));
+});
 reset();test('owner cost ratios, BOQ precedence and contract balances keep projects separate',()=>{
   c.S.role='owner';c.S.projects.push({id:'n',name:'ไม่มีสัญญา',contract:0});
   c.S.contractChanges=[{pid:'p',amount:200,status:'approved'},{pid:'p',amount:20,status:'draft'}];
