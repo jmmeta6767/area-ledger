@@ -5055,8 +5055,14 @@ function backupStorageSummary(){
     fresh?'ตรวจไฟล์ตรงกับบัญชีรุ่นนี้แล้วเมื่อ '+workspaceTime(verified.at):
     U.storageMirrorBad?'สร้างสำเนาในเครื่องไม่สำเร็จ กรุณาดาวน์โหลดและตรวจไฟล์':
     'เก็บไฟล์สำรองพร้อมรูป แล้วเลือกไฟล์ตรวจสอบก่อนย้ายข้อมูล';
-  return '<div class="storage-overview"><strong>'+S.projects.length+' โครงการ · '+S.tx.length+' รายการ · BOQ '+S.boq.length+' รายการ</strong>'+
+  var surface=isStandalone()?'ไอคอนหน้าจอโฮม':'เบราว์เซอร์';
+  return '<div class="storage-overview"><span>'+esc(appBuildLabel())+'<br>'+surface+' · '+esc(location.host||location.hostname)+'</span>'+
+    '<strong>'+S.projects.length+' โครงการ · '+S.tx.length+' รายการ · BOQ '+S.boq.length+' รายการ</strong>'+
     '<span>รายการที่แนบรูปหรืออ้างอิงรูป '+receipts+' · หลักฐานส่งมอบ '+evidenceCount(S)+'</span>'+
+    '<details><summary>หาโครงการหรือรายการไม่เจอ</summary>'+
+      '<p>ยอดข้างบนนับทุกโครงการ ลองเลือก “รวมทุกโครงการ” แล้วล้างตัวกรองรายการ</p>'+
+      '<p>เว็บหลัก เว็บทดสอบ และไอคอนหน้าจอโฮมอาจเก็บข้อมูลแยกกัน เปิดจากที่เคยบันทึกไว้และสำรองแต่ละชุดก่อนตรวจเทียบ ห้ามนำบัญชีจริงเข้าเว็บทดสอบ</p>'+
+      '<p>ข้อมูลลงเวลาและเงินเบิกอยู่ในเมนูเงินเดือนพนักงาน ต้องสำรองแยกจากบัญชีโครงการ</p></details>'+
     '<span>'+esc(message)+'</span><span id="ledgerQuotaEstimate" role="status"></span></div>';
 }
 function quotaEstimateText(info){
@@ -5725,9 +5731,13 @@ function insightButton(rows){
 }
 // A withholding credit settles part of an invoice even though cash received is net.
 // Only job advances and instalments reduce the contract. Other receipts still affect net profit.
-function contractPaymentCredit(t,basis){
-  if(t.type!=='in'||!['มัดจำ','งวดงาน','รับเงินค่างวดงาน'].includes(t.cat))return 0;
-  var payable=net(t),paid=txPaidNet(t);
+function isContractReceipt(t){
+  return t.type==='in'&&['มัดจำ','งวดงาน','รับเงินค่างวดงาน'].includes(t.cat);
+}
+function contractPaymentCredit(t,basis,paid){
+  if(!isContractReceipt(t))return 0;
+  var payable=net(t);
+  if(paid===undefined)paid=txPaidNet(t);
   // Compare the settled portion to the approved contract on the same VAT basis.
   var credit=basis==='net'?base(t):t.amount;
   return payable>0?Math.round(credit*100*Math.min(1,paid/payable)):0;
@@ -5752,7 +5762,7 @@ function profitInsightData(scope,pid){
       }
       if(t.type!=='in')return;
       var remaining=txPaidNet(t),parts=txPayments(t);
-      st.recd+=remaining;contractPaid+=contractPaymentCredit(t,basis);
+      st.recd+=remaining;contractPaid+=contractPaymentCredit(t,basis,remaining);
       if(!parts.length){add(t.date,'received',remaining);return;}
       parts.forEach(function(part){
         var partPaid=Math.min(remaining,Math.max(0,+part.amount||0));
@@ -5831,6 +5841,564 @@ function profitInsightSheet(sh){
     '<h4>กำไรสุทธิรายปีและรายเดือน</h4><p>แตะปีเพื่อดูเดือนที่มีรายการ ใช้วันที่รับเงินจริงและวันที่บันทึกต้นทุน รวมค้างจ่ายและประกันที่ยังรอคืนตามสถานะปัจจุบัน</p>'+
     (model.years.length?model.years.map(year).join(''):'<p>ยังไม่มีรายการรับเงินหรือต้นทุน</p>')+
     '<button type="button" class="btn" data-act="closeSheet">ปิด</button></section>';
+}
+// Keep cash received, outstanding recorded instalments and contract credit distinct.
+// All accumulators belong to this render only. No entries, documents or projects are edited.
+function workReceiptRows(projects){
+  var rows=new Map();
+  projects.forEach(function(p){
+    rows.set(p.id,{basis:estimateBasis(p),instalments:0,advance:0,pending:0,credit:0});
+  });
+  return rows;
+}
+function addWorkReceipt(row,t,paid,due){
+  if(!row||!isContractReceipt(t))return;
+  if(t.cat==='มัดจำ')row.advance+=paid;
+  else{row.instalments+=paid;row.pending+=due;}
+  row.credit+=contractPaymentCredit(t,row.basis,paid);
+}
+function workCashPosition(value,spent,income,receipt){
+  var contract=Math.round(value*100),paid=Math.round(spent*100),received=Math.round(income*100);
+  var missing=contract<=0||!receipt.basis,delta=missing?0:contract-receipt.credit;
+  // A surplus or an overpayment on one job cannot cover a deficit on another.
+  return {contract:contract,paid:paid,received:received,tied:Math.max(0,paid-received),
+    remaining:Math.max(0,delta),over:Math.max(0,-delta),missing:missing?1:0};
+}
+function workPosition(row,receipt){
+  var r=row.current,v=workCashPosition(r.contract,row.paid,r.received,receipt);
+  v.cost=Math.round(r.cost*100);v.payable=Math.round(row.payable*100);
+  v.instalments=Math.round(receipt.instalments*100);v.advance=Math.round(receipt.advance*100);
+  v.pending=Math.round(receipt.pending*100);
+  return v;
+}
+// The owner's comparison is independent of the entry target and register filters.
+// Keep one small accumulator per selected job. Build payment details only on demand.
+function workTotalsScope(){return U.activeWorkOnly?'active':'all';}
+function workTotalsData(){
+  if(S.role!=='owner')return null;
+  var scope=workTotalsScope(),projects=forecastSelection(scope),rows=workReceiptRows(projects);
+  var outside=false,sums={contract:0,paid:0,received:0,tied:0,remaining:0,missing:0};
+  rows.forEach(function(row){row.paid=0;row.received=0;});
+  if(rows.size)S.tx.forEach(function(t){
+    var row=rows.get(t.pid);
+    if(!row){
+      if(scope==='all'&&!outside&&(t.type==='out'||t.type==='in')&&txPaidNet(t)>0)outside=true;
+      return;
+    }
+    if(t.type==='out')row.paid+=txPaidNet(t);
+    if(t.type==='in'){
+      var paid=txPaidNet(t);
+      row.received+=paid;
+      addWorkReceipt(row,t,paid,0);
+    }
+  });
+  projects.forEach(function(p){
+    var row=rows.get(p.id);
+    var values=workCashPosition(approvedContractValue(p.id,p),row.paid,row.received,row);
+    Object.keys(sums).forEach(function(k){sums[k]+=values[k];});
+  });
+  return {scope:scope,count:projects.length,totals:sums,outside:outside};
+}
+function workTotalsBody(m){
+  var t=m.totals,all=m.scope==='all';
+  function metric(key,label){
+    var unknown=key==='remaining'&&t.missing===m.count;
+    var amount=unknown?'—':fmt(t[key]/100,true);
+    return '<button type="button" data-act="workAmount" data-v="'+key+'" aria-haspopup="dialog">'+
+      (key==='contract'?'<span class="wt-scope">'+scope+'</span>':'')+
+      '<span>'+label+' <i aria-hidden="true">›</i></span><b>'+amount+'</b></button>';
+  }
+  var scope=(all?'ทุกสถานะ':'เฉพาะกำลังทำ')+' · '+m.count+' โครงการ';
+  if(!m.count)return '<p class="wt-empty">'+(all?'ยังไม่มีโครงการ':'ไม่มีงานที่กำลังทำ · เปิดสวิตช์เพื่อดูทุกสถานะ')+'</p>';
+  return '<div class="wt-data">'+metric('contract','มูลค่างาน')+
+    '<div class="wt-pair">'+metric('paid','จ่ายแล้ว')+metric('received','รับแล้ว')+'</div>'+
+    '<div class="wt-pair wt-balance">'+metric('tied','ทุนจมในงาน')+metric('remaining','เหลือรับตามสัญญา')+'</div></div>'+
+    (m.outside?'<p class="wt-note">ยอดนี้ไม่รวมเงินรับจ่ายที่ไม่มีโครงการในทะเบียน</p>':'')+
+    (t.missing?'<p class="wt-note">ยอดเหลือรับเว้น '+t.missing+' โครงการที่ยังขาดมูลค่างานหรือฐาน VAT</p>':'');
+}
+function workTotalsPanel(){
+  var m=workTotalsData();
+  if(!m||!S.projects.length)return '';
+  return '<section class="work-totals" aria-label="ยอดสะสมโครงการ"><div class="wt-head"><b>ยอดสะสมโครงการ</b>'+
+    '<button type="button" role="switch" aria-checked="'+(m.scope==='all')+'" aria-controls="workTotals" data-act="workToggle">'+
+    'รวมทุกโครงการ<span aria-hidden="true"></span></button></div>'+
+    '<div id="workTotals" aria-live="polite" aria-atomic="true">'+workTotalsBody(m)+'</div></section>';
+}
+function workTotalsAction(action,key,el){
+  if(S.role!=='owner'||U.sheet||!['home','list'].includes(U.view))return;
+  if(action==='workToggle'){
+    U.activeWorkOnly=!U.activeWorkOnly;
+    var target=document.getElementById('workTotals');
+    if(target){
+      el.setAttribute('aria-checked',String(!U.activeWorkOnly));
+      target.innerHTML=workTotalsBody(workTotalsData());
+    }
+    return;
+  }
+  if(!['contract','paid','received','tied','remaining'].includes(key))return;
+  var scope=workTotalsScope();
+  if(!forecastSelection(scope).length)return;
+  U.sheet={kind:'ownerDesk',scope:scope,pid:'',fromTotals:U.view,tab:key==='tied'?'rank':'overview',
+    drill:key==='tied'?'':key,range:ownerPeriod('all'),sort:'tied',page:0,history:[]};
+  render();
+}
+function workStatusGroups(rows,receipts){
+  var groups=new Map();
+  rows.forEach(function(row){
+    var p=row.project,status=p.status||'active';
+    if(!['active','waiting','delivered','closed'].includes(status))status='active';
+    var amounts=workPosition(row,receipts.get(p.id));
+    if(!groups.has(status))groups.set(status,{status:status,projects:[],totals:{}});
+    var group=groups.get(status);
+    group.projects.push({project:p,values:amounts});
+    Object.keys(amounts).forEach(function(k){group.totals[k]=(group.totals[k]||0)+amounts[k];});
+  });
+  return ['active','delivered','waiting','closed'].map(function(k){return groups.get(k);}).filter(Boolean);
+}
+function workStatusPanel(rows,receipts,allMode){
+  if(S.role!=='owner'||!rows.length)return '';
+  var groups=workStatusGroups(rows,receipts),title=allMode?'ทุนและค่างวดตามสถานะ':'ทุนและค่างวดโครงการนี้';
+  var money=new Intl.NumberFormat('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+  var labels={contract:'มูลค่างาน',cost:'ต้นทุนรวม',tied:'ทุนจม',paid:'จ่ายจริง',received:'รับจริงทุกหมวด',
+    payable:'ค้างจ่าย',instalments:'รับค่างวดแล้ว',pending:'ค่างวดค้างรับ',advance:'รับมัดจำแล้ว',remaining:'เหลือรับตามสัญญา',over:'รับเกินสัญญา'};
+  function amount(v,k,count){
+    if(k==='remaining'&&v.missing===count)return '—';
+    return money.format(v[k]/100)+(k==='remaining'&&v.missing?' *':'');
+  }
+  function table(columns){
+    if(!columns.length)return '';
+    var fields=['contract','cost','payable','tied','instalments','pending','advance','remaining','over'];
+    var heading=columns.map(function(g){
+      return '<th scope="col" data-status="'+g.status+'">'+sheetScopeLabels[g.status]+
+        (allMode?'<small>'+g.projects.length+' โครงการ</small>':'')+'</th>';
+    }).join('');
+    var body=fields.map(function(k){
+      if((k==='over'||k==='advance'||k==='payable')&&!columns.some(function(g){return g.totals[k];}))return '';
+      return '<tr data-work="'+k+'"><th scope="row">'+labels[k]+'</th>'+columns.map(function(g){
+        var number=amount(g.totals,k,g.projects.length);
+        return '<td><button type="button" data-act="ownerGroup" data-v="'+g.status+'|'+k+'" aria-haspopup="dialog" aria-label="'+
+          labels[k]+' · '+sheetScopeLabels[g.status]+' · '+number+' บาท">'+number+'</button></td>';
+      }).join('')+'</tr>';
+    }).join('');
+    var notes=columns.map(function(g){
+      var missing=g.totals.missing;
+      return missing?'<p class="work-caution">'+(missing===g.projects.length?'—':'*')+' '+sheetScopeLabels[g.status]+
+        ' · ยอดเหลือรับไม่รวม '+missing+' โครงการที่ยังไม่ระบุมูลค่างานหรือฐาน VAT</p>':'';
+    }).join('');
+    return '<div class="work-table"><table aria-label="'+title+'" class="work-matrix"><thead><tr><th scope="col">หน่วยบาท</th>'+heading+
+      '</tr></thead><tbody>'+body+'</tbody></table></div>'+notes;
+  }
+  function projectDetail(item){
+    var v=item.values,p=item.project;
+    var fields=['contract','cost','paid','payable','received','tied','instalments','pending','advance','remaining','over'];
+    return '<details class="work-project"><summary><span>'+esc(p.name||p.id)+'</span><b>ทุนจม '+amount(v,'tied',1)+'</b></summary>'+
+      '<dl>'+fields.map(function(k){
+        if((k==='over'||k==='advance')&&!v[k])return '';
+        return '<div><dt>'+labels[k]+'</dt><dd>'+amount(v,k,1)+'</dd></div>';
+      }).join('')+'</dl></details>';
+  }
+  var other=groups.filter(function(g){return g.status==='waiting'||g.status==='closed';});
+  var main=groups.filter(function(g){return g.status==='active'||g.status==='delivered';});
+  return '<section class="work-position" aria-label="'+title+'"><div class="work-heading"><b>'+title+'</b></div>'+
+    '<button type="button" class="od-open" data-act="ownerDesk" aria-haspopup="dialog"><span>แดชบอร์ดเจ้าของ<small>ติดตามค่างวด · จัดอันดับทุนจม · เลือกวันที่</small></span><b aria-hidden="true">›</b></button>'+
+    table(main)+table(other)+
+    (allMode?'<details class="work-fold work-list"><summary>ตรวจยอดรายโครงการ ('+rows.length+')</summary>'+
+      groups.map(function(g){return '<div class="work-block"><b>'+sheetScopeLabels[g.status]+'</b>'+
+        g.projects.map(projectDetail).join('')+'</div>';}).join('')+'</details>':
+      (S.projects.length>1?'<p class="work-tip">เลือก “รวมทุกโครงการ” ด้านบนเพื่อเทียบสถานะงาน</p>':''))+
+    '<details class="work-fold work-help"><summary>วิธีคิดทุนจมและค่างวด</summary>'+
+    '<p><b>ทุนจม</b> คือเงินที่จ่ายจริงหักเงินรับจริงทุกหมวด นับเฉพาะส่วนที่ยังขาดทีละโครงการ ไม่หักกลบข้ามงาน ไม่รวมยอดยกมาและยอดค้างจ่าย</p>'+
+    '<p><b>ต้นทุนรวม</b> รวมค้างจ่ายและเงินประกันรอคืนตามสรุปการเงิน แยกงานรอเริ่มและงานปิดออกจากงานที่กำลังทำและส่งมอบแล้ว</p>'+
+    '<p><b>ค่างวด</b> แยกยอดรับสุทธิกับยอดที่ยังค้างจากรายการงวดงานที่บันทึก แยกมัดจำ เงินประกันคืน และรายได้อื่นออก</p>'+
+    '<p><b>เหลือรับตามสัญญา</b> คิดจากมูลค่างานรวมงานเพิ่มลดที่อนุมัติ หักมัดจำและค่างวดที่ชำระแล้วตามฐานสัญญา รวมส่วนหัก ณ ที่จ่าย ยอดนี้รวมงานที่ยังไม่วางบิล จึงไม่ต้องบวกค่างวดค้างรับอีก</p></details></section>';
+}
+// Owner-only analysis. The sheet is transient and never writes to the ledger.
+// Dates apply to movements and due dates, not to the current project status.
+function ownerPeriod(mode,value,end){
+  if(mode==='all')return {mode:mode,from:'',to:'',label:'ทุกวัน'};
+  var from=value,to=value;
+  if(mode==='year'){
+    if(!/^\d{4}$/.test(value))return null;
+    var year=Number(value);if(year>=2400)year-=543;
+    if(year<1900||year>2200)return null;
+    from=year+'-01-01';to=year+'-12-31';
+  }else if(mode==='month'){
+    if(!/^\d{4}-\d\d$/.test(value)||!validIsoDate(value+'-01'))return null;
+    from=value+'-01';to=ymd(new Date(+value.slice(0,4),+value.slice(5),0));
+  }else if(mode==='range')to=end;
+  else if(mode!=='day')return null;
+  if(!validIsoDate(from)||!validIsoDate(to)||from>to||from<'1900-01-01'||to>'2200-12-31')return null;
+  return {mode:mode,from:from,to:to,label:from===to?dmyFull(from):dmyFull(from)+' – '+dmyFull(to)};
+}
+function ownerInPeriod(range,date){
+  return !range.from||(validIsoDate(date)&&date>=range.from&&date<=range.to);
+}
+function ownerPaymentParts(t){
+  var payments=txPayments(t),left=txPaidNet(t),rows=[];
+  if(!payments.length)return left>0?[{date:t.date,value:left,pay:t.pay}]:[];
+  payments.forEach(function(p){
+    if(!p||left<=0)return;
+    var amount=Math.min(left,Math.max(0,+p.amount||0));
+    if(amount>0)rows.push({date:p.date,value:amount,pay:p.pay});
+    left-=amount;
+  });
+  return rows;
+}
+function ownerDeskData(sh,asOf){
+  if(S.role!=='owner'||!sh||!sh.range)return null;
+  var range=sh.range,projects=forecastSelection(sh.scope,sh.pid),now=asOf||today();
+  if(!projects.length)return null;
+  var rows=new Map(),bills=new Map(),receipts=workReceiptRows(projects);
+  var all=sh.scope==='all',outside=[],unassigned=0,opening=all?(+S.opening||0)+(+S.openCash||0):0;
+  (S.bills||[]).forEach(function(b){if(b.id)bills.set(b.id,b);});
+  projects.forEach(function(p){
+    rows.set(p.id,{project:p,entries:[],unbooked:[],spent:0,received:0,payable:0,expense:0,
+      period:{paid:0,received:0,instalments:0,cost:0},missingDates:0});
+  });
+  S.tx.forEach(function(t){
+    var row=rows.get(t.pid),incoming=t.type==='in';
+    if(!incoming&&t.type!=='out')return;
+    if(!row){
+      if(all&&txPaidNet(t)>0){
+        var outsidePaid=txPaidNet(t),signed=(incoming?1:-1)*outsidePaid;
+        unassigned+=signed;
+        outside.push({entry:{t:t,project:{name:t.pid?'ไม่พบโครงการในทะเบียน':'รายการไม่ผูกโครงการ'},
+          paid:outsidePaid,due:txOutstandingNet(t),parts:ownerPaymentParts(t),deadline:'',days:null},value:signed,date:t.date});
+      }
+      return;
+    }
+    var paid=txPaidNet(t),due=txOutstandingNet(t),parts=ownerPaymentParts(t);
+    var instalment=isContractReceipt(t)&&t.cat!=='มัดจำ',bill=bills.get(t.billId||t.docId);
+    var deadline=validIsoDate(t.due)?t.due:bill&&bill.pid===t.pid&&validIsoDate(bill.dueDate)?bill.dueDate:'';
+    var during=0;
+    parts.forEach(function(p){
+      if(!validIsoDate(p.date))row.missingDates++;
+      if(ownerInPeriod(range,p.date))during+=p.value;
+    });
+    if(incoming){
+      row.received+=paid;row.period.received+=during;
+      addWorkReceipt(receipts.get(t.pid),t,paid,due);
+      if(instalment)row.period.instalments+=during;
+    }else{
+      row.spent+=paid;row.payable+=due;row.expense+=base(t);row.period.paid+=during;
+      if(!validIsoDate(t.date))row.missingDates++;
+      if(ownerInPeriod(range,t.date))row.period.cost+=base(t);
+    }
+    row.entries.push({t:t,project:row.project,paid:paid,due:due,instalment:instalment,parts:parts,
+      deadline:deadline,days:deadline&&due>0?dd(now,deadline):null,during:during});
+  });
+  var totals={contract:0,cost:0,tied:0,paid:0,received:0,payable:0,guarantee:0,remaining:0,over:0,missing:0,
+    advance:0,periodPaid:0,periodReceived:0,periodCost:0,periodInstalments:0,pending:0,late:0,undated:0};
+  var list=Array.from(rows.values()),pending=[],missingDates=0,unplaced=0;
+  list.forEach(function(row){
+    var p=row.project,costs=projectCostWithGuarantees(p.id,{outB:row.expense},function(date,value){
+      row.unbooked.push({date:date,value:value});
+      if(!validIsoDate(date))row.missingDates++;
+      if(ownerInPeriod(range,date))row.period.cost+=value;
+    });
+    row.current=projectProfitFigures(approvedContractValue(p.id,p),costs.total,row.received);
+    row.paid=row.spent;
+    var v=workPosition(row,receipts.get(p.id));row.values=v;
+    v.guarantee=Math.round(costs.pendingGuarantee*100);
+    v.periodPaid=Math.round(row.period.paid*100);v.periodReceived=Math.round(row.period.received*100);
+    v.periodCost=range.from?Math.round(row.period.cost*100):v.cost;
+    v.periodInstalments=Math.round(row.period.instalments*100);
+    v.late=0;v.undated=0;v.pending=0;
+    row.entries.forEach(function(e){
+      if(!e.instalment||!e.due)return;
+      if(!e.deadline){v.undated+=Math.round(e.due*100);unplaced++;}
+      if(!ownerInPeriod(range,e.deadline))return;
+      pending.push(e);v.pending+=Math.round(e.due*100);
+      if(e.days!==null&&e.days<0)v.late+=Math.round(e.due*100);
+    });
+    missingDates+=row.missingDates;
+    Object.keys(totals).forEach(function(k){totals[k]+=v[k];});
+  });
+  pending.sort(function(a,b){return (a.deadline||'9999').localeCompare(b.deadline||'9999')||b.due-a.due;});
+  totals.net=totals.received-totals.cost;totals.forecast=totals.contract-totals.cost;
+  totals.periodCash=totals.periodReceived-totals.periodPaid;
+  totals.periodProfit=totals.periodReceived-totals.periodCost;
+  totals.outside=Math.round(unassigned*100);
+  // Round the consolidated balance once. Individual project totals are already in satang.
+  totals.cash=Math.round(list.reduce(function(n,row){return n+row.received-row.paid;},opening+unassigned)*100);
+  return {rows:list,totals:totals,pending:pending,missingDates:missingDates,unplaced:unplaced,
+    opening:Math.round(opening*100),outside:outside,all:all,range:range};
+}
+function ownerRank(data,key){
+  return data.rows.slice().sort(function(a,b){
+    return b.values[key]-a.values[key]||b.values.cost-a.values.cost||
+      String(a.project.name||'').localeCompare(String(b.project.name||''),'th');
+  });
+}
+function ownerDeadline(e){
+  if(!e.deadline)return 'ไม่ระบุวันครบกำหนด';
+  var label='ครบ '+dmyFull(e.deadline);
+  if(!e.due)return label+(e.t.type==='in'?' · รับครบแล้ว':' · จ่ายครบแล้ว');
+  return label+' · '+(e.days<0?'เกินกำหนด '+(-e.days)+' วัน':e.days===0?'ครบวันนี้':'อีก '+e.days+' วัน');
+}
+var ownerDeskLabels={advance:'รับมัดจำแล้ว',outside:'เงินสุทธินอกโครงการ',cash:'เงินสดและเงินฝาก',periodReceived:'รับจริง',periodPaid:'จ่ายจริง',periodCash:'เงินสดสุทธิ',
+  periodCost:'ต้นทุนในช่วง',periodProfit:'รับจริงหักต้นทุนในช่วง',periodInstalments:'รับค่างวดแล้ว',
+  pending:'ค่างวดค้างรับ',late:'เกินกำหนด',contract:'มูลค่างาน',cost:'ต้นทุนรวม',tied:'ทุนจม',
+  payable:'ค้างจ่าย',guarantee:'เงินประกันรอคืน',net:'กำไรสุทธิ',forecast:'กำไรคาดการณ์',
+  remaining:'เหลือรับตามสัญญา',over:'รับเกินสัญญา',paid:'จ่ายจริงสะสม',received:'รับจริงสะสม'};
+function ownerDeskLines(model,key){
+  if(key==='outside')return model.outside;
+  if(key==='pending'||key==='late')return model.pending.filter(function(e){return key==='pending'||(e.days!==null&&e.days<0);})
+    .map(function(e){return {entry:e,date:e.deadline,value:e.due,deadline:true};});
+  var lines=[];
+  model.rows.forEach(function(row){
+    var p=row.project;
+    function other(title,date,value){lines.push({title:title,project:p,date:date,value:value});}
+    if(key==='contract'){
+      other('มูลค่าสัญญาเดิม',p.contractDate,+p.contract||0);
+      (S.contractChanges||[]).forEach(function(c){
+        if(c.pid===p.id&&c.status==='approved')other('งานเพิ่มลด · '+(c.ref||'อนุมัติแล้ว'),c.date,+c.amount||0);
+      });
+    }
+    if(key==='guarantee'){
+      var legacy=false;
+      (S.guarantees||[]).forEach(function(g){
+        if(g.pid!==p.id)return;
+        if(g.legacyPid)legacy=true;
+        if(guaranteeCostEligible(g)&&+g.amount>0)other((g.type||'เงินประกัน')+' · กำหนดคืน',guaranteeEffectiveDueDate(g),+g.amount);
+      });
+      if(!legacy&&!p.retRecv&&+p.retAmt>0)other('เงินประกันเดิม · กำหนดคืน',p.retDue,+p.retAmt);
+    }
+    if(key==='cost'||key==='periodCost')row.unbooked.forEach(function(u){
+      if(key==='cost'||ownerInPeriod(model.range,u.date))other('ประกันรอคืนที่ยังไม่ลงรายจ่าย',u.date,u.value);
+    });
+    row.entries.forEach(function(e){
+      var t=e.t,income=t.type==='in';
+      if(key==='payable'&&!income&&e.due)lines.push({entry:e,date:e.deadline,value:e.due,deadline:true});
+      if((key==='cost'||key==='periodCost')&&!income&&(key==='cost'||ownerInPeriod(model.range,t.date))){
+        lines.push({entry:e,date:t.date,value:base(t)});
+      }
+      if((key==='advance'&&income&&t.cat==='มัดจำ')||(key==='periodInstalments'&&e.instalment)||((key==='periodReceived'||key==='received')&&income)||
+          ((key==='periodPaid'||key==='paid')&&!income)){
+        e.parts.forEach(function(part){
+          if(key==='advance'||key==='received'||key==='paid'||ownerInPeriod(model.range,part.date)){
+            lines.push({entry:e,date:part.date,value:part.value});
+          }
+        });
+      }
+    });
+  });
+  return lines.sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''));});
+}
+function ownerDeskControl(action,value,label,on,klass){
+  return '<button type="button" data-act="'+action+'" data-v="'+esc(value)+'" class="'+(klass||'od-control')+'"'+
+    (typeof on==='boolean'?' aria-pressed="'+on+'"':'')+'>'+label+'</button>';
+}
+function ownerDeskFilter(sh){
+  var r=sh.range,mode=sh.pick||r.mode;
+  var options={all:'ทั้งหมด',day:'วัน',month:'เดือน',year:'ปี',range:'ช่วงวันที่'};
+  var buttons='<div class="od-period">'+Object.keys(options).map(function(k){
+    return ownerDeskControl('ownerPeriod',k,options[k],mode===k);
+  }).join('')+'</div>';
+  if(!sh.pick)return buttons;
+  var start=r.from||today(),last=r.to||start;
+  function input(id,name,type,value){
+    return '<div><label for="'+id+'">'+name+'</label><input id="'+id+'" type="'+type+'"'+
+      (type==='number'?' inputmode="numeric" step="1"':'')+' value="'+esc(value)+'"></div>';
+  }
+  var fields=mode==='year'?input('odFrom','ปี พ.ศ. หรือ ค.ศ.','number',Number(start.slice(0,4))+543):
+    mode==='month'?input('odFrom','เดือน','month',start.slice(0,7)):
+    input('odFrom',mode==='range'?'ตั้งแต่วันที่':'วันที่','date',start)+(mode==='range'?input('odTo','ถึงวันที่','date',last):'');
+  return buttons+'<div class="od-fields">'+fields+'</div><p id="odError" role="alert"></p><div class="od-buttons">'+
+    ownerDeskControl('ownerCancel','','ยกเลิก')+ownerDeskControl('ownerApply','','ดูยอด',null,'od-apply')+'</div>';
+}
+function ownerLineSatang(line){
+  return Math.round(line.value*100);
+}
+function ownerRounding(total,displayed){
+  var delta=total-displayed;
+  return delta?'<p class="od-rounding">รวมตัวเลขที่แสดง '+fmt(displayed/100,true)+
+    ' · ผลต่างจากการปัดเศษ '+(delta>0?'+':'')+fmt(delta/100,true)+
+    ' · ยอดสรุปใช้ค่าก่อนปัดเศษแต่ละรายการ</p>':'';
+}
+function ownerDeskEntry(line){
+  var e=line.entry,t=e&&e.t,p=e?e.project:line.project;
+  var date=validIsoDate(line.date)?dmyFull(line.date):'ไม่ระบุวันที่';
+  var name=esc(p.name||p.id),value=fmt(ownerLineSatang(line)/100,true);
+  if(!e)return '<div class="od-static"><b>'+name+'</b><span>'+esc(line.title)+' · '+date+'</span><strong>'+value+'</strong></div>';
+  var overdue=e.due>0&&e.days!==null&&e.days<0;
+  var memo=[t.cat,t.sub,t.partner].filter(Boolean).join(' · ');
+  var stamp=line.deadline?'':date+' · ';
+  var history=e.parts.map(function(part){
+    return '<div class="od-row"><span>'+(validIsoDate(part.date)?dmyFull(part.date):'ไม่ระบุวันชำระ')+
+      '</span><b>'+fmt(part.value,true)+'</b></div>';
+  }).join('');
+  return '<details class="od-entry"><summary><span>'+name+'</span><strong>'+value+'</strong>'+
+    '<small>'+stamp+esc(memo||'รายการบัญชี')+'</small>'+
+    (e.due>0?'<small class="'+(overdue?'od-late':'')+'">'+ownerDeadline(e)+'</small>':'')+'</summary>'+
+    '<div class="od-origin"><b>รายการต้นทาง · '+esc(t.id)+'</b><p>'+dmyFull(t.date)+' · '+esc(t.type==='in'?'รายรับ':'รายจ่าย')+
+    ' '+fmt(+t.amount,true)+'</p>'+(t.note?'<p>'+esc(t.note)+'</p>':'')+
+    '<div class="od-row"><span>ยอดสุทธิ</span><b>'+fmt(net(t),true)+'</b></div>'+
+    '<div class="od-row"><span>'+(t.type==='in'?'รับแล้ว':'จ่ายแล้ว')+'</span><b>'+fmt(e.paid,true)+'</b></div>'+
+    '<div class="od-row"><span>คงเหลือ</span><b>'+fmt(e.due,true)+'</b></div>'+
+    (e.deadline?'<p>'+ownerDeadline(e)+'</p>':'')+(history?'<b>ประวัติชำระทั้งรายการ</b>'+history:'')+'</div></details>';
+}
+function ownerDeskPage(sh,items,format){
+  if(!items.length)return '<p class="od-empty">ไม่มีรายการในขอบเขตนี้</p>';
+  var max=Math.ceil(items.length/40)-1,n=Math.max(0,Math.min(max,sh.page||0));
+  return items.slice(n*40,n*40+40).map(format).join('')+(max?
+    '<div class="od-buttons">'+(n?ownerDeskControl('ownerPage','prev','ก่อนหน้า'):'')+
+    '<span>'+(n+1)+' / '+(max+1)+'</span>'+(n<max?ownerDeskControl('ownerPage','next','ถัดไป'):'')+'</div>':'');
+}
+function ownerDeskSheet(sh){
+  var allowed=!sh.focus||forecastSelection(sh.scope,sh.pid).some(function(p){return p.id===sh.focus;});
+  var scope=sh.focus?{scope:'project',pid:sh.focus,range:sh.range}:sh;
+  var m=ownerDeskAllowed(sh)&&allowed&&ownerDeskData(scope);
+  if(!m)return '<h3>ไม่พบโครงการหรือไม่มีสิทธิ์ดูข้อมูล</h3><button class="btn" data-act="closeSheet">ปิด</button>';
+  var t=m.totals,filter=m.range.from,tab=sh.tab,key=sh.drill;
+  var scopeName=scope.scope==='project'?m.rows[0].project.name:
+    (m.all?'รวม':sheetScopeLabels[scope.scope])+' '+m.rows.length+' โครงการ';
+  var h='<h3>แดชบอร์ดเจ้าของ</h3><div class="owner-desk"><div class="od-scope">'+esc(scopeName)+'</div>';
+  function metric(k,label,tone){
+    var value=k==='remaining'&&t.missing===m.rows.length?'—':fmt(t[k]/100,true);
+    return ownerDeskControl('ownerSee',k,'<span>'+(label||ownerDeskLabels[k])+'</span><b>'+value+'</b><i aria-hidden="true">›</i>',null,'od-metric '+(tone||''));
+  }
+  function back(){return ownerDeskControl('ownerBack','','‹ กลับ',null,'od-back');}
+  function group(title,body){return '<section class="od-box"><h4>'+title+'</h4>'+body+'</section>';}
+  function warning(){
+    return t.missing?'<p class="od-caution">ยอดเหลือรับเว้น '+t.missing+' โครงการที่ยังขาดมูลค่างานหรือฐาน VAT</p>':'';
+  }
+  function periodHeading(){return 'การเคลื่อนไหว · '+m.range.label;}
+  function rankRow(row){
+    var v=row.values,p=row.project,sort=sh.sort||'tied';
+    return ownerDeskControl('ownerJob',p.id,'<span>'+esc(p.name||p.id)+'</span><strong>'+fmt(v[sort]/100,true)+'</strong>'+
+      '<small>'+esc(projectHubStatusText(p))+' · '+(sort==='tied'?'ต้นทุน '+fmt(v.cost/100,true):'ทุนจม '+fmt(v.tied/100,true))+'</small>'+
+      '<small>จ่ายสะสม '+fmt(v.paid/100,true)+' · รับสะสม '+fmt(v.received/100,true)+'</small>'+
+      (filter?'<small>ช่วงที่เลือก · จ่าย '+fmt(v.periodPaid/100,true)+' · รับ '+fmt(v.periodReceived/100,true)+'</small>':''),null,'od-job');
+  }
+  function periodSummary(){
+    return group(periodHeading(),metric('periodReceived')+metric('periodPaid')+metric('periodCash',null,'od-emphasis')+
+      metric('periodCost')+metric('periodProfit')+metric('periodInstalments'))+
+      '<p>รับและจ่ายตามวันชำระจริง ต้นทุนตามวันที่ลงรายจ่าย รวมค้างจ่ายและเงินประกันที่ยังรอคืนตามสถานะปัจจุบัน</p>'+
+      (filter&&m.missingDates?'<p class="od-caution">ไม่รวมยอดที่ไม่มีวันที่ '+m.missingDates+' จุด เลือกทั้งหมดเพื่อตรวจ</p>':'');
+  }
+  function receipts(){
+    return group('ค่างวด · '+m.range.label,metric('periodInstalments')+metric('pending')+metric('late',null,t.late?'od-late':''))+
+      '<p>ยอดรับตามวันรับจริง ยอดค้างตามวันครบกำหนด นับวันเกินกำหนดถึงวันนี้ แยกมัดจำและเงินประกันคืนออก</p>'+
+      (m.unplaced?'<p class="od-caution">ไม่ระบุวันครบกำหนด '+m.unplaced+' รายการ · '+fmt(t.undated/100,true)+
+        (filter?' · เลือกทั้งหมดเพื่อตรวจ':' · รวมในยอดค้างแล้ว')+'</p>':'');
+  }
+  if(key){
+    var labels=ownerDeskLabels;
+    var amount=key==='remaining'&&t.missing===m.rows.length?'—':fmt(t[key]/100,true);
+    var isPeriod=key.indexOf('period')===0||key==='pending'||key==='late';
+    h+=back()+'<div class="od-total"><small>'+(isPeriod?m.range.label:'ยอดปัจจุบัน · ทุกวัน')+
+      '</small><b>'+(key==='cash'&&!m.all?'เงินสดสุทธิโครงการ':labels[key])+'</b><strong>'+amount+'</strong></div>';
+    if(key==='tied'){
+      h+='<p>จ่ายจริงหักเงินรับจริงทุกหมวด หากรับมากกว่าจ่ายให้ถือว่าทุนจมเป็นศูนย์</p>'+metric('paid')+metric('received');
+    }else if(key==='cash'){
+      h+=(m.all?'<p>ยอดยกมารวมบัญชีและเงินสด '+fmt(m.opening/100,true)+'</p>'+metric('outside'):'<p>เฉพาะงานที่เลือก ไม่รวมยอดยกมา</p>')+
+        metric('received')+metric('paid')+ownerRounding(t.cash,m.opening+t.outside+t.received-t.paid);
+    }else if(['net','forecast','periodProfit','periodCash'].includes(key)){
+      var pair={net:['received','cost'],forecast:['contract','cost'],periodProfit:['periodReceived','periodCost'],periodCash:['periodReceived','periodPaid']}[key];
+      h+=metric(pair[0])+'<p>หัก</p>'+metric(pair[1]);
+    }else if(key==='remaining'||key==='over'){
+      h+='<p>มูลค่างานหักมัดจำและค่างวดที่รับตามฐานสัญญา รวมส่วนหัก ณ ที่จ่ายและงานที่ยังไม่วางบิล แยกยอดรับเกินรายโครงการ</p>'+warning()+
+        ownerDeskPage(sh,m.rows,function(row){
+          var v=row.values;
+          return '<div class="od-static"><b>'+esc(row.project.name)+'</b><span>มูลค่างาน '+fmt(v.contract/100,true)+
+            (v.missing?' · ยังไม่ทราบฐานคำนวณ':' · ตัดชำระ '+fmt((v.contract-v.remaining+v.over)/100,true))+'</span><strong>'+
+            (v.missing?'—':fmt(v[key]/100,true))+'</strong></div>';
+        })+metric('contract')+metric('received');
+    }else{
+      var lines=ownerDeskLines(m,key);
+      var displayed=lines.reduce(function(n,line){return n+ownerLineSatang(line);},0);
+      h+=ownerRounding(t[key],displayed);
+      h+='<p>'+lines.length+' '+(key==='periodInstalments'||key==='received'||key==='paid'||key==='periodPaid'||key==='periodReceived'?'ครั้งที่ชำระ':'รายการ')+
+        ' · แตะรายการบัญชีเพื่อดูต้นทาง</p>'+ownerDeskPage(sh,lines,ownerDeskEntry);
+    }
+    return h+'</div>';
+  }
+  if(sh.focus)h+=back();
+  else h+='<div class="od-tabs">'+[['overview','ภาพรวม'],['dues','ค่างวด'],['rank','ทุนจม']].map(function(x){
+    return ownerDeskControl('ownerTab',x[0],x[1],tab===x[0]);
+  }).join('')+'</div>';
+  h+=ownerDeskFilter(sh);
+  if(sh.pick)return h+'</div>';
+  if(tab==='dues'&&!sh.focus){
+    h+=receipts()+'<h4>เรียงตามวันครบกำหนด</h4>'+ownerDeskPage(sh,ownerDeskLines(m,'pending'),ownerDeskEntry);
+  }else if(tab==='rank'&&!sh.focus){
+    h+='<div class="od-total"><small>ทุนจมปัจจุบัน · ทุกวัน</small><strong>'+fmt(t.tied/100,true)+'</strong></div>'+
+      '<p>ส่วนที่จ่ายจริงมากกว่ารับจริงทีละโครงการ ไม่หักกลบข้ามงาน แตะชื่อดูยอดพร้อมรายการต้นทาง</p>'+
+      '<div class="od-buttons">'+ownerDeskControl('ownerSort','tied','ทุนจมสูงสุด',sh.sort==='tied')+
+      ownerDeskControl('ownerSort','cost','ต้นทุนสูงสุด',sh.sort==='cost')+'</div>'+
+      (filter?'<p>รับจ่ายในช่วง '+m.range.label+' · อันดับใช้ยอดปัจจุบัน</p>':'')+
+      ownerDeskPage(sh,ownerRank(m,sh.sort),rankRow);
+  }else{
+    var snapshot=group('ยอดปัจจุบัน · ทุกวัน',metric('cash',m.all?'เงินสดและเงินฝาก':'เงินสดสุทธิงานที่เลือก','od-emphasis')+
+      metric('tied',null,'od-tied')+metric('payable')+metric('guarantee')+metric('contract')+metric('cost')+
+      metric('remaining')+(t.over?metric('over'):'')+metric('net')+metric('forecast'))+warning()+
+      '<p>'+(m.all?'เงินสดรวมยอดยกมาและรายการนอกโครงการ ยอดอื่นนับเฉพาะโครงการ':'ไม่รวมยอดยกมา')+
+      ' · กำไรสุทธิใช้เงินรับจริงหักต้นทุนรวม กำไรคาดการณ์ใช้มูลค่างานหักต้นทุนรวม</p>';
+    h+=filter?periodSummary()+snapshot:snapshot+periodSummary();
+    if(sh.focus)h+=receipts();
+  }
+  return h+'</div>';
+}
+function ownerDeskAllowed(sh){
+  if(S.role!=='owner')return false;
+  if(sh&&sh.fromTotals)return ['home','list'].includes(U.view)&&sh.fromTotals===U.view&&sh.scope===workTotalsScope();
+  return U.view==='home';
+}
+function ownerDeskAction(action,value){
+  var sh=U.sheet;
+  if(!ownerDeskAllowed(sh))return;
+  if(action==='ownerDesk'||action==='ownerGroup'){
+    if(sh)return;
+    var all=U.homePid==='__all',p=all?null:proj(U.homePid)||S.projects[0];
+    if(!all&&!p)return;
+    U.sheet={kind:'ownerDesk',scope:all?'all':'project',pid:p?p.id:'',tab:'overview',
+      range:ownerPeriod('all'),sort:'tied',page:0,history:[]};
+    if(action==='ownerGroup'){
+      var pair=String(value||'').split('|'),status=pair[0],metric=pair[1];
+      if(!['active','waiting','delivered','closed'].includes(status)||
+          !['contract','cost','tied','payable','instalments','pending','advance','remaining','over'].includes(metric)){
+        U.sheet=null;return;
+      }
+      if(all)U.sheet.scope=status;
+      if(metric==='tied')U.sheet.tab='rank';
+      else U.sheet.drill=metric==='instalments'?'periodInstalments':metric;
+    }
+    render();return;
+  }
+  if(!sh||sh.kind!=='ownerDesk')return;
+  var oldPage=sh.page;
+  if(action==='ownerPeriod'){
+    if(!['all','day','month','year','range'].includes(value))return;
+    sh.pick=value==='all'?'':value;
+    if(!sh.pick)sh.range=ownerPeriod('all');
+  }else if(action==='ownerCancel')sh.pick='';
+  else if(action==='ownerApply'){
+    var field=document.getElementById('odFrom'),end=document.getElementById('odTo');
+    var range=field&&ownerPeriod(sh.pick,field.value,end&&end.value);
+    if(!range){
+      var error=document.getElementById('odError');
+      if(error)error.textContent='ตรวจวันที่และปีอีกครั้ง วันเริ่มต้องไม่เกินวันสิ้นสุด';
+      return;
+    }
+    sh.range=range;sh.pick='';
+  }else if(action==='ownerTab'&&['overview','dues','rank'].includes(value)){
+    sh.tab=value;sh.pick='';
+  }else if(action==='ownerSort'&&['tied','cost'].includes(value))sh.sort=value;
+  else if(action==='ownerPage'&&['prev','next'].includes(value)){
+    sh.page=Math.max(0,sh.page+(value==='prev'?-1:1));render();return;
+  }else if(action==='ownerJob'&&sh.tab==='rank'&&forecastSelection(sh.scope,sh.pid).some(function(p){return p.id===value;})){
+    sh.focus=value;sh.rankPage=oldPage;
+  }else if(action==='ownerSee'&&Object.prototype.hasOwnProperty.call(ownerDeskLabels,value)){
+    if(value==='tied'&&!sh.focus&&sh.scope!=='project'){sh.tab='rank';sh.sort='tied';}
+    else{sh.history.push({key:sh.drill,page:oldPage});sh.drill=value;}
+  }else if(action==='ownerBack'){
+    var previous=sh.history.pop();
+    if(previous){sh.drill=previous.key;sh.page=previous.page;}
+    else{sh.drill='';sh.focus='';sh.page=sh.rankPage||0;}
+    render();return;
+  }else return;
+  sh.page=0;render();
 }
 function homeFinancialCards(r){
   return '<section class="project-finance-kpis ledger-snapshot" aria-label="สรุปการเงินโครงการ">'+
@@ -6564,11 +7132,20 @@ document.addEventListener('keydown',function(e){
 });
 
 
+// Safari can shorten both site addresses to the same visible suffix.
+function isLedgerStaging(){
+  return APP_BUILD.environment==='staging'||appDeploymentEnvironment()==='staging';
+}
+function ledgerBarBrand(title,profile){
+  if(isLedgerStaging())return '<div class="ledger-test-brand"><span>AREA Ledger</span><b>เว็บทดสอบ</b></div>';
+  if(profile)return '<div class="app-topbar-brand" aria-label="AREA Ledger"><span class="sr-only">AREA Ledger · '+esc(title)+'</span></div>';
+  return '<div class="app-topbar-brand" aria-label="AREA Ledger">AREA <strong>Ledger</strong><span class="sr-only"> · '+esc(title||'')+'</span></div>';
+}
 function appTopBar(title){
   var due=urgentCount();
   if(title==='โปรไฟล์บริษัท')return '<header class="app-social-topbar profile-overlay-topbar" aria-label="เมนูโปรไฟล์บริษัท">'+
     '<button class="app-menu-btn app-topbar-menu" data-act="appMenu" aria-label="เปิดเมนูหลัก" title="เมนูหลัก"><span></span><span></span><span></span></button>'+
-    '<div class="app-topbar-brand" aria-label="AREA Ledger"><span class="sr-only">AREA Ledger · '+esc(title)+'</span></div>'+
+    ledgerBarBrand(title,true)+
     '<div class="app-topbar-actions">'+
       '<button class="app-topbar-action" data-act="profileEdit" aria-label="แก้ไขโปรไฟล์บริษัท" title="แก้ไขโปรไฟล์"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.7 3.5 3.5"/></svg></button>'+
       '<button class="app-topbar-action" data-act="openList" aria-label="ค้นหารายการ" title="ค้นหารายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>'+
@@ -6576,7 +7153,7 @@ function appTopBar(title){
     '</div></header>';
   return '<header class="app-social-topbar" aria-label="แถบเมนูหลัก">'+
     '<button class="app-menu-btn app-topbar-menu" data-act="appMenu" aria-label="เปิดเมนูหลัก" title="เมนูหลัก"><span></span><span></span><span></span></button>'+
-    '<div class="app-topbar-brand" aria-label="AREA Ledger">AREA <strong>Ledger</strong><span class="sr-only"> · '+esc(title||'')+'</span></div>'+
+    ledgerBarBrand(title,false)+
     '<div class="app-topbar-actions">'+
       '<button class="app-topbar-action" data-act="newTx" aria-label="เพิ่มรายการ" title="เพิ่มรายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'+
       '<button class="app-topbar-action" data-act="openList" aria-label="ค้นหารายการ" title="ค้นหารายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>'+
@@ -6658,11 +7235,11 @@ function dashTabs(){
   h+='<button class="dash-add" data-act="dashManager" aria-label="เพิ่มแดชบอร์ด">＋<span>เพิ่มแดชบอร์ด</span></button></div>';
   return h;
 }
-function homeScope(active){
+function homeScope(active,entryCount){
   var pins=dashPids(),other=S.projects.filter(function(p){return !pins.includes(p.id);});
   var h='<section class="home-scope" aria-label="โครงการที่เลือก"><details class="scope-switch"><summary>'+
-    '<span class="scope-current"><small>'+(active?'โครงการที่เลือก':'ภาพรวม · '+S.projects.length+' โครงการ')+'</small>'+
-    '<b>'+esc(active?active.name:'รวมทุกโครงการ')+'</b></span><span class="scope-change">'+(active?'เปลี่ยน':'เลือกโครงการ')+'</span></summary>'+
+    '<span class="scope-current"><small>'+(active?'แสดง '+entryCount+' จาก '+S.tx.length+' รายการ':'ภาพรวม · '+S.projects.length+' โครงการ · '+entryCount+' รายการ')+'</small>'+
+    '<b>'+esc(active?active.name:'รายการทั้งบัญชี')+'</b></span><span class="scope-change">'+(active?'เปลี่ยน':'เลือกโครงการ')+'</span></summary>'+
     '<div class="scope-picker">'+dashTabs();
   if(other.length){
     h+='<label for="scopeOther">โครงการที่ไม่ได้ปักหมุด</label><select id="scopeOther" data-f="homePid" aria-label="เลือกโครงการ">'+
@@ -6724,9 +7301,50 @@ function cloudflarePartialRecoveryDetected(){
   if(S.ops&&S.ops.lastMigration&&S.ops.lastMigration.matched)return false;
   return !!(S.recoveryNote&&String(S.recoveryNote).indexOf('ท่าศาลา')>=0);
 }
-function cashOverview(received,spent){
-  return '<section class="ledger-cash" aria-label="กระแสเงินสดจากรายการ"><small>กระแสเงินสดสุทธิ · ไม่รวมยอดยกมา</small><strong>'+fmt(received-spent,true)+'</strong>'+
-    '<div class="ledger-pair"><span>รับแล้ว<b>'+fmt(received,true)+'</b></span><span>จ่ายแล้ว<b>'+fmt(spent,true)+'</b></span></div>'+
+// Use the same settlement values for the overview and backup comparison.
+// One attachment per transaction, even when a cloud reference and local bytes coexist.
+function cashRow(id,name){
+  return {id:id,name:name,tx:0,income:0,expense:0,received:0,paid:0,receivable:0,payable:0,boq:0,receipts:0,referencesOnly:0};
+}
+function projectCashRows(projects){
+  var rows=Object.create(null);
+  projects.forEach(function(p){rows[p.id]=cashRow(p.id,p.name||p.id);});
+  return rows;
+}
+function cashRowFor(rows,pid){
+  var id=pid||'';
+  if(!rows[id])rows[id]=cashRow(id,id?'ไม่พบโครงการในทะเบียน':'รายการไม่ผูกโครงการ');
+  return rows[id];
+}
+function addCashEntry(rows,t,paid,due){
+  var row=cashRowFor(rows,t.pid);
+  row.tx++;
+  if(t.type==='in'){row.income+=+t.amount||0;row.received+=paid;row.receivable+=due;}
+  else if(t.type==='out'){row.expense+=+t.amount||0;row.paid+=paid;row.payable+=due;}
+  if(t.photo||t.photoRef||t.photoHash){
+    row.receipts++;
+    if(!t.photo)row.referencesOnly++;
+  }
+}
+function projectCashBreakdown(rows){
+  if(!rows||S.role!=='owner')return '';
+  var ids=Object.keys(rows);
+  if(!ids.length)return '';
+  function metric(label,n){return '<span>'+label+'<b>'+fmt(n,true)+'</b></span>';}
+  return '<details class="balance-guide cash-breakdown"><summary>กระแสเงินสดแยกรายโครงการ</summary>'+
+    '<p>รับแล้ว − จ่ายแล้ว · ไม่รวมยอดยกมา</p><ul>'+ids.map(function(id){
+      var row=rows[id],netCash=row.received-row.paid;
+      return '<li><div class="cash-row-title"><strong>'+esc(row.name)+'</strong><small>'+row.tx+' รายการ</small></div>'+
+        '<div class="cash-row-net"><span>เงินสดสุทธิ</span><b class="'+(netCash<0?'cash-out':netCash>0?'cash-in':'cash-zero')+'">'+fmt(netCash,true)+'</b></div>'+
+        '<div class="cash-row-values">'+metric('รับแล้ว',row.received)+metric('จ่ายแล้ว',row.paid)+
+        metric('ค้างรับ',row.receivable)+metric('ค้างจ่าย',row.payable)+'</div></li>';
+    }).join('')+'</ul></details>';
+}
+function cashOverview(received,spent,scope){
+  var label=scope==='account'?'ทั้งบัญชี':scope==='project'?'โครงการนี้':'';
+  return '<section class="ledger-cash" aria-label="กระแสเงินสดจากรายการ"><small>กระแสเงินสดสุทธิ'+label+' · ไม่รวมยอดยกมา</small><strong>'+fmt(received-spent,true)+'</strong>'+
+    '<div class="ledger-pair"><span>'+(scope==='account'?'รับทั้งบัญชี':'รับแล้ว')+'<b>'+fmt(received,true)+'</b></span>'+
+    '<span>'+(scope==='account'?'จ่ายทั้งบัญชี':'จ่ายแล้ว')+'<b>'+fmt(spent,true)+'</b></span></div>'+
     '<div class="ledger-pair"><button data-act="cashEntry" data-v="in">'+ic('plus')+' รับเงิน</button><button data-act="cashEntry" data-v="out">'+ic('plus')+' จ่ายเงิน</button></div></section>';
 }
 function projectMarginLine(p,st){
@@ -6745,9 +7363,14 @@ function vHome(){
   if(S.role==='foreman')return vSiteWorkspace();
   var allMode=U.homePid==='__all',active=allMode?null:(proj(U.homePid)||S.projects[0]||null),pid=active?active.id:'',all=allMode?S.tx.slice():(pid?S.tx.filter(function(t){return t.pid===pid;}):S.tx.slice());
   var paidOut=[],inW=[],outW=[],rec=0,spent=0,outstandingIn=0,outstandingOut=0,inCount=0,outCount=0;
+  var dashProjects=allMode?S.projects:(active?[active]:[]);
+  var workReceipts=S.role==='owner'?workReceiptRows(dashProjects):null;
+  var cashRows=allMode?projectCashRows(S.projects):null;
   all.forEach(function(t){
     var paid=txPaidNet(t),due=txOutstandingNet(t);
+    if(cashRows)addCashEntry(cashRows,t,paid,due);
     if(t.type==='in'){
+      if(workReceipts)addWorkReceipt(workReceipts.get(t.pid),t,paid,due);
       inCount++;
       if(paid>0)rec+=paid;
       if(due>0){inW.push(t);outstandingIn+=due;}
@@ -6760,10 +7383,9 @@ function vHome(){
   var h='';
   var cfFresh=/\.workers\.dev$/i.test(location.hostname||'')&&!S.projects.length&&!S.tx.length&&!S.boq.length&&!(S.ui&&S.ui.cloudflareFreshDismissed);
   if(cfFresh)h+='<div class="card" style="border:2px solid var(--amber);margin:8px 0 14px"><b>เปิด AREA Ledger บน Cloudflare แล้ว</b><p class="muted" style="margin:6px 0 10px">ข้อมูล Safari ของเว็บเดิมจะไม่ข้ามโดเมนอัตโนมัติ ถ้ามีข้อมูลเดิมให้กู้คืนไฟล์สำรอง .json ก่อนเริ่มบันทึกรายการใหม่</p><div class="stack"><button class="btn pri" data-act="restoreOpen">กู้คืนไฟล์สำรอง</button><button class="btn" data-act="cloudflareFreshDismiss">เริ่มใช้งานใหม่บน Cloudflare</button></div></div>';
-  h+=homeScope(active);
+  h+=workTotalsPanel()+homeScope(active,all.length);
   h+=homeUrgentAlert(allMode,active,all);
-  h+=cashOverview(rec,spent);
-  var dashProjects=allMode?S.projects:(active?[active]:[]);
+  h+=cashOverview(rec,spent,active?'project':'account');
   var dashGuaranteeSummary=portfolioGuaranteeSummary(dashProjects),dashGuarantee=dashGuaranteeSummary.amount;
   var guaranteeNav='data-act="projectGuarantees" data-v="guarantees" data-id="'+esc(active?active.id:'')+'"';
   var guaranteeAlert=dashGuaranteeSummary.ready?'ถึงกำหนด '+dashGuaranteeSummary.ready+' รายการ':
@@ -6780,7 +7402,7 @@ function vHome(){
     balanceRow('data-act="homePending" data-v="out"','ค้างจ่าย',fmt(outstandingOut,true),outW.length+' รายการ','payable',true)+
     balanceRow('class="ledger-ar" data-act="homePending" data-v="in"','ค้างรับ',fmt(outstandingIn,true),inW.length+' รายการ','receivable')+
     balanceRow('class="home-guarantee-receivable" '+guaranteeNav,'เงินประกันค้างรับ',fmt(dashGuarantee,true),guaranteeAlert,'security')+
-    '</div><details class="balance-guide"><summary>ยอดแต่ละช่องคิดอย่างไร</summary>'+
+    '</div>'+projectCashBreakdown(cashRows)+'<details class="balance-guide"><summary>ยอดแต่ละช่องคิดอย่างไร</summary>'+
     '<p>รายจ่ายรวมเท่ากับยอดจ่ายแล้วบวกค้างจ่าย บิลที่จ่ายบางส่วนจะแยกเงินที่จ่ายจริงกับยอดที่เหลือ</p>'+
     '<p>ค้างรับนับเฉพาะรายการที่บันทึกไว้ ยังไม่รวมงานที่ไม่ได้ลงรายการรับเงิน</p>'+
     '<p>เงินประกันนับรวมในต้นทุนจนกว่าจะได้รับคืน ส่วนที่ลงรายจ่ายแล้วไม่บวกซ้ำ กำหนดรับคืนอิงทะเบียนหรือวันส่งมอบบวก 2 ปี</p></details></section>';
@@ -6788,10 +7410,11 @@ function vHome(){
   var execProjects=dashProjects.filter(function(p){return (p.status||'active')!=='closed';}),execDismissed=(S.ui&&S.ui.executiveDismissed)||{},execRisk=execProjects.map(function(p){var c=contractControl(p.id);return{p:p,c:c,q:contractActionQueue(p.id)};}).filter(function(x){return x.c.days!==null&&x.c.days<=30&&!execDismissed[x.p.id];}).sort(function(a,b){var w={critical:4,urgent:3,watch:2,normal:1};return w[b.c.risk]-w[a.c.risk];});if(execRisk.length)h+='<div class="executive-control"><div class="cc-head"><div><b>โครงการใกล้ครบกำหนด</b></div><span>'+execRisk.length+' โครงการ</span></div><div class="executive-list">'+execRisk.slice(0,6).map(function(x){return '<div class="executive-row-wrap '+x.c.risk+'"><button data-act="openProj" data-id="'+x.p.id+'" class="executive-row-main"><span><b>'+esc(x.p.name)+'</b><small>'+esc(({normal:'ปกติ',watch:'เฝ้าระวัง',urgent:'เร่งดำเนินการ',critical:'วิกฤต'})[x.c.risk])+(x.q.length?' · งานค้าง '+x.q.length:'')+'</small></span><em>'+(x.c.days>=0?x.c.days+' วัน':'เกิน '+Math.abs(x.c.days)+' วัน')+'</em></button><button class="executive-dismiss" data-act="execDismiss" data-id="'+x.p.id+'" aria-label="ปิดการแจ้งเตือนโครงการนี้">×</button></div>';}).join('')+'</div></div>';
   var dashRows=dashProjects.map(function(p){
     var st=stats(p.id),pc=projectCostWithGuarantees(p.id,st),v=approvedContractValue(p.id,p);
-    return {project:p,costs:pc,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
+    return {project:p,costs:pc,paid:st.paidOut,payable:st.payPend,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
   });
   var summary=totalProfitFigures(dashRows.map(function(row){return row.current;})),jobValue=summary.contract,actualCost=summary.cost;
-  h+='<h2 class="home-section-title">ผลการเงินโครงการ</h2>'+homeFinancialCards(summary)+insightButton(dashRows);
+  h+='<h2 class="home-section-title">ผลการเงินโครงการ</h2>'+homeFinancialCards(summary)+
+    workStatusPanel(dashRows,workReceipts,allMode)+insightButton(dashRows);
   var profitRows=allMode?dashRows.filter(function(row){
     return !U.marginScope||U.marginScope==='all'||U.marginScope===(row.project.status||'active');
   }):[];
@@ -6893,7 +7516,7 @@ function listApplyQuickSearch(query){
   var root=document.querySelector('.master-list.list-mobile-focus');
   if(!root||U.view!=='list')return 0;
   var next=document.createElement('template');
-  next.innerHTML=vList();
+  next.innerHTML=vList(true);
   ['.list-command-summary','.audit-fold','.list-results'].forEach(function(selector){
     var old=root.querySelector(selector),fresh=next.content.querySelector(selector);
     if(!old||!fresh)return;
@@ -6910,7 +7533,7 @@ function listApplyQuickSearch(query){
   if(clear)clear.style.display=U.filter.q?'':'none';
   saveNavSession();return count;
 }
-function vList(){
+function vList(resultsOnly){
   U.filter=U.filter||{};
   if(!U.filter.type)U.filter.type='all';
   if(U.filter.pid===undefined)U.filter.pid='';
@@ -6931,8 +7554,9 @@ function vList(){
   auditPool.forEach(function(t){if(t.type!=='out')return;var g=txAuditGroup(t),v=listValue(t,fs);audit[g]+=v;audit[g+'Count']++;if(txNeedsCategoryReview(t))audit.review++;});
   var activeAdvanced=(F.pid?1:0)+(F.cat?1:0)+(F.sub?1:0),anyFilter=(F.type!=='all'||fs!=='all'||F.pid||F.cat||F.sub||F.q||F.auditCat),showSearch=base.length>=8||!!F.q;
   var h='<section class="master-list list-mobile-focus">';if(!foreman&&S.tx.some(function(t){return expenseReviewIssues(t).length;}))h+='<button class="btn" data-act="ocrReviewQueue">มีข้อมูลจากรูปที่ควรตรวจสอบ</button>';
+  if(!resultsOnly)h+=workTotalsPanel();
   var paymentsMode=fs==='payments',amountLabel=pendingMode?'คงค้าง':paymentsMode?'จริง':'ตามบิล';
-  h+='<div class="list-command-summary"><span><small>รายการ</small><b id="listCount">'+visible.length+'</b></span>'+
+  h+='<div class="list-command-summary"><span><small>รายการตามตัวกรอง</small><b id="listCount">'+visible.length+'</b></span>'+
     (foreman?'':'<span><small>ยอดรับ'+amountLabel+'</small><b id="listInTotal" class="in">'+fmt(i,true)+'</b></span>')+
     '<span><small>ยอดจ่าย'+amountLabel+'</small><b id="listOutTotal" class="out">'+fmt(o,true)+'</b></span></div>';
   if(!foreman)h+='<div class="list-type-tabs">'+[['all','ทั้งหมด'],['in','รายรับ'],['out','รายจ่าย']].map(function(x){return '<button class="'+(F.type===x[0]?'on':'')+'" data-act="ftype" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div>';
@@ -8837,13 +9461,16 @@ async function portableCloudOriginal(row){
   }catch(_){}
   return '';
 }
+function ledgerBackupName(kind){
+  return 'AREA-Ledger-'+kind+'-'+(isLedgerStaging()?'STAGING-':'')+today()+'.json';
+}
 async function primaryPreviousDownload(){
   if(S.role!=='owner'||!primaryActive||!primaryHead.previous||U.primaryWriteBusy)return;
   try{
     var previous=await primaryStore.readSnapshot(primaryHead.previous);
     var payload=await backupPortableJson(previous.state);
     if(S.role!=='owner')return;
-    if(await saveFile('AREA-Ledger-previous-'+today()+'.json',new Blob([payload],{type:'application/json'})))toast(payload.includes('"separateHandoverFiles":')?'สำเนาก่อนหน้าแยกไฟล์ส่งมอบ ต้องเก็บต้นฉบับไว้ด้วย':'ดาวน์โหลดสำเนาก่อนหน้าแล้ว ข้อมูลปัจจุบันคงเดิม');
+    if(await saveFile(ledgerBackupName('previous'),new Blob([payload],{type:'application/json'})))toast(payload.includes('"separateHandoverFiles":')?'สำเนาก่อนหน้าแยกไฟล์ส่งมอบ ต้องเก็บต้นฉบับไว้ด้วย':'ดาวน์โหลดสำเนาก่อนหน้าแล้ว ข้อมูลปัจจุบันคงเดิม');
   }catch(_){toast('ตรวจสอบสำเนาหรือรูปไม่ครบ จึงหยุดดาวน์โหลด');}
 }
 // Keep binary data out of the ledger, including during restore. De-duplicate by
@@ -9093,13 +9720,13 @@ async function backupPortableAction(mode){
     var payload=await backupPortableJson();
     if(S.role!=='owner'||S!==source)throw Error('BACKUP_STATE_CHANGED');
     if(payload.includes('"separateHandoverFiles":')){
-      var saved=mode==='download'&&await saveFile('AREA-Ledger-separate-'+today()+'.json',new Blob([payload],{type:'application/json'}));
+      var saved=mode==='download'&&await saveFile(ledgerBackupName('separate'),new Blob([payload],{type:'application/json'}));
       backupPortableUi(true,(saved?'ส่ง JSON ให้บันทึกแล้ว · ':'กรุณาใช้ปุ่มดาวน์โหลด · ')+'สำเนาแยกหลักฐานส่งมอบเพราะไฟล์ใหญ่หรือไม่พบต้นฉบับ ต้องเก็บไฟล์จากแต่ละโครงการและเลือกตรวจพร้อม JSON ก่อนย้ายเครื่อง','warning');
       return false;
     }
     if(mode==='download'){
       var fileBlob=new Blob([payload],{type:'application/json'});
-      var ok=await saveFile('AREA-Ledger-backup-'+today()+'.json',fileBlob);
+      var ok=await saveFile(ledgerBackupName('backup'),fileBlob);
       if(!ok)backupPortableUi(true,'ยังไม่ได้บันทึกไฟล์สำรอง · กดดาวน์โหลดเพื่อลองใหม่','warning');
       if(!ok)return false;
       if(fileBlob.size>portableFileLimit){
@@ -9230,11 +9857,21 @@ function restoreParse(text){
   }catch(_){return {ok:false,error:'BACKUP_MIGRATION'};}
 }
 function restoreProjectSummary(state){
-  var rows=Object.create(null),files=new Set();
-  (state.projects||[]).forEach(function(p){rows[p.id]={id:p.id,name:p.name||p.id,tx:0,income:0,expense:0,received:0,paid:0,receivable:0,payable:0};});
-  (state.tx||[]).forEach(function(t){var id=t.pid||'__unassigned',r=rows[id]||(rows[id]={id:id,name:'รายการไม่ผูกโครงการ',tx:0,income:0,expense:0,received:0,paid:0,receivable:0,payable:0});r.tx++;if(t.type==='in'){r.income+=+t.amount||0;r.received+=txPaidNet(t);r.receivable+=txOutstandingNet(t);}else{r.expense+=+t.amount||0;r.paid+=txPaidNet(t);r.payable+=txOutstandingNet(t);}if(t.photo)files.add('data:'+expensePhotoFingerprint(t.photo));if(t.photoRef)files.add('ref:'+t.photoRef);});
-  var totals={tx:0,income:0,expense:0,received:0,paid:0,receivable:0,payable:0};Object.keys(rows).forEach(function(id){Object.keys(totals).forEach(function(k){totals[k]+=rows[id][k];});});
-  return {projects:rows,totals:totals,receiptReferences:files.size};
+  var rows=projectCashRows(state.projects||[]),totals={tx:0,income:0,expense:0,received:0,paid:0,receivable:0,payable:0,boq:0,receipts:0,referencesOnly:0};
+  (state.tx||[]).forEach(function(t){addCashEntry(rows,t,txPaidNet(t),txOutstandingNet(t));});
+  (state.boq||[]).forEach(function(item){cashRowFor(rows,item.pid).boq++;});
+  Object.keys(rows).forEach(function(id){
+    Object.keys(totals).forEach(function(k){totals[k]+=rows[id][k];});
+  });
+  return {projects:rows,totals:totals,receiptReferences:totals.receipts};
+}
+function sameLedgerRecord(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  var keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(function(k){
+    return Object.prototype.hasOwnProperty.call(b,k)&&sameLedgerRecord(a[k],b[k]);
+  });
 }
 // Read-only comparison. Match by stable transaction ID across the whole ledger,
 // including organization expenses and all projects, even when the list is filtered.
@@ -9247,14 +9884,6 @@ function restoreEntryDiff(local,incoming){
     });
     return map;
   }
-  function same(a,b){
-    if(a===b)return true;
-    if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
-    var keys=Object.keys(a);
-    return keys.length===Object.keys(b).length&&keys.every(function(k){
-      return Object.prototype.hasOwnProperty.call(b,k)&&same(a[k],b[k]);
-    });
-  }
   function changed(a,b){
     var defaults={boqId:'',sub:'',payments:[]};
     // A portable export rehydrates verified receipt bytes. Do not flag the same
@@ -9265,7 +9894,7 @@ function restoreEntryDiff(local,incoming){
     fields.forEach(function(k){
       if(k==='photo'&&expanded)return;
       var fallback=Object.prototype.hasOwnProperty.call(defaults,k)?defaults[k]:undefined;
-      if(same(a[k]===undefined?fallback:a[k],b[k]===undefined?fallback:b[k]))return;
+      if(sameLedgerRecord(a[k]===undefined?fallback:a[k],b[k]===undefined?fallback:b[k]))return;
       var label=k==='pid'?'โครงการ':k==='date'?'วันที่':k==='type'?'ประเภท':
         ['amount','vat','wht','whtRate'].includes(k)?'ยอดเงินหรือภาษี':
         ['paid','paidDate','payments','pay','due'].includes(k)?'การชำระเงิน':
@@ -9291,26 +9920,54 @@ function restoreEntryDiff(local,incoming){
 function restoreDiffLabel(kind){
   return {missing:'มีเฉพาะในเครื่อง',changed:'ข้อมูลต่างกัน',added:'มีเฉพาะในไฟล์'}[kind];
 }
-function restoreDiffWarning(diff){
-  if(!diff.missing&&!diff.changed)return '';
+function restoreDiffWarning(diff,local,incoming){
   var text=[];
   if(diff.missing)text.push(diff.missing+' รายการในเครื่องจะหายไป');
   if(diff.changed)text.push(diff.changed+' รายการจะเปลี่ยน');
-  return 'หากยืนยันแทนที่ '+text.join(' และ ')+' ควรสำรองข้อมูลในเครื่องก่อน';
+  if(local&&incoming){
+    var projectIds=new Set((incoming.projects||[]).map(function(p){return p.id;}));
+    var lost=(local.projects||[]).filter(function(p){return !projectIds.has(p.id);}).length;
+    if(lost)text.push('โครงการในเครื่องจะหายไป '+lost+' โครงการ');
+    var items=new Map((incoming.boq||[]).map(function(item){return [item.id,item];}));
+    var missing=0,changed=0;
+    (local.boq||[]).forEach(function(item){
+      var next=items.get(item.id);
+      if(!next)missing++;
+      else if(!sameLedgerRecord(item,next))changed++;
+    });
+    if(missing)text.push('BOQ จะหายไป '+missing+' รายการ');
+    if(changed)text.push('BOQ จะเปลี่ยน '+changed+' รายการ');
+  }
+  return text.length?'หากยืนยันแทนที่ '+text.join(' · ')+' ควรสำรองข้อมูลในเครื่องก่อน':'';
+}
+// Source metadata is advisory only. Never infer account ownership from it.
+function restoreReviewWarning(diff,parsed){
+  var source=parsed.meta&&parsed.meta.sourceOrigin;
+  var notices=[];
+  if(isLedgerStaging()){
+    notices.push('ปลายทางเป็นเว็บทดสอบ ใช้ไฟล์จำลองเท่านั้น ห้ามนำบัญชีจริงเข้ามา');
+  }else if(source===aiGatewayStagingBase()){
+    notices.push('ไฟล์ระบุว่ามาจากเว็บทดสอบ การกู้คืนจะแทนที่บัญชีในเครื่องทั้งหมด');
+  }else if(source&&source!==location.origin){
+    notices.push('ไฟล์มาจากคนละเว็บไซต์ ตรวจสอบต้นทางก่อนแทนที่ข้อมูล');
+  }
+  var diffWarning=restoreDiffWarning(diff,S,parsed.state);
+  if(diffWarning)notices.push(diffWarning);
+  return notices.join(' · ');
 }
 function restoreDiffHtml(parsed){
   var diff;
   try{diff=restoreEntryDiff(S,parsed.state);}
   catch(_){return '<p class="restore-risk" role="alert">พบรหัสรายการซ้ำหรือไม่ครบ ตรวจเทียบไม่ได้ กรุณาตรวจข้อมูลก่อนกู้คืน</p>';}
-  var warning=restoreDiffWarning(diff);
+  var warning=restoreReviewWarning(diff,parsed);
   var h='<section class="restore-diff" aria-label="ผลตรวจรายการรับจ่าย"><h4>ตรวจรายการรับจ่ายทุกโครงการ</h4>'+
     '<p>เทียบตามรหัสรายการ รวมค่าใช้จ่ายองค์กรและการชำระบางส่วน</p>';
   function brief(t){
     return (t.date?dmyFull(t.date)+' · ':'')+(t.type==='in'?'รับ ':'จ่าย ')+fmt(+t.amount||0,true)+' · คงค้าง '+fmt(txOutstandingNet(t),true);
   }
-  if(!diff.rows.length)return h+'<p class="restore-same">รายการรับจ่ายตรงกัน '+S.tx.length+' รายการ</p></section>';
   if(warning)h+='<p class="restore-risk" role="alert">'+esc(warning)+'</p>'+
     (S.role==='owner'?'<button type="button" class="btn" data-act="backup">ไปสำรองบัญชีในเครื่อง</button>':'');
+  if(!diff.rows.length)return h+'<p class="restore-same">รายการรับจ่ายตรงกัน '+S.tx.length+' รายการ</p></section>';
   h+='<div class="restore-counts">'+['missing','changed','added'].map(function(k){
     return '<span><b>'+diff[k]+'</b>'+restoreDiffLabel(k)+'</span>';
   }).join('')+'</div>';
@@ -9364,8 +10021,24 @@ function restoreComparisonHtml(){
   var local=restoreProjectSummary(S),incoming=restoreProjectSummary(parsed.state),ids=Array.from(new Set(Object.keys(local.projects).concat(Object.keys(incoming.projects)))),labels={tx:'จำนวนรายการ',income:'รายรับรวม',expense:'รายจ่ายรวม',received:'รับชำระแล้ว (สุทธิ)',paid:'จ่ายแล้ว (สุทธิ)',receivable:'ค้างรับ (สุทธิ)',payable:'ค้างจ่าย (สุทธิ)'};
   var h=restoreDiffHtml(parsed)+'<section class="restore-comparison" aria-label="ตรวจเทียบข้อมูลก่อนกู้คืน"><h4>ข้อมูลในเครื่อง → ข้อมูลในไฟล์</h4><p>ยอดรายรับ/รายจ่ายรวมเป็นยอดตามรายการ รวม VAT ถ้ามี · ยังไม่ได้เปลี่ยนข้อมูล</p><dl>';
   Object.keys(labels).forEach(function(k){h+='<div><dt>'+labels[k]+'</dt><dd>'+esc(k==='tx'?String(local.totals[k]):fmt(local.totals[k],true))+' → '+esc(k==='tx'?String(incoming.totals[k]):fmt(incoming.totals[k],true))+'</dd></div>';});
-  h+='</dl><p>โครงการ '+(S.projects||[]).length+' → '+(parsed.state.projects||[]).length+' · รูปใบเสร็จ/รหัสอ้างอิง '+local.receiptReferences+' → '+incoming.receiptReferences+'</p><details><summary>ตรวจแยกรายโครงการ ('+ids.length+')</summary><ul>';
-  ids.forEach(function(id){var a=local.projects[id],b=incoming.projects[id],status=!b?'ไม่อยู่ในไฟล์ · จะถูกแทนที่':!a?'เพิ่มจากไฟล์':'แทนที่ด้วยข้อมูลในไฟล์';h+='<li><b>'+esc(b&&b.name||a.name)+'</b><small>'+status+'</small><span>รายการ '+(a?a.tx:0)+' → '+(b?b.tx:0)+'</span><span>รายจ่าย '+fmt(a?a.expense:0,true)+' → '+fmt(b?b.expense:0,true)+'</span><span>ค้างจ่าย '+fmt(a?a.payable:0,true)+' → '+fmt(b?b.payable:0,true)+'</span></li>';});
+  h+='</dl><p>โครงการ '+S.projects.length+' → '+parsed.state.projects.length+
+    ' · BOQ '+local.totals.boq+' → '+incoming.totals.boq+
+    '<br>รายการที่แนบรูปหรืออ้างอิงรูป '+local.totals.receipts+' → '+incoming.totals.receipts+
+    '<br>มีเฉพาะรหัสรูป '+local.totals.referencesOnly+' → '+incoming.totals.referencesOnly+'</p>'+
+    '<details class="project-compare"><summary>ตรวจแยกรายโครงการ ('+ids.length+')</summary><ul>';
+  var fields={tx:'รายการ',received:'รับแล้ว',paid:'จ่ายแล้ว',receivable:'ค้างรับ',payable:'ค้างจ่าย',expense:'รายจ่ายรวม',boq:'BOQ',receipts:'รายการที่แนบหรืออ้างอิงรูป'};
+  ids.forEach(function(id){
+    var a=local.projects[id],b=incoming.projects[id];
+    h+='<li><b>'+esc(b&&b.name||a.name)+'</b>'+
+      (!b?'<small>ไม่อยู่ในไฟล์ · จะถูกแทนที่</small>':!a?'<small>เพิ่มจากไฟล์</small>':'')+'<dl>';
+    Object.keys(fields).forEach(function(k){
+      var count=k==='tx'||k==='boq'||k==='receipts';
+      function display(row){return !row?'—':count?String(row[k]):fmt(row[k],true);}
+      var from=display(a),to=display(b);
+      h+='<div'+(from!==to?' class="amount-changed"':'')+'><dt>'+fields[k]+'</dt><dd>'+from+' → '+to+'</dd></div>';
+    });
+    h+='</dl></li>';
+  });
   return h+'</ul></details>'+(parsed.separateHandoverFiles?separateEvidencePicker():evidenceCount(parsed.state)?'<p>หลักฐานส่งมอบ '+evidenceCount(parsed.state)+' รายการ · จะตรวจต้นฉบับก่อนแทนที่ข้อมูล</p>':'')+'<p>สร้างไฟล์: '+esc(parsed.meta.exportedAt?workspaceTime(parsed.meta.exportedAt):'ไฟล์เก่าไม่ระบุเวลา')+'<br>รูปที่เป็นรหัสคลาวด์ต้องใช้รหัสกู้คืนชุดเดิม · หน้านี้ตรวจเฉพาะข้อมูลอ้างอิง ยังไม่ได้ตรวจว่าเปิดรูปได้</p></section>';
 }
 function restoreFingerprint(parsed){if(!parsed||!parsed.state)return '';return String(parsed.meta&&parsed.meta.stateChecksum||backupStateChecksum(parsed.state));}
@@ -10175,6 +10848,8 @@ function sheetHtml(){
     else{var activityCount=Array.isArray(S.auditLog)?S.auditLog.length:0;b='<h3>ประวัติการเปลี่ยนแปลง</h3><p class="muted">'+activityCount+' รายการ · แสดงล่าสุดไม่เกิน 100 รายการ</p><div class="workspace-audit-boundary">แสดงเฉพาะรายการที่ระบบบันทึกไว้ ข้อมูลบางประเภทหรือรายการเก่าอาจไม่มีประวัติ · ขณะนี้ยังไม่แยกผู้แก้ไขรายบุคคล</div>'+workspaceAuditListHtml(100)+'<button class="btn" data-act="closeSheet">ปิด</button>'; }
   }else if(sh.kind==='accountingAudit'){
     b='<h3>ประวัติการเปลี่ยนแปลง</h3><p class="muted">รายการที่ระบบบันทึกไว้ · ไม่แสดงผู้แก้ไขรายบุคคล</p>'+workspaceAuditListHtml(100)+'<button class="btn" data-act="accountingOpen">กลับ</button>';
+  }else if(sh.kind==='ownerDesk'){
+    b=ownerDeskSheet(sh);
   }else if(sh.kind==='profitInsights'){
     b=profitInsightSheet(sh);
   }else if(sh.kind==='accountingProjectCost'){
@@ -10330,7 +11005,9 @@ function sheetHtml(){
       '<section class="backup-section"><h4>3. กู้คืนข้อมูล</h4><p>เลือกไฟล์ .json ที่เคยดาวน์โหลด ระบบจะให้ตรวจข้อมูลและยืนยันก่อนแทนที่ข้อมูลในเครื่องนี้</p><button class="btn" data-act="restoreOpen">เลือกไฟล์เพื่อกู้คืน</button></section><button class="btn" data-act="closeSheet">ปิด</button>';
   }else if(sh.kind==='restore'){
     var confirmingRestore=U.confirm==='restore'||String(U.confirm||'').indexOf('restore-repeat:')===0;
-    b='<h3>กู้คืนจากไฟล์สำรอง</h3><p class="muted">เลือกไฟล์ .json ที่เคยสำรองไว้ ระบบจะตรวจข้อมูลก่อนให้ยืนยันแทนที่ข้อมูลในเครื่องนี้</p><section class="backup-section"><h4>เลือกข้อมูลที่จะกู้คืน</h4><label class="btn pri" for="restoreFile">เลือกไฟล์สำรอง .json</label><input id="restoreFile" type="file" accept=".json,application/json"><div id="restoreFileStatus" class="muted" role="status" style="margin-top:8px">'+esc(U.restoreInfo||'ยังไม่ได้เลือกไฟล์')+'</div><details><summary>ใช้ข้อมูลที่คัดลอกไว้แทนไฟล์</summary><label for="rsbox">วางข้อมูลสำรองทั้งหมด</label><textarea class="csv" id="rsbox" placeholder="วางข้อมูลสำรองที่คัดลอกไว้ที่นี่">'+esc(U.rsFromFile?'':U.rsText||'')+'</textarea></details></section><details class="backup-section"><summary>ตรวจการย้ายข้อมูลเพิ่มเติม</summary><div class="stack"><button class="btn" data-act="migrationDrillCheck">ตรวจความพร้อมก่อนย้ายข้อมูล</button><button class="btn" data-act="migrationCertificateOpen">ดูผลตรวจการย้ายข้อมูล</button></div></details><div id="restoreResults">'+restoreComparisonHtml()+'</div><div class="stack"><button class="btn" data-act="restorePreview">ตรวจเทียบข้อมูลก่อนกู้คืน</button><button class="btn pri'+(confirmingRestore?' dng sure':'')+'" data-act="doRestore"'+(U.restoreReading?' disabled':'')+'>'+(confirmingRestore?'แตะอีกครั้งเพื่อยืนยันแทนที่ข้อมูลเดิม':'ตรวจและกู้คืนข้อมูล')+'</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div><p class="muted">เว็บที่จะรับข้อมูล: '+esc(location.origin)+'</p>';
+    b='<h3>กู้คืนจากไฟล์สำรอง</h3>'+
+      (isLedgerStaging()?'<p class="ledger-test-note">เว็บทดสอบ · เลือกเฉพาะไฟล์จำลอง ห้ามนำบัญชีจริงเข้าเว็บนี้</p>':'')+
+      '<p class="muted">เลือกไฟล์ .json ที่เคยสำรองไว้ ระบบจะตรวจข้อมูลก่อนให้ยืนยันแทนที่ข้อมูลในเครื่องนี้</p><section class="backup-section"><h4>เลือกข้อมูลที่จะกู้คืน</h4><label class="btn pri" for="restoreFile">เลือกไฟล์สำรอง .json</label><input id="restoreFile" type="file" accept=".json,application/json"><div id="restoreFileStatus" class="muted" role="status" style="margin-top:8px">'+esc(U.restoreInfo||'ยังไม่ได้เลือกไฟล์')+'</div><details><summary>ใช้ข้อมูลที่คัดลอกไว้แทนไฟล์</summary><label for="rsbox">วางข้อมูลสำรองทั้งหมด</label><textarea class="csv" id="rsbox" placeholder="วางข้อมูลสำรองที่คัดลอกไว้ที่นี่">'+esc(U.rsFromFile?'':U.rsText||'')+'</textarea></details></section><details class="backup-section"><summary>ตรวจการย้ายข้อมูลเพิ่มเติม</summary><div class="stack"><button class="btn" data-act="migrationDrillCheck">ตรวจความพร้อมก่อนย้ายข้อมูล</button><button class="btn" data-act="migrationCertificateOpen">ดูผลตรวจการย้ายข้อมูล</button></div></details><div id="restoreResults">'+restoreComparisonHtml()+'</div><div class="stack"><button class="btn" data-act="restorePreview">ตรวจเทียบข้อมูลก่อนกู้คืน</button><button class="btn pri'+(confirmingRestore?' dng sure':'')+'" data-act="doRestore"'+(U.restoreReading?' disabled':'')+'>'+(confirmingRestore?'แตะอีกครั้งเพื่อยืนยันแทนที่ข้อมูลเดิม':'ตรวจและกู้คืนข้อมูล')+'</button><button class="btn" data-act="closeSheet">ยกเลิก</button></div><p class="muted">เว็บที่จะรับข้อมูล: '+esc(location.origin)+'</p>';
   }else if(sh.kind==='migrationCertificate'){
     var mc=migrationAcceptanceCertificate();b='<h3>Migration Acceptance Certificate</h3><p class="muted">หลักฐานตรวจการย้ายข้อมูลจาก backup → origin ปัจจุบัน</p><div class="acct-grid"><div><small>สถานะ</small><b class="'+(mc.ok?'in':'out')+'">'+(mc.ok?'PASS':'CHECK')+'</b></div><div><small>Source revision</small><b>'+mc.sourceRevision+'</b></div><div><small>Target revision</small><b>'+mc.dataRevision+'</b></div><div><small>Digest</small><b>'+(mc.ok?'MATCH':'CHECK')+'</b></div></div><div class="sec"><div class="kv"><span>Source</span><small>'+esc(mc.sourceOrigin||'-')+'</small></div><div class="kv"><span>Target</span><small>'+esc(mc.targetOrigin||'-')+'</small></div><div class="kv"><span>Projects / Tx / BOQ</span><span>'+mc.counts.projects+' / '+mc.counts.tx+' / '+mc.counts.boq+'</span></div><div class="kv"><span>Quote / Bill / Receipt</span><span>'+mc.counts.quotes+' / '+mc.counts.bills+' / '+mc.counts.receipts+'</span></div><div class="kv"><span>Guarantees / Journals / Periods</span><span>'+mc.counts.guarantees+' / '+mc.counts.journals+' / '+mc.counts.periods+'</span></div></div><button class="btn" data-act="restoreOpen">กลับหน้ากู้คืน</button>';
   }else if(sh.kind==='googleWorkspace'){
@@ -10812,6 +11489,11 @@ function directAction(el){return storageRun((function*(){
   if(!accountingActionAllowed(a))return true;
   if(a==='primaryPrevious'){yield primaryPreviousDownload();return true;}
   if(a==='primaryEnable'){if(S.role==='owner'&&(yield primaryEnable())){render();toast('ย้ายข้อมูลและตรวจสอบเรียบร้อยแล้ว');}return true;}
+  if(a==='workToggle'||a==='workAmount'){workTotalsAction(a,v,el);return true;}
+  if(a==='ownerDesk'||a==='ownerGroup'||a==='ownerPeriod'||a==='ownerCancel'||a==='ownerApply'||a==='ownerTab'||
+     a==='ownerSort'||a==='ownerPage'||a==='ownerJob'||a==='ownerSee'||a==='ownerBack'){
+    ownerDeskAction(a,v);return true;
+  }
   if(a==='profitInsights'){
     if(S.role!=='owner'||U.view!=='home'||U.sheet)return true;
     var scope=U.homePid==='__all'?'all':'project',selected=scope==='project'?(proj(U.homePid)||S.projects[0]):null;
@@ -11371,7 +12053,7 @@ document.addEventListener('click',function(e){return storageRun((function*(){
       U.confirm=null;U.restoreInfo='พบปัญหาในไฟล์ '+health.issues+' จุด กรุณาตรวจสอบก่อนกู้คืน ข้อมูลเดิมยังอยู่';
       render();return;
     }
-    var restoreToken=restoreApprovalKey(parsed),warning=restoreDiffWarning(diff);
+    var restoreToken=restoreApprovalKey(parsed),warning=restoreReviewWarning(diff,parsed);
     if(health.legacy)warning+=(warning?' · ':'')+'พบการชำระแบบเก่า '+health.legacy+' ครั้งที่ไม่มีรหัสย่อย จะคงรายละเอียดเดิม';
     if(U.restoreConfirmToken!==restoreToken||U.restoreConfirmSource!==U.rsText){
       U.confirm=null;U.restoreConfirmToken=restoreToken;U.restoreConfirmSource=U.rsText;

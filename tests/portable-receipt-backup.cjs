@@ -90,6 +90,20 @@ let n=0;async function check(name,fn){await fn();n++;console.log('PASS',name);}
   const doc=JSON.parse(await downloaded.blob.text());assert.equal(doc.state.tx[0].photo,png);
   assert.equal(doc.state.tx[0].amount,old);assert(ctx.S.lastBackup>0);
  });
+ await check('staging exports are clearly named and production names and payload stay compatible',async()=>{
+  const env=ctx.APP_BUILD.environment;
+  try{
+   fixture(false);ctx.APP_BUILD.environment='staging';
+   assert.equal(await ctx.backupPortableAction('download'),true);
+   assert.equal(downloaded.name,'AREA-Ledger-backup-STAGING-'+ctx.today()+'.json');
+   const raw=await downloaded.blob.text();assert(ctx.restoreParse(raw).ok);
+   assert.equal(JSON.parse(raw).state.tx[0].photo,png);
+   for(const type of ['backup','previous','separate']){
+    ctx.APP_BUILD.environment='staging';assert(ctx.ledgerBackupName(type).includes('-STAGING-'));
+    ctx.APP_BUILD.environment='production';assert.equal(ctx.ledgerBackupName(type),'AREA-Ledger-'+type+'-'+ctx.today()+'.json');
+   }
+  }finally{ctx.APP_BUILD.environment=env;}
+ });
  await check('clipboard copies the expanded verified portable backup, never stale preview',async()=>{
   fixture();elements.bkbox.value='reference-only incomplete content';
   assert.equal(await ctx.backupPortableAction('copy'),true);
