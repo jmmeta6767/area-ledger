@@ -1252,3 +1252,56 @@ Shared screen interaction contract across ledger workspaces. */
     background:#162d45!important;color:#eef6ff!important;border-color:#66819b!important
   }
 }
+
+/* Cumulative project totals stay separate from the entry picker and the filtered register. */
+@media screen {
+  #workspace-main .work-totals {
+    --wt-ink:#142f4b;--wt-muted:#45627c;--wt-line:#dbe5ef;--wt-fill:#fff;--wt-soft:#edf5fb;
+    --wt-link:#15598b;--wt-green:#08674f;--wt-warm:#884209;
+    margin-bottom:12px;border-radius:16px;min-width:0;line-height:1.4;color:var(--wt-ink);
+    border:1px solid var(--wt-line);background:var(--wt-fill);box-shadow:0 3px 10px #122d5010;
+    font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+  }
+  :root[data-theme="dark"] #workspace-main .work-totals {
+    --wt-ink:#eef7ff;--wt-muted:#c2d7eb;--wt-line:#384f66;--wt-fill:#14273b;--wt-soft:#1e364e;
+    --wt-link:#a6d4ff;--wt-green:#75e2c2;--wt-warm:#ffdb87;
+  }
+  #workspace-main .work-totals button {
+    appearance:none;font:inherit;font-weight:500;font-size:14px;line-height:1.45;background:transparent;
+    border:0;box-shadow:none;min-width:0;min-height:44px;margin:0;border-radius:9px;
+    padding:5px 0;cursor:pointer;color:var(--wt-muted);text-align:left;white-space:normal;
+  }
+  #workspace-main .work-totals button:focus-visible {outline:3px solid var(--wt-link);outline-offset:1px}
+  .wt-head {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;
+    padding:2px 14px;background:var(--wt-soft);border-radius:16px 16px 0 0;font-size:15px}
+  #workspace-main .wt-head button {display:flex;gap:7px;align-items:center;font-weight:650;color:var(--wt-link)}
+  .wt-head button span {display:block;width:40px;height:24px;background:#586b7a;border-radius:25px;padding:3px;box-sizing:border-box;flex-shrink:0}
+  .wt-head button span::after {content:'';display:block;border-radius:50%;background:white;width:18px;height:18px}
+  .wt-head [aria-checked="true"] span {background:#087353}
+  .wt-head [aria-checked="true"] span::after {transform:translateX(16px)}
+  .wt-data {padding:4px 14px 6px}
+  .wt-data>button {display:block;width:100%}
+  .wt-scope {float:right;font-size:13px;margin-top:1px;color:var(--wt-muted);max-width:100%}
+  .wt-data button b {display:block;font-size:clamp(15px,4.1vw,19px);color:var(--wt-ink);font-weight:700}
+  .wt-data>button b {clear:both;font-size:clamp(20px,5.7vw,25px)}
+  .wt-data i {color:var(--wt-link);font-weight:700;font-style:normal}
+  .wt-pair {clear:both;display:flex;flex-wrap:wrap;gap:0 10px;padding-block:2px}
+  #workspace-main .work-totals .wt-pair button {flex:1 0 calc(50% - 5px);min-width:max-content;max-width:100%}
+  .wt-pair [data-v="received"] b {color:var(--wt-green)}
+  .wt-balance {border-top:1px solid var(--wt-line);margin-top:3px}
+  .wt-balance [data-v="tied"] b {color:var(--wt-warm)}
+  .wt-balance [data-v="remaining"] b {color:var(--wt-link)}
+  #workspace-main .work-totals p {padding:8px 14px 12px;margin:0;font-size:14px;color:var(--wt-muted)}
+  #workspace-main .work-totals .wt-note {color:var(--wt-warm)}
+  :root[data-theme="dark"] #workspace-main .list-command-summary small {color:#bfd4e8}
+  @media(max-width:370px) {
+    .wt-head,.wt-data {padding-inline:10px}
+    .wt-head {font-size:14px}
+    #workspace-main .work-totals button {font-size:13px}
+  }
+  @media(min-width:900px) {
+    .wt-data {display:grid;grid-template-columns:1fr 2fr 2fr;column-gap:16px;align-items:center;padding:8px 16px}
+    .wt-scope {display:block;float:none;margin:0 0 2px}
+    .wt-pair {border-left:1px solid var(--wt-line);border-top:0;padding-left:16px;margin:0}
+  }
+}

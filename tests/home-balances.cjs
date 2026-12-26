@@ -105,6 +105,27 @@ async function run(){
      render();
    });
    const beforeReview=await page.evaluate(()=>JSON.stringify(S));
+   const toggle=page.getByRole('switch',{name:'รวมทุกโครงการ'});
+   const projectTotals=async()=>act('workAmount').locator('b').allTextContents();
+   assert.equal(await toggle.getAttribute('aria-checked'),'true');
+   assert.deepEqual(await projectTotals(),['฿100,499,999.99','฿99,999,999.99','฿500,000.00','฿99,999,999.99','฿99,999,999.99']);
+   const badTotals=await page.locator('.work-totals button,.work-totals button b').evaluateAll(els=>els.filter(el=>{
+     const r=el.getBoundingClientRect(),line=parseFloat(getComputedStyle(el).lineHeight);
+     return r.left<0||r.right>innerWidth+1||el.scrollWidth>el.clientWidth+1||
+       (el.tagName==='BUTTON'?r.height<44:r.height>line+1);
+   }).map(el=>el.textContent));
+   assert.deepEqual(badTotals,[],'project amounts fit on one line '+key);
+   await toggle.focus();await page.keyboard.press('Space');
+   assert.equal(await toggle.getAttribute('aria-checked'),'false');
+   assert(await toggle.evaluate(el=>el===document.activeElement));
+   assert.match(await text('.wt-scope'),/เฉพาะกำลังทำ · 1 โครงการ/);
+   assert.deepEqual(await projectTotals(),['฿99,999,999.99','฿99,999,999.99','฿0.00','฿99,999,999.99','฿99,999,999.99']);
+   await act('workAmount','tied').click();
+   assert.equal(await act('ownerJob').count(),1);assert.equal(await act('ownerJob').getAttribute('data-v'),'p');
+   await page.locator('.system-dialog-close').click();
+   await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-checked'),'true');
+   assert.equal(await page.evaluate(()=>U.homePid),'__all');
    const amounts=k=>page.locator('.work-matrix [data-work="'+k+'"] td').allTextContents();
    assert.deepEqual(await amounts('cost'),['99,999,999.99','0.00']);
    assert.deepEqual(await amounts('tied'),['99,999,999.99','0.00']);
@@ -203,11 +224,44 @@ async function run(){
  }
  await page.setViewportSize({width:390,height:844});
  await page.evaluate(()=>{
+   U.homePid='q';U.view='home';U.sheet=null;U.activeWorkOnly=false;
+   S.projects=[{id:'p',name:'ใช้งาน',contract:5500,status:'active'},{id:'q',name:'ส่งแล้ว',contract:3000,status:'delivered'}];
+   S.tx=[{id:'p1',pid:'p',type:'out',cat:'ค่าแรง',amount:3100,paid:true,date:'2026-12-13'},
+     {id:'q1',pid:'q',type:'out',cat:'ค่าแรง',amount:375,paid:true,date:'2026-12-12'},
+     {id:'q2',pid:'q',type:'in',cat:'งวดงาน',amount:3000,paid:true,date:'2026-12-14'}];render();
+ });
+ const saved=await page.evaluate(()=>JSON.stringify(S));
+ await act('workToggle').click();assert.equal(await page.evaluate(()=>quickEntryProject()),'q');
+ await act('homePaid','out').click();
+ assert.equal(await act('workToggle').getAttribute('aria-checked'),'false');
+ assert.equal(await text('#listOutTotal'),'฿375.00');
+ const originalFilter=await page.evaluate(()=>JSON.stringify(U.filter));
+ for(const k of ['paid','contract','received','remaining']){
+   await act('workAmount',k).click();
+   assert.equal(await text('.owner-desk .od-total strong'),await act('workAmount',k).locator('b').textContent());
+   assert.doesNotMatch(await text('.owner-desk'),/ส่งแล้ว/);
+   if(k==='paid')assert.equal(await page.locator('.owner-desk .od-entry').count(),1);
+   await page.locator('.system-dialog-close').click();
+ }
+ await act('workToggle').click();assert.equal(await act('workAmount','paid').locator('b').textContent(),'฿3,475.00');
+ assert.equal(await text('#listOutTotal'),'฿375.00');
+ assert.equal(await page.evaluate(()=>JSON.stringify(U.filter)),originalFilter);
+ assert.equal(await page.evaluate(()=>JSON.stringify(S)),saved);
+ await page.evaluate(()=>{S.projects[0].status='delivered';render();});
+ await act('workToggle').click();assert.equal(await act('workAmount').count(),0);
+ assert.match(await text('#workTotals'),/ไม่มีงานที่กำลังทำ/);
+ await act('workToggle').click();assert.equal(await act('workAmount').count(),5);
+ await page.evaluate(()=>{S.role='foreman';render();});
+ assert.equal(await act('workToggle').count(),0);assert.equal(await act('workAmount').count(),0);
+ await page.evaluate(()=>{S.role='owner';});
+ console.log('PASS work switch, owner sources, unchanged entry project and register, empty active set and role separation');
+ await page.evaluate(()=>{
    U.view='list';U.filter={type:'out',pid:'p',status:'pending',q:''};U.listRenderLimit=120;
    S.tx=Array.from({length:145},(_,i)=>({id:'bill'+i,pid:'p',type:'out',cat:'ค่าแรง',sub:i===144?'ปลายทาง':'อื่น',amount:120.25,paid:false,payments:[{amount:20,date:'2026-10-10'}],date:'2026-10-05'}));render();
  });
  const search=page.locator('#listQuickSearch');
  await search.fill('ปลายทาง');
+ assert.equal(await act('workAmount','paid').locator('b').textContent(),'฿2,900.00');
  assert.equal(await text('#listCount'),'1');assert.equal(await text('#listOutTotal'),'฿100.25');
  assert.equal(await page.locator('.list-row-wrap [data-id="bill144"]').count(),1);
  assert.equal(await page.locator('.incremental-load').count(),0);

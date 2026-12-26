@@ -5857,15 +5857,90 @@ function addWorkReceipt(row,t,paid,due){
   else{row.instalments+=paid;row.pending+=due;}
   row.credit+=contractPaymentCredit(t,row.basis,paid);
 }
-function workPosition(row,receipt){
-  var r=row.current;
-  var contract=Math.round(r.contract*100),paid=Math.round(row.paid*100),received=Math.round(r.received*100);
+function workCashPosition(value,spent,income,receipt){
+  var contract=Math.round(value*100),paid=Math.round(spent*100),received=Math.round(income*100);
   var missing=contract<=0||!receipt.basis,delta=missing?0:contract-receipt.credit;
   // A surplus or an overpayment on one job cannot cover a deficit on another.
-  return {contract:contract,cost:Math.round(r.cost*100),paid:paid,received:received,
-    tied:Math.max(0,paid-received),payable:Math.round(row.payable*100),
-    instalments:Math.round(receipt.instalments*100),advance:Math.round(receipt.advance*100),
-    pending:Math.round(receipt.pending*100),remaining:Math.max(0,delta),over:Math.max(0,-delta),missing:missing?1:0};
+  return {contract:contract,paid:paid,received:received,tied:Math.max(0,paid-received),
+    remaining:Math.max(0,delta),over:Math.max(0,-delta),missing:missing?1:0};
+}
+function workPosition(row,receipt){
+  var r=row.current,v=workCashPosition(r.contract,row.paid,r.received,receipt);
+  v.cost=Math.round(r.cost*100);v.payable=Math.round(row.payable*100);
+  v.instalments=Math.round(receipt.instalments*100);v.advance=Math.round(receipt.advance*100);
+  v.pending=Math.round(receipt.pending*100);
+  return v;
+}
+// The owner's comparison is independent of the entry target and register filters.
+// Keep one small accumulator per selected job. Build payment details only on demand.
+function workTotalsScope(){return U.activeWorkOnly?'active':'all';}
+function workTotalsData(){
+  if(S.role!=='owner')return null;
+  var scope=workTotalsScope(),projects=forecastSelection(scope),rows=workReceiptRows(projects);
+  var outside=false,sums={contract:0,paid:0,received:0,tied:0,remaining:0,missing:0};
+  rows.forEach(function(row){row.paid=0;row.received=0;});
+  if(rows.size)S.tx.forEach(function(t){
+    var row=rows.get(t.pid);
+    if(!row){
+      if(scope==='all'&&!outside&&(t.type==='out'||t.type==='in')&&txPaidNet(t)>0)outside=true;
+      return;
+    }
+    if(t.type==='out')row.paid+=txPaidNet(t);
+    if(t.type==='in'){
+      var paid=txPaidNet(t);
+      row.received+=paid;
+      addWorkReceipt(row,t,paid,0);
+    }
+  });
+  projects.forEach(function(p){
+    var row=rows.get(p.id);
+    var values=workCashPosition(approvedContractValue(p.id,p),row.paid,row.received,row);
+    Object.keys(sums).forEach(function(k){sums[k]+=values[k];});
+  });
+  return {scope:scope,count:projects.length,totals:sums,outside:outside};
+}
+function workTotalsBody(m){
+  var t=m.totals,all=m.scope==='all';
+  function metric(key,label){
+    var unknown=key==='remaining'&&t.missing===m.count;
+    var amount=unknown?'—':fmt(t[key]/100,true);
+    return '<button type="button" data-act="workAmount" data-v="'+key+'" aria-haspopup="dialog">'+
+      (key==='contract'?'<span class="wt-scope">'+scope+'</span>':'')+
+      '<span>'+label+' <i aria-hidden="true">›</i></span><b>'+amount+'</b></button>';
+  }
+  var scope=(all?'ทุกสถานะ':'เฉพาะกำลังทำ')+' · '+m.count+' โครงการ';
+  if(!m.count)return '<p class="wt-empty">'+(all?'ยังไม่มีโครงการ':'ไม่มีงานที่กำลังทำ · เปิดสวิตช์เพื่อดูทุกสถานะ')+'</p>';
+  return '<div class="wt-data">'+metric('contract','มูลค่างาน')+
+    '<div class="wt-pair">'+metric('paid','จ่ายแล้ว')+metric('received','รับแล้ว')+'</div>'+
+    '<div class="wt-pair wt-balance">'+metric('tied','ทุนจมในงาน')+metric('remaining','เหลือรับตามสัญญา')+'</div></div>'+
+    (m.outside?'<p class="wt-note">ยอดนี้ไม่รวมเงินรับจ่ายที่ไม่มีโครงการในทะเบียน</p>':'')+
+    (t.missing?'<p class="wt-note">ยอดเหลือรับเว้น '+t.missing+' โครงการที่ยังขาดมูลค่างานหรือฐาน VAT</p>':'');
+}
+function workTotalsPanel(){
+  var m=workTotalsData();
+  if(!m||!S.projects.length)return '';
+  return '<section class="work-totals" aria-label="ยอดสะสมโครงการ"><div class="wt-head"><b>ยอดสะสมโครงการ</b>'+
+    '<button type="button" role="switch" aria-checked="'+(m.scope==='all')+'" aria-controls="workTotals" data-act="workToggle">'+
+    'รวมทุกโครงการ<span aria-hidden="true"></span></button></div>'+
+    '<div id="workTotals" aria-live="polite" aria-atomic="true">'+workTotalsBody(m)+'</div></section>';
+}
+function workTotalsAction(action,key,el){
+  if(S.role!=='owner'||U.sheet||!['home','list'].includes(U.view))return;
+  if(action==='workToggle'){
+    U.activeWorkOnly=!U.activeWorkOnly;
+    var target=document.getElementById('workTotals');
+    if(target){
+      el.setAttribute('aria-checked',String(!U.activeWorkOnly));
+      target.innerHTML=workTotalsBody(workTotalsData());
+    }
+    return;
+  }
+  if(!['contract','paid','received','tied','remaining'].includes(key))return;
+  var scope=workTotalsScope();
+  if(!forecastSelection(scope).length)return;
+  U.sheet={kind:'ownerDesk',scope:scope,pid:'',fromTotals:U.view,tab:key==='tied'?'rank':'overview',
+    drill:key==='tied'?'':key,range:ownerPeriod('all'),sort:'tied',page:0,history:[]};
+  render();
 }
 function workStatusGroups(rows,receipts){
   var groups=new Map();
@@ -6173,7 +6248,7 @@ function ownerDeskPage(sh,items,format){
 function ownerDeskSheet(sh){
   var allowed=!sh.focus||forecastSelection(sh.scope,sh.pid).some(function(p){return p.id===sh.focus;});
   var scope=sh.focus?{scope:'project',pid:sh.focus,range:sh.range}:sh;
-  var m=S.role==='owner'&&U.view==='home'&&allowed&&ownerDeskData(scope);
+  var m=ownerDeskAllowed(sh)&&allowed&&ownerDeskData(scope);
   if(!m)return '<h3>ไม่พบโครงการหรือไม่มีสิทธิ์ดูข้อมูล</h3><button class="btn" data-act="closeSheet">ปิด</button>';
   var t=m.totals,filter=m.range.from,tab=sh.tab,key=sh.drill;
   var scopeName=scope.scope==='project'?m.rows[0].project.name:
@@ -6265,9 +6340,14 @@ function ownerDeskSheet(sh){
   }
   return h+'</div>';
 }
+function ownerDeskAllowed(sh){
+  if(S.role!=='owner')return false;
+  if(sh&&sh.fromTotals)return ['home','list'].includes(U.view)&&sh.fromTotals===U.view&&sh.scope===workTotalsScope();
+  return U.view==='home';
+}
 function ownerDeskAction(action,value){
-  if(S.role!=='owner'||U.view!=='home')return;
   var sh=U.sheet;
+  if(!ownerDeskAllowed(sh))return;
   if(action==='ownerDesk'||action==='ownerGroup'){
     if(sh)return;
     var all=U.homePid==='__all',p=all?null:proj(U.homePid)||S.projects[0];
@@ -7159,7 +7239,7 @@ function homeScope(active,entryCount){
   var pins=dashPids(),other=S.projects.filter(function(p){return !pins.includes(p.id);});
   var h='<section class="home-scope" aria-label="โครงการที่เลือก"><details class="scope-switch"><summary>'+
     '<span class="scope-current"><small>'+(active?'แสดง '+entryCount+' จาก '+S.tx.length+' รายการ':'ภาพรวม · '+S.projects.length+' โครงการ · '+entryCount+' รายการ')+'</small>'+
-    '<b>'+esc(active?active.name:'รวมทุกโครงการ')+'</b></span><span class="scope-change">'+(active?'เปลี่ยน':'เลือกโครงการ')+'</span></summary>'+
+    '<b>'+esc(active?active.name:'รายการทั้งบัญชี')+'</b></span><span class="scope-change">'+(active?'เปลี่ยน':'เลือกโครงการ')+'</span></summary>'+
     '<div class="scope-picker">'+dashTabs();
   if(other.length){
     h+='<label for="scopeOther">โครงการที่ไม่ได้ปักหมุด</label><select id="scopeOther" data-f="homePid" aria-label="เลือกโครงการ">'+
@@ -7260,9 +7340,11 @@ function projectCashBreakdown(rows){
         metric('ค้างรับ',row.receivable)+metric('ค้างจ่าย',row.payable)+'</div></li>';
     }).join('')+'</ul></details>';
 }
-function cashOverview(received,spent){
-  return '<section class="ledger-cash" aria-label="กระแสเงินสดจากรายการ"><small>กระแสเงินสดสุทธิ · ไม่รวมยอดยกมา</small><strong>'+fmt(received-spent,true)+'</strong>'+
-    '<div class="ledger-pair"><span>รับแล้ว<b>'+fmt(received,true)+'</b></span><span>จ่ายแล้ว<b>'+fmt(spent,true)+'</b></span></div>'+
+function cashOverview(received,spent,scope){
+  var label=scope==='account'?'ทั้งบัญชี':scope==='project'?'โครงการนี้':'';
+  return '<section class="ledger-cash" aria-label="กระแสเงินสดจากรายการ"><small>กระแสเงินสดสุทธิ'+label+' · ไม่รวมยอดยกมา</small><strong>'+fmt(received-spent,true)+'</strong>'+
+    '<div class="ledger-pair"><span>'+(scope==='account'?'รับทั้งบัญชี':'รับแล้ว')+'<b>'+fmt(received,true)+'</b></span>'+
+    '<span>'+(scope==='account'?'จ่ายทั้งบัญชี':'จ่ายแล้ว')+'<b>'+fmt(spent,true)+'</b></span></div>'+
     '<div class="ledger-pair"><button data-act="cashEntry" data-v="in">'+ic('plus')+' รับเงิน</button><button data-act="cashEntry" data-v="out">'+ic('plus')+' จ่ายเงิน</button></div></section>';
 }
 function projectMarginLine(p,st){
@@ -7301,9 +7383,9 @@ function vHome(){
   var h='';
   var cfFresh=/\.workers\.dev$/i.test(location.hostname||'')&&!S.projects.length&&!S.tx.length&&!S.boq.length&&!(S.ui&&S.ui.cloudflareFreshDismissed);
   if(cfFresh)h+='<div class="card" style="border:2px solid var(--amber);margin:8px 0 14px"><b>เปิด AREA Ledger บน Cloudflare แล้ว</b><p class="muted" style="margin:6px 0 10px">ข้อมูล Safari ของเว็บเดิมจะไม่ข้ามโดเมนอัตโนมัติ ถ้ามีข้อมูลเดิมให้กู้คืนไฟล์สำรอง .json ก่อนเริ่มบันทึกรายการใหม่</p><div class="stack"><button class="btn pri" data-act="restoreOpen">กู้คืนไฟล์สำรอง</button><button class="btn" data-act="cloudflareFreshDismiss">เริ่มใช้งานใหม่บน Cloudflare</button></div></div>';
-  h+=homeScope(active,all.length);
+  h+=workTotalsPanel()+homeScope(active,all.length);
   h+=homeUrgentAlert(allMode,active,all);
-  h+=cashOverview(rec,spent);
+  h+=cashOverview(rec,spent,active?'project':'account');
   var dashGuaranteeSummary=portfolioGuaranteeSummary(dashProjects),dashGuarantee=dashGuaranteeSummary.amount;
   var guaranteeNav='data-act="projectGuarantees" data-v="guarantees" data-id="'+esc(active?active.id:'')+'"';
   var guaranteeAlert=dashGuaranteeSummary.ready?'ถึงกำหนด '+dashGuaranteeSummary.ready+' รายการ':
@@ -7434,7 +7516,7 @@ function listApplyQuickSearch(query){
   var root=document.querySelector('.master-list.list-mobile-focus');
   if(!root||U.view!=='list')return 0;
   var next=document.createElement('template');
-  next.innerHTML=vList();
+  next.innerHTML=vList(true);
   ['.list-command-summary','.audit-fold','.list-results'].forEach(function(selector){
     var old=root.querySelector(selector),fresh=next.content.querySelector(selector);
     if(!old||!fresh)return;
@@ -7451,7 +7533,7 @@ function listApplyQuickSearch(query){
   if(clear)clear.style.display=U.filter.q?'':'none';
   saveNavSession();return count;
 }
-function vList(){
+function vList(resultsOnly){
   U.filter=U.filter||{};
   if(!U.filter.type)U.filter.type='all';
   if(U.filter.pid===undefined)U.filter.pid='';
@@ -7472,8 +7554,9 @@ function vList(){
   auditPool.forEach(function(t){if(t.type!=='out')return;var g=txAuditGroup(t),v=listValue(t,fs);audit[g]+=v;audit[g+'Count']++;if(txNeedsCategoryReview(t))audit.review++;});
   var activeAdvanced=(F.pid?1:0)+(F.cat?1:0)+(F.sub?1:0),anyFilter=(F.type!=='all'||fs!=='all'||F.pid||F.cat||F.sub||F.q||F.auditCat),showSearch=base.length>=8||!!F.q;
   var h='<section class="master-list list-mobile-focus">';if(!foreman&&S.tx.some(function(t){return expenseReviewIssues(t).length;}))h+='<button class="btn" data-act="ocrReviewQueue">มีข้อมูลจากรูปที่ควรตรวจสอบ</button>';
+  if(!resultsOnly)h+=workTotalsPanel();
   var paymentsMode=fs==='payments',amountLabel=pendingMode?'คงค้าง':paymentsMode?'จริง':'ตามบิล';
-  h+='<div class="list-command-summary"><span><small>รายการ</small><b id="listCount">'+visible.length+'</b></span>'+
+  h+='<div class="list-command-summary"><span><small>รายการตามตัวกรอง</small><b id="listCount">'+visible.length+'</b></span>'+
     (foreman?'':'<span><small>ยอดรับ'+amountLabel+'</small><b id="listInTotal" class="in">'+fmt(i,true)+'</b></span>')+
     '<span><small>ยอดจ่าย'+amountLabel+'</small><b id="listOutTotal" class="out">'+fmt(o,true)+'</b></span></div>';
   if(!foreman)h+='<div class="list-type-tabs">'+[['all','ทั้งหมด'],['in','รายรับ'],['out','รายจ่าย']].map(function(x){return '<button class="'+(F.type===x[0]?'on':'')+'" data-act="ftype" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div>';
@@ -11406,6 +11489,7 @@ function directAction(el){return storageRun((function*(){
   if(!accountingActionAllowed(a))return true;
   if(a==='primaryPrevious'){yield primaryPreviousDownload();return true;}
   if(a==='primaryEnable'){if(S.role==='owner'&&(yield primaryEnable())){render();toast('ย้ายข้อมูลและตรวจสอบเรียบร้อยแล้ว');}return true;}
+  if(a==='workToggle'||a==='workAmount'){workTotalsAction(a,v,el);return true;}
   if(a==='ownerDesk'||a==='ownerGroup'||a==='ownerPeriod'||a==='ownerCancel'||a==='ownerApply'||a==='ownerTab'||
      a==='ownerSort'||a==='ownerPage'||a==='ownerJob'||a==='ownerSee'||a==='ownerBack'){
     ownerDeskAction(a,v);return true;

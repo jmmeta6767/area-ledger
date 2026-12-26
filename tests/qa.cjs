@@ -1127,6 +1127,72 @@ reset();test('cash rounds once and drill-down shows sub-satang differences witho
   sh.drill='cash';assert.match(c.ownerDeskSheet(sh),/ผลต่างจากการปัดเศษ/);
   assert.deepEqual(c.S.tx,JSON.parse(snapshot).tx.slice(1));
 });
+reset();test('work switch changes every amount together without changing the job, filters or ledger',()=>{
+  c.S.role='owner';c.U.view='home';c.U.homePid='d';delete c.U.activeWorkOnly;
+  c.U.filter={type:'out',status:'pending',pid:'d',q:'fixture'};
+  c.S.projects=[
+    {id:'a',name:'A',status:'active',contract:1000},{id:'b',name:'B',status:'active',contract:200},
+    {id:'d',name:'D',status:'delivered',contract:300},{id:'c',name:'C',status:'closed',contract:400},
+    {id:'w',name:'W',status:'waiting',contract:500}
+  ];
+  c.S.opening=900;c.S.openCash=70;
+  c.S.contractChanges=[{pid:'a',status:'approved',amount:25},{pid:'a',status:'draft',amount:15}];
+  c.S.tx=[
+    {id:'a1',pid:'a',type:'out',amount:900,payments:[{amount:600.55}]},
+    {id:'a2',pid:'a',type:'in',cat:'งวดงาน',amount:500,payments:[{amount:100.25}]},
+    {id:'a3',pid:'a',type:'out',amount:500,paid:false},
+    {id:'b1',pid:'b',type:'in',cat:'มัดจำ',amount:300,paid:true},
+    {id:'d1',pid:'d',type:'out',amount:150,paid:true},{id:'d2',pid:'d',type:'in',cat:'งวดงาน',amount:50,paid:true},
+    {id:'c1',pid:'c',type:'in',cat:'งวดงาน',amount:400,paid:true},
+    {id:'w1',pid:'w',type:'out',amount:70,paid:true},
+    {id:'e1',pid:'',type:'in',amount:700,paid:true},{id:'e2',pid:'orphan',type:'out',amount:40,paid:true}
+  ];
+  const before=JSON.stringify([c.S,c.U.filter,c.U.homePid]),control={setAttribute(){}};
+  function check(scope,count,contract,paid,received,tied,remaining){
+    const m=c.workTotalsData(),detail=testDesk(null,scope);
+    assert.equal(m.scope,scope);assert.equal(m.count,count);assert.equal(m.outside,scope==='all');
+    assert.deepEqual(copy(m.totals),{contract,paid,received,tied,remaining,missing:0});
+    for(const k of Object.keys(m.totals))assert.equal(m.totals[k],detail.totals[k],k);
+    assert.equal(c.quickEntryProject(),'d');assert.equal(JSON.stringify([c.S,c.U.filter,c.U.homePid]),before);
+  }
+  check('all',5,242500,82055,85025,67030,167475);
+  c.workTotalsAction('workToggle','',control);
+  check('active',2,122500,60055,40025,50030,92475);
+  c.workTotalsAction('workToggle','',control);
+  check('all',5,242500,82055,85025,67030,167475);
+});
+reset();test('active totals follow handover and distinguish no active jobs from zero cash',()=>{
+  c.S.role='owner';c.U.activeWorkOnly=true;c.S.projects[1].status='delivered';
+  assert.equal(c.workTotalsData().count,1);assert.equal(c.workTotalsData().totals.paid,0);
+  c.S.projects[0].status='delivered';
+  assert.equal(c.workTotalsData().count,0);assert.match(c.workTotalsPanel(),/ไม่มีงานที่กำลังทำ/);
+  assert(!c.workTotalsPanel().includes('data-act="workAmount"'));
+  c.S.projects[0].status='active';assert.equal(c.workTotalsData().count,1);
+  c.S.projects=[];assert.equal(c.workTotalsPanel(),'');delete c.U.activeWorkOnly;
+});
+reset();test('work switch keeps withholding, other receipts, advances and missing contract bases distinct',()=>{
+  c.S.role='owner';c.S.business.vatRegistered=true;c.S.projects[0].estimateBasis='net';
+  c.S.tx=[
+    {id:'p1',pid:'p',type:'out',amount:400,paid:true},
+    {id:'p2',pid:'p',type:'in',cat:'งวดงาน',amount:200,wht:true,whtRate:3,payments:[{amount:97}]},
+    {id:'p3',pid:'p',type:'in',cat:'มัดจำ',amount:70,paid:true},
+    {id:'p4',pid:'p',type:'in',cat:'รับเงินประกันคืน',amount:15,paid:true}
+  ];
+  const m=c.workTotalsData();assert.equal(m.totals.missing,1);assert.equal(m.totals.received,18200);
+  assert.equal(m.totals.tied,21800);assert.equal(m.totals.remaining,83000);
+  assert.match(c.workTotalsPanel(),/เว้น 1 โครงการ/);
+  delete c.S.projects[0].estimateBasis;assert.match(c.workTotalsPanel(),/เหลือรับตามสัญญา[^]*?<b>—<\/b>/);
+});
+reset();test('work amounts open only within the matching owner scope and never expose a foreman dashboard',()=>{
+  c.S.role='owner';c.U.view='list';c.U.activeWorkOnly=true;c.S.projects[1].status='delivered';
+  c.workTotalsAction('workAmount','cost');assert.equal(c.U.sheet,null);
+  c.workTotalsAction('workAmount','contract');assert.equal(c.U.sheet.scope,'active');assert.match(c.sheetHtml(),/฿1,000.00/);
+  c.U.view='home';assert(!c.sheetHtml().includes('class="owner-desk"'));
+  c.U.view='list';c.S.role='foreman';assert(!c.sheetHtml().includes('class="owner-desk"'));
+  c.U.sheet=null;c.workTotalsAction('workAmount','paid');assert.equal(c.U.sheet,null);
+  assert.equal(c.workTotalsData(),null);assert(!c.vList().includes('workToggle'));assert(!c.vHome().includes('workToggle'));
+  c.S.role='owner';c.U.view='home';delete c.U.activeWorkOnly;
+});
 reset();test('owner cost ratios, BOQ precedence and contract balances keep projects separate',()=>{
   c.S.role='owner';c.S.projects.push({id:'n',name:'ไม่มีสัญญา',contract:0});
   c.S.contractChanges=[{pid:'p',amount:200,status:'approved'},{pid:'p',amount:20,status:'draft'}];
