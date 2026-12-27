@@ -12499,6 +12499,19 @@ async function pwaCheckUpdate(){
 function pwaCanReload(){var cleanAddDraft=!!U.draft&&U.view==='add'&&!draftDirty(),google=U.googleWorkspace||{};return !U.primaryWriteBusy&&!U.saveLock&&(!U.draft||cleanAddDraft)&&!U.boqImportBusy&&!U.expenseScanBusy&&!U.expenseBatchBusy&&!U.cloudSyncBusy&&!U.profilePostSaving&&!U.profilePhotoBusy&&!U.expenseVoiceRecognition&&!U.expenseVoiceEnding&&!google.loading&&!google.bulkSyncBusy&&!google.syncBusy&&!U.sheet;}
 
 function pwaApplyPendingUpdate(){if(!U.pwaUpdatePending||!pwaCanReload())return false;U.pwaUpdatePending=false;location.reload();return true;}
+async function pwaRefreshWorker(){
+  // A cached launch can be offline. Retry once on reconnection, never reload a draft here.
+  if(navigator.onLine!==false){
+    try{
+      var registration=await navigator.serviceWorker.register('sw.js?v=800&source=1108&project-keyboard=1&oauth-recovery=1&safari-first-open=1&profile-workspace=1&org-activity=1',{updateViaCache:'none'});
+      await registration.update();
+      return;
+    }catch(error){
+      // Either request can fail after the browser reported an active connection.
+    }
+  }
+  window.addEventListener('online',pwaRefreshWorker,{once:true});
+}
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){
   if(location.hostname==='g.areamaibab.workers.dev'){
     // The legacy g origin is online-only. Retire old SW registrations without
@@ -12513,7 +12526,7 @@ if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){
       if(!pwaController){pwaController=navigator.serviceWorker.controller;return;}
       if(pwaCanReload())location.reload();else{U.pwaUpdatePending=true;toast('มีเวอร์ชันใหม่พร้อมใช้ · ระบบจะอัปเดตเมื่อปิดงานที่กำลังแก้ไข');}
     });
-    navigator.serviceWorker.register('sw.js?v=800&source=1108&project-keyboard=1&oauth-recovery=1&safari-first-open=1&profile-workspace=1&org-activity=1',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});
+    pwaRefreshWorker();
   }
 }
 var projectStableViewportHeight=0,projectStableViewportWidth=0;

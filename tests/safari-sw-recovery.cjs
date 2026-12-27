@@ -3,7 +3,31 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const path=require('node:path');
 const sw=fs.readFileSync(path.join(__dirname,'../gateway/public/sw.js'),'utf8');
 const legacy=fs.readFileSync(path.join(__dirname,'../legacy-app/src/worker.js'),'utf8');
+async function offlineRefresh(){
+  const src=fs.readFileSync(path.join(__dirname,'../gateway/public/index.html'),'utf8');
+  const from=src.indexOf('async function pwaRefreshWorker('),to=src.indexOf("if('serviceWorker' in navigator",from);
+  assert(from>=0&&to>from);
+  const events=new EventTarget();
+  let requests=0,updates=0;
+  const navigator={onLine:false,serviceWorker:{async register(){
+    requests++;
+    if(requests===1)throw Error('network dropped during registration');
+    return {async update(){if(++updates===1)throw Error('network dropped during update');}};
+  }}};
+  const ctx={window:events,navigator};
+  vm.runInNewContext(src.slice(from,to),ctx);
+  await ctx.pwaRefreshWorker();
+  assert.equal(requests,0,'cached launch must wait while offline');
+  navigator.onLine=true;
+  for(const expected of [[1,0],[2,1],[3,2],[3,2]]){
+    events.dispatchEvent(new Event('online'));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual([requests,updates],expected,'retry on reconnect only until success');
+  }
+  console.log('PASS offline launch, registration and update rejection, one reconnect retry without duplicate listeners');
+}
 async function main(){
+  await offlineRefresh();
   assert.match(sw,/e.request.mode==='navigate'&&self.location.hostname==='g.areamaibab.workers.dev'/);
   assert.match(sw,/result=navigation&&r&&r.ok/);
   assert.match(sw,/c.match\('\.\/'\)/,'existing offline app-shell fallback must remain');
