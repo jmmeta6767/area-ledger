@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import {waitForExactAppBuild} from './wait-exact-app-build.mjs';
 
 // Actual user-supplied upright Pr.4 image. Connectivity alone cannot pass this gate.
 const base=(process.env.AREA_LEDGER_LIVE_BASE||'https://area-ledger-ai-gateway-staging.areamaibab.workers.dev').replace(/\/$/,'');
@@ -31,16 +32,21 @@ export function verifyPr4(data){
 if(process.argv[1]&&new URL(import.meta.url).pathname.endsWith(process.argv[1].replace(/\\/g,'/').split('/').pop())){
   const evidence={base,sourceSha:process.env.AREA_LEDGER_ACCEPTANCE_SHA||null,workflowRun:process.env.AREA_LEDGER_ACCEPTANCE_RUN||null,at:new Date().toISOString(),fixture:'boq-pr4-field.jpeg'};
   try{
-    // Match live acceptance's source-pinned URL to avoid a stale root response during edge propagation.
-    const shellUrl=base+'/?build='+encodeURIComponent(evidence.sourceSha||evidence.at);
-    const shell=await fetch(shellUrl,{signal:AbortSignal.timeout(20000),cache:'no-store'});
-    assert(shell.ok,'app shell unavailable');
-    const match=(await shell.text()).match(/var APP_BUILD=(\{[^;]+\});/);
-    assert(match,'missing deployed build identity');
-    evidence.deployedBuild=JSON.parse(match[1]);
     const target=base.includes('-staging.')?'staging':'production';
+    if(evidence.sourceSha){
+      // As on live acceptance, only the requested SHA and environment may pass.
+      const check=await waitForExactAppBuild({origin:base,sha:evidence.sourceSha,environment:target});
+      evidence.buildAttempts=check.attempt;
+      evidence.deployedBuild={sha:check.sha,environment:check.environment};
+      assert.equal(evidence.deployedBuild.sha,evidence.sourceSha,'wrong deployed source');
+    }else{
+      const shell=await fetch(base+'/?build='+encodeURIComponent(evidence.at),{signal:AbortSignal.timeout(20000),cache:'no-store'});
+      assert(shell.ok,'app shell unavailable');
+      const match=(await shell.text()).match(/var APP_BUILD=(\{[^;]+\});/);
+      assert(match,'missing deployed build identity');
+      evidence.deployedBuild=JSON.parse(match[1]);
+    }
     assert.equal(evidence.deployedBuild.environment,target,'wrong deployment environment');
-    if(evidence.sourceSha)assert.equal(evidence.deployedBuild.sha,evidence.sourceSha,'wrong deployed source');
     const image=fs.readFileSync(new URL('./fixtures/boq-pr4-field.jpeg',import.meta.url));
     evidence.fixtureSha256=crypto.createHash('sha256').update(image).digest('hex');
     const rid='pr4-quality-'+crypto.randomBytes(12).toString('hex');

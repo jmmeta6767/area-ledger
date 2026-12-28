@@ -5169,8 +5169,28 @@ function vatOf(t){return t.vat?t.amount-base(t):0;}
 function whtOf(t){var r=t&&t.wht?(t.whtRate!==undefined&&t.whtRate!==null&&t.whtRate!==''?Math.max(0,+t.whtRate||0):3):0;return r?base(t)*(r/100):0;}
 function net(t){return t.amount-whtOf(t);}
 function txPayments(t){return t&&Array.isArray(t.payments)?t.payments:[];}
-function txPaidNet(t){var total=Math.max(0,net(t));if(t&&txPayments(t).length){var p=txPayments(t).reduce(function(n,x){return n+Math.max(0,+x.amount||0);},0);return Math.min(total,p);}return t&&t.paid?total:0;}
-function txOutstandingNet(t){return Math.max(0,Math.round((Math.max(0,net(t))-txPaidNet(t))*100)/100);}
+// Recorded payments settle the amount offered by the payment form, in whole satang.
+// For entries without payment rows keep the original precision until aggregation.
+function txPayableSatang(t){
+  var raw=Math.max(0,net(t))*100,lower=Math.floor(raw);
+  // At an exact half-satang, floating-point multiplication may land just below .5.
+  if(Math.abs(raw-lower-.5)>4*Number.EPSILON*Math.max(1,raw))return Math.round(raw);
+  // Keep a previously settled, rounded-down payment closed without editing the ledger.
+  if(t.paid&&txPayments(t).length&&Math.round(txRecordedCash(t)*100)===lower)return lower;
+  return lower+1;
+}
+function txRecordedCash(t){
+  return txPayments(t).reduce(function(n,x){return n+Math.max(0,+x.amount||0);},0);
+}
+function txPaidNet(t){
+  var payments=txPayments(t);
+  if(!payments.length)return t&&t.paid?Math.max(0,net(t)):0;
+  return Math.min(txPayableSatang(t)/100,txRecordedCash(t));
+}
+function txOutstandingNet(t){
+  if(!txPayments(t).length)return t.paid?0:txPayableSatang(t)/100;
+  return Math.max(0,txPayableSatang(t)-Math.round(txRecordedCash(t)*100))/100;
+}
 function exportPayment(t){
   var state=txPaymentState(t),income=t.type==='in',payments=txPayments(t);
   state.label=state.partial?(income?'รับบางส่วน':'จ่ายบางส่วน'):state.settled?(income?'รับแล้ว':'จ่ายแล้ว'):(income?'ยังไม่รับ':'ยังค้าง');
@@ -5740,6 +5760,8 @@ function contractPaymentCredit(t,basis,paid){
   if(paid===undefined)paid=txPaidNet(t);
   // Compare the settled portion to the approved contract on the same VAT basis.
   var credit=basis==='net'?base(t):t.amount;
+  // A final payment settles the full contract credit. Preserve the ratio on partial receipts.
+  if(paid>0&&txPayments(t).length&&Math.round(paid*100)>=txPayableSatang(t))return Math.round(credit*100);
   return payable>0?Math.round(credit*100*Math.min(1,paid/payable)):0;
 }
 function profitInsightData(scope,pid){
@@ -5906,7 +5928,7 @@ function workTotalsBody(m){
     var amount=unknown?'—':fmt(t[key]/100,true);
     return '<button type="button" data-act="workAmount" data-v="'+key+'" aria-haspopup="dialog">'+
       (key==='contract'?'<span class="wt-scope">'+scope+'</span>':'')+
-      '<span>'+label+' <i aria-hidden="true">›</i></span><b>'+amount+'</b></button>';
+      '<span class="wt-label">'+label+' <i aria-hidden="true">›</i></span><b>'+amount+'</b></button>';
   }
   var scope=(all?'ทุกสถานะ':'เฉพาะกำลังทำ')+' · '+m.count+' โครงการ';
   if(!m.count)return '<p class="wt-empty">'+(all?'ยังไม่มีโครงการ':'ไม่มีงานที่กำลังทำ · เปิดสวิตช์เพื่อดูทุกสถานะ')+'</p>';
@@ -5916,8 +5938,11 @@ function workTotalsBody(m){
     (m.outside?'<p class="wt-note">ยอดนี้ไม่รวมเงินรับจ่ายที่ไม่มีโครงการในทะเบียน</p>':'')+
     (t.missing?'<p class="wt-note">ยอดเหลือรับเว้น '+t.missing+' โครงการที่ยังขาดมูลค่างานหรือฐาน VAT</p>':'');
 }
-function workTotalsPanel(){
-  var m=workTotalsData();
+function sameAccountTotals(m,received,paid){
+  return !!(m&&m.count&&m.scope==='all'&&!m.outside&&m.totals.paid===paid&&m.totals.received===received);
+}
+function workTotalsPanel(m){
+  if(m===undefined)m=workTotalsData();
   if(!m||!S.projects.length)return '';
   return '<section class="work-totals" aria-label="ยอดสะสมโครงการ"><div class="wt-head"><b>ยอดสะสมโครงการ</b>'+
     '<button type="button" role="switch" aria-checked="'+(m.scope==='all')+'" aria-controls="workTotals" data-act="workToggle">'+
@@ -5931,7 +5956,10 @@ function workTotalsAction(action,key,el){
     var target=document.getElementById('workTotals');
     if(target){
       el.setAttribute('aria-checked',String(!U.activeWorkOnly));
-      target.innerHTML=workTotalsBody(workTotalsData());
+      var model=workTotalsData();
+      target.innerHTML=workTotalsBody(model);
+      var pair=document.querySelector('.ledger-cash [data-account-received]');
+      if(pair)pair.hidden=sameAccountTotals(model,+pair.dataset.accountReceived,+pair.dataset.accountPaid);
     }
     return;
   }
@@ -7137,7 +7165,7 @@ function isLedgerStaging(){
   return APP_BUILD.environment==='staging'||appDeploymentEnvironment()==='staging';
 }
 function ledgerBarBrand(title,profile){
-  if(isLedgerStaging())return '<div class="ledger-test-brand"><span>AREA Ledger</span><b>เว็บทดสอบ</b></div>';
+  if(isLedgerStaging())return '<div class="ledger-test-brand"><span>AREA <strong>Ledger</strong></span><b>เว็บทดสอบ</b></div>';
   if(profile)return '<div class="app-topbar-brand" aria-label="AREA Ledger"><span class="sr-only">AREA Ledger · '+esc(title)+'</span></div>';
   return '<div class="app-topbar-brand" aria-label="AREA Ledger">AREA <strong>Ledger</strong><span class="sr-only"> · '+esc(title||'')+'</span></div>';
 }
@@ -7340,10 +7368,12 @@ function projectCashBreakdown(rows){
         metric('ค้างรับ',row.receivable)+metric('ค้างจ่าย',row.payable)+'</div></li>';
     }).join('')+'</ul></details>';
 }
-function cashOverview(received,spent,scope){
+function cashOverview(received,spent,scope,totals){
+  var inc=Math.round(received*100),out=Math.round(spent*100);
+  var attrs=scope==='account'&&totals?' data-account-received="'+inc+'" data-account-paid="'+out+'"'+(sameAccountTotals(totals,inc,out)?' hidden':''):'';
   var label=scope==='account'?'ทั้งบัญชี':scope==='project'?'โครงการนี้':'';
   return '<section class="ledger-cash" aria-label="กระแสเงินสดจากรายการ"><small>กระแสเงินสดสุทธิ'+label+' · ไม่รวมยอดยกมา</small><strong>'+fmt(received-spent,true)+'</strong>'+
-    '<div class="ledger-pair"><span>'+(scope==='account'?'รับทั้งบัญชี':'รับแล้ว')+'<b>'+fmt(received,true)+'</b></span>'+
+    '<div class="ledger-pair"'+attrs+'><span>'+(scope==='account'?'รับทั้งบัญชี':'รับแล้ว')+'<b>'+fmt(received,true)+'</b></span>'+
     '<span>'+(scope==='account'?'จ่ายทั้งบัญชี':'จ่ายแล้ว')+'<b>'+fmt(spent,true)+'</b></span></div>'+
     '<div class="ledger-pair"><button data-act="cashEntry" data-v="in">'+ic('plus')+' รับเงิน</button><button data-act="cashEntry" data-v="out">'+ic('plus')+' จ่ายเงิน</button></div></section>';
 }
@@ -7383,9 +7413,10 @@ function vHome(){
   var h='';
   var cfFresh=/\.workers\.dev$/i.test(location.hostname||'')&&!S.projects.length&&!S.tx.length&&!S.boq.length&&!(S.ui&&S.ui.cloudflareFreshDismissed);
   if(cfFresh)h+='<div class="card" style="border:2px solid var(--amber);margin:8px 0 14px"><b>เปิด AREA Ledger บน Cloudflare แล้ว</b><p class="muted" style="margin:6px 0 10px">ข้อมูล Safari ของเว็บเดิมจะไม่ข้ามโดเมนอัตโนมัติ ถ้ามีข้อมูลเดิมให้กู้คืนไฟล์สำรอง .json ก่อนเริ่มบันทึกรายการใหม่</p><div class="stack"><button class="btn pri" data-act="restoreOpen">กู้คืนไฟล์สำรอง</button><button class="btn" data-act="cloudflareFreshDismiss">เริ่มใช้งานใหม่บน Cloudflare</button></div></div>';
-  h+=workTotalsPanel()+homeScope(active,all.length);
+  var workTotals=workTotalsData();
+  h+=workTotalsPanel(workTotals)+homeScope(active,all.length);
   h+=homeUrgentAlert(allMode,active,all);
-  h+=cashOverview(rec,spent,active?'project':'account');
+  h+=cashOverview(rec,spent,active?'project':'account',workTotals);
   var dashGuaranteeSummary=portfolioGuaranteeSummary(dashProjects),dashGuarantee=dashGuaranteeSummary.amount;
   var guaranteeNav='data-act="projectGuarantees" data-v="guarantees" data-id="'+esc(active?active.id:'')+'"';
   var guaranteeAlert=dashGuaranteeSummary.ready?'ถึงกำหนด '+dashGuaranteeSummary.ready+' รายการ':

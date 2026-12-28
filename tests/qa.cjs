@@ -1127,6 +1127,54 @@ reset();test('cash rounds once and drill-down shows sub-satang differences witho
   sh.drill='cash';assert.match(c.ownerDeskSheet(sh),/ผลต่างจากการปัดเศษ/);
   assert.deepEqual(c.S.tx,JSON.parse(snapshot).tx.slice(1));
 });
+reset();test('withheld amounts paid to the last satang reconcile with cash and the project switch',()=>{
+  c.S.role='owner';c.S.openCash=c.S.opening=0;c.S.projects.length=1;
+  c.S.tx=Array.from({length:3},(_,i)=>({id:'w'+i,pid:'p',type:'out',cat:'ค่าแรง',date:'2026-12-01',
+    amount:1000.12,wht:true,whtRate:3,paid:true,pay:'transfer',
+    payments:[{id:'pay'+i,amount:970.12,pay:'transfer',date:'2026-12-02'}]}));
+  const saved=JSON.stringify(c.S.tx);
+  assert(c.stateHealth(c.S).ok);
+  for(const t of c.S.tx){
+    assert.equal(c.txPaidNet(t),970.12);assert.equal(c.txOutstandingNet(t),0);
+  }
+  for(const active of [true,false]){
+    c.U.activeWorkOnly=active;
+    const d=testDesk(null,active?'active':'all'),v=c.workTotalsData().totals;
+    assert.equal(v.paid,291036);assert.equal(v.tied,291036);
+    assert.equal(d.totals.periodPaid,291036);assert.equal(d.totals.cash,-291036);
+    assert.equal(d.totals.cash,Math.round(c.cashBalance()*100));
+  }
+  assert.equal(JSON.stringify(c.S.tx),saved);delete c.U.activeWorkOnly;
+});
+reset();test('half-satang settlements round up and prior rounded-down receipts remain settled',()=>{
+  c.S.role='owner';c.S.projects.length=1;c.S.opening=c.S.openCash=0;
+  for(const [amount,whtRate,upper] of [[1058.50,3,102675],[1001.30,5,95124],[1001.90,5,95181]]){
+    const t={id:'edge',pid:'p',type:'in',cat:'งวดงาน',amount,wht:true,whtRate,date:'2026-12-01'};
+    c.S.tx=[t];c.S.projects[0].contract=amount;
+    assert.equal(c.txOutstandingNet(t),upper/100);
+    t.paid=true;assert.equal(c.txOutstandingNet(t),0);assert.equal(c.txPaidNet(t),c.net(t));
+    for(const cents of [upper,upper-1]){
+      t.payments=[{id:'p1',date:'2026-12-02',pay:'transfer',amount:cents/100}];
+      const before=JSON.stringify(t);
+      assert.equal(c.txOutstandingNet(t),0);assert.equal(c.txPaidNet(t),cents/100);
+      assert.equal(testDesk().totals.cash,cents);assert.equal(c.workTotalsData().totals.received,cents);
+      assert.equal(c.workTotalsData().totals.remaining,0);assert.equal(JSON.stringify(t),before);
+    }
+    t.paid=false;assert.equal(c.txOutstandingNet(t),.01);
+  }
+});
+reset();test('full net receipts close contract credit without changing partial receipt ratios',()=>{
+  c.S.role='owner';c.S.projects.length=1;c.S.projects[0].contract=1000.17;
+  const t={id:'settle',pid:'p',type:'in',cat:'งวดงาน',date:'2026-12-10',amount:1000.17,wht:true,whtRate:3,
+    payments:[{id:'part',amount:300.51,pay:'transfer',date:'2026-12-11'}]};
+  c.S.tx=[t];assert.equal(c.txOutstandingNet(t),669.65);assert.equal(c.contractPaymentCredit(t,'net'),30980);
+  t.payments.push({id:'last',amount:669.65,pay:'cash',date:'2026-12-12'});t.paid=true;
+  assert.equal(c.txOutstandingNet(t),0);assert.equal(c.workTotalsData().totals.received,97016);
+  assert.equal(testDesk().totals.remaining,0);assert.equal(c.profitInsightData('project','p').due,0);
+  assert.equal(c.workTotalsData().totals.remaining,0);
+  t.payments.pop();t.paid=false;t.whtRate=5;t.amount=1001.90;
+  assert.equal(c.txOutstandingNet(t),651.30);
+});
 reset();test('work switch changes every amount together without changing the job, filters or ledger',()=>{
   c.S.role='owner';c.U.view='home';c.U.homePid='d';delete c.U.activeWorkOnly;
   c.U.filter={type:'out',status:'pending',pid:'d',q:'fixture'};

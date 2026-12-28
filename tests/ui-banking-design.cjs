@@ -37,4 +37,21 @@ assert.match(iphone,/actualBankingCss/);
 assert.match(iphone,/Banking CSS must be applied/);
 assert.match(sw, /'assets\/ledger-reliability\.css'/);
 assert.match(sw, /'payroll\.html'/);
+// Verify that the release shell also works when a device caches last week's CSS.
+const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ledger-ui-'));
+try {
+  const dir=path.join(tmp,'gateway/public');
+  fs.mkdirSync(path.join(dir,'assets'),{recursive:true});
+  fs.writeFileSync(path.join(dir,'index.html'),index);
+  fs.writeFileSync(path.join(dir,'assets/ledger-reliability.css'),css);
+  const stamp=path.join(__dirname,'stamp-build.mjs');
+  for(const target of ['staging','production']){
+    require('node:child_process').execFileSync(process.execPath,[stamp,'a'.repeat(40),target],{cwd:tmp});
+    const emitted=fs.readFileSync(path.join(dir,'index.html'),'utf8');
+    assert(emitted.includes('<style data-ledger-banking>'+css+'</style>'));
+    assert(!emitted.includes('href="assets/ledger-reliability.css"'));
+    assert.equal(emitted.split('<style data-ledger-banking>').length,2);
+    assert.equal(JSON.parse(emitted.match(/var APP_BUILD=(\{[^\n]+\});/)[1]).environment,target);
+  }
+} finally {fs.rmSync(tmp,{recursive:true,force:true});}
 console.log('PASS banking UI layer: main views, payroll, print, dark opt-out and PWA cache');

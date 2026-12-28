@@ -224,6 +224,19 @@ async function run(){
  }
  await page.setViewportSize({width:390,height:844});
  await page.evaluate(()=>{
+   U.view='home';U.homePid='__all';U.sheet=null;U.activeWorkOnly=false;
+   S.projects=[{id:'p',name:'งาน A',contract:4000000,status:'active'},{id:'q',name:'งาน B',contract:100000,status:'delivered'}];
+   S.tx=[{id:'x',pid:'p',type:'out',cat:'ค่าแรง',amount:1100000.81,paid:true,date:'2026-12-20'},
+     {id:'y',pid:'q',type:'in',cat:'งวดงาน',amount:89000,paid:true,date:'2026-12-20'}];render();
+ });
+ const accountPair=page.locator('.ledger-cash [data-account-received]');
+ assert(await accountPair.isHidden());assert.equal(await act('cashEntry').count(),2);
+ await act('workToggle').click();assert(await accountPair.isVisible());
+ assert.equal(await act('workAmount','received').locator('b').innerText(),'฿0.00');
+ await act('workToggle').click();assert(await accountPair.isHidden());
+ await page.evaluate(()=>{S.tx.push({...S.tx[0],id:'other',pid:'',amount:11});render();});
+ assert(await accountPair.isVisible(),'do not hide account amounts if a project is missing');
+ await page.evaluate(()=>{
    U.homePid='q';U.view='home';U.sheet=null;U.activeWorkOnly=false;
    S.projects=[{id:'p',name:'ใช้งาน',contract:5500,status:'active'},{id:'q',name:'ส่งแล้ว',contract:3000,status:'delivered'}];
    S.tx=[{id:'p1',pid:'p',type:'out',cat:'ค่าแรง',amount:3100,paid:true,date:'2026-12-13'},

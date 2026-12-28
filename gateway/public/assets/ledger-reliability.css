@@ -1095,7 +1095,8 @@ Shared screen interaction contract across ledger workspaces. */
 /* Keep the test host identifiable on phones, including the profile cover. */
 @media screen {
   .app-social-topbar .ledger-test-brand {display:grid;justify-items:start;gap:3px;min-width:0;line-height:1.25}
-  .ledger-test-brand span {font-size:14px;color:white;font-weight:750;white-space:nowrap}
+  .app-social-topbar .ledger-test-brand span {font-size:15px;color:#fff!important;font-weight:750;white-space:nowrap}
+  .app-social-topbar .ledger-test-brand strong {font:inherit;color:#ffda71!important}
   .app-social-topbar .ledger-test-brand b,.master-sheet .ledger-test-note {
     background:#ffda71!important;color:#392607!important;font-weight:750;letter-spacing:0;
   }
@@ -1273,23 +1274,41 @@ Shared screen interaction contract across ledger workspaces. */
     padding:5px 0;cursor:pointer;color:var(--wt-muted);text-align:left;white-space:normal;
   }
   #workspace-main .work-totals button:focus-visible {outline:3px solid var(--wt-link);outline-offset:1px}
-  .wt-head {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;
-    padding:2px 14px;background:var(--wt-soft);border-radius:16px 16px 0 0;font-size:15px}
-  #workspace-main .wt-head button {display:flex;gap:7px;align-items:center;font-weight:650;color:var(--wt-link)}
-  .wt-head button span {display:block;width:40px;height:24px;background:#586b7a;border-radius:25px;padding:3px;box-sizing:border-box;flex-shrink:0}
+  #workspace-main .ledger-cash .ledger-pair[hidden] {display:none!important}
+  .wt-head {
+    display:flex;align-items:center;justify-content:space-between;gap:0 5px;flex-wrap:wrap;
+    padding:1px 14px;border-bottom:1px solid var(--wt-line);font-size:15px;
+  }
+  .wt-head>b {font-weight:700}
+  #workspace-main .wt-head button {
+    display:flex;gap:7px;align-items:center;font-weight:600;color:var(--wt-link);margin-inline-start:auto;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  }
+  .wt-head button span {
+    display:block;width:40px;height:24px;background:#586b7a;border-radius:24px;padding:3px;box-sizing:border-box;flex-shrink:0;
+  }
   .wt-head button span::after {content:'';display:block;border-radius:50%;background:white;width:18px;height:18px}
   .wt-head [aria-checked="true"] span {background:#087353}
   .wt-head [aria-checked="true"] span::after {transform:translateX(16px)}
-  .wt-data {padding:4px 14px 6px}
+  @media (prefers-reduced-motion:no-preference) {
+    .wt-head button span::after {transition:transform .14s ease}
+  }
+  .wt-data {padding:2px 14px 4px}
+  #workspace-main .wt-data button:active {background:var(--wt-soft)}
   .wt-data>button {display:block;width:100%}
-  .wt-scope {float:right;font-size:13px;margin-top:1px;color:var(--wt-muted);max-width:100%}
-  .wt-data button b {display:block;font-size:clamp(15px,4.1vw,19px);color:var(--wt-ink);font-weight:700}
-  .wt-data>button b {clear:both;font-size:clamp(20px,5.7vw,25px)}
-  .wt-data i {color:var(--wt-link);font-weight:700;font-style:normal}
-  .wt-pair {clear:both;display:flex;flex-wrap:wrap;gap:0 10px;padding-block:2px}
-  #workspace-main .work-totals .wt-pair button {flex:1 0 calc(50% - 5px);min-width:max-content;max-width:100%}
+  .wt-scope {
+    float:right;font-size:12px;line-height:1.5;color:var(--wt-link);max-width:100%;background:var(--wt-soft);
+    padding:3px 8px;border-radius:6px;margin-top:2px;font-weight:600;
+  }
+  .wt-data button b {
+    display:block;line-height:1.35;font-size:clamp(15px,4.4vw,19px);color:var(--wt-ink);
+    font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+  }
+  .wt-data>button b {clear:both;font-size:clamp(21px,6.1vw,26px)}
+  .wt-data i {font-style:normal;font-weight:650;line-height:1;color:var(--wt-link);padding-inline-start:1px}
+  .wt-pair {clear:both;display:flex;flex-wrap:wrap;gap:0 12px;border-top:1px solid var(--wt-line);padding-block:2px}
+  #workspace-main .work-totals .wt-pair button {flex:1 0 calc(50% - 6px);min-width:max-content;max-width:100%}
   .wt-pair [data-v="received"] b {color:var(--wt-green)}
-  .wt-balance {border-top:1px solid var(--wt-line);margin-top:3px}
   .wt-balance [data-v="tied"] b {color:var(--wt-warm)}
   .wt-balance [data-v="remaining"] b {color:var(--wt-link)}
   #workspace-main .work-totals p {padding:8px 14px 12px;margin:0;font-size:14px;color:var(--wt-muted)}
@@ -1298,11 +1317,12 @@ Shared screen interaction contract across ledger workspaces. */
   @media(max-width:370px) {
     .wt-head,.wt-data {padding-inline:10px}
     .wt-head {font-size:14px}
+    .wt-scope {padding-inline:5px}
     #workspace-main .work-totals button {font-size:13px}
   }
   @media(min-width:900px) {
     .wt-data {display:grid;grid-template-columns:max-content repeat(2,minmax(0,1fr));column-gap:16px;align-items:center;padding:8px 16px}
-    .wt-scope {display:block;float:none;margin:0 0 2px}
+    .wt-scope {display:block;float:none;width:fit-content;margin:0 0 2px}
     .wt-pair {border-left:1px solid var(--wt-line);border-top:0;padding-left:16px;margin:0}
   }
 }
