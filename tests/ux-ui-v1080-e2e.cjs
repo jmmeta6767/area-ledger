@@ -96,6 +96,7 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
  await require('./ledger-profit-insights.cjs')(page,width,out);
  await require('./ledger-forecast-report.cjs')(page,width);
  await require('./income-report-pdf.cjs')(page,width);
+ await require('./document-workflow.cjs')(page,width);
  await context.close();console.log('PASS v1080 all 15 views, repeat field edits, scan/mic placement and backup at',width);
  }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
