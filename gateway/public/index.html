@@ -4028,6 +4028,13 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
  .income-report .tx-report-item>*{display:block}
 }
 body[data-view="print"] #app.nonav main:has(.ir-tools){overflow:visible}
+/* The mobile shell's overflow-x:hidden makes body a second scroll container. */
+@media screen and (min-height:520px){
+ body[data-view="print"]:not(.sheet-open):has(.ir-tools){overflow-x:visible!important}
+}
+@media screen and (max-height:519px){
+ .ir-tools{position:static}
+}
 @media screen{
  .income-report .tx-report-table,.income-report .ir-boq table{min-width:0;table-layout:fixed;width:100%}
  .income-report .tx-report-table :is(td,th),.income-report .ir-boq :is(td,th){white-space:normal;overflow-wrap:anywhere}

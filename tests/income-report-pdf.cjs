@@ -40,6 +40,11 @@ module.exports=async function checkIncomeReport(page,width){
   const save=page.locator('.ir-save'),ready=page.locator('.ir-save[href]'),preview=page.locator('.income-report');
   await page.locator('[data-report-key=export]').evaluate(e=>e.open=true);
   await page.locator('[data-act=pdfView]').click();await ready.waitFor();
+  await page.evaluate(()=>window.scrollTo({top:900,behavior:'instant'}));
+  assert(await save.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return scrollY>500&&r.top>=0&&r.bottom<innerHeight&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  }),'PDF save stays tappable after scrolling at '+width);
   const source=await preview.evaluate(el=>JSON.stringify([...incomeReportBlocks(el)]));
   for(const s of ['฿1,050,000.35','฿15,300.75','฿10,000.25','จ่ายบางส่วน','฿2,345,678.12','BOQ','งานทดสอบ 27'])assert(source.includes(s),s);
   assert(!source.includes('NaN'));
