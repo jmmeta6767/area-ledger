@@ -105,5 +105,32 @@ module.exports=async function(page,width){
   assert(await page.evaluate(()=>document.querySelector('#dno').value!==S.bills[0].no));
   await page.evaluate(()=>{S.role='foreman';});await act('saveBizDoc');
   assert.equal(await page.evaluate(()=>S.bills.length),2);
+  await page.evaluate(()=>{
+    S=emptyState();S.role='owner';S.ui.wallpaper=false;
+    S.business={legalName:'กิจการทดสอบ',taxId:'0000000000001',branch:'สำนักงานใหญ่',address:'ที่อยู่จำลอง',vatRegistered:false};
+    U.docProjectPid='';U.view='docs';U.sheet=null;render();
+  });
+  await draft('newBill',1,31.50);await fill('dwht',3);await save();
+  assert.deepEqual(await page.evaluate(()=>[docCalc(S.bills[0]).wht,txOutstandingNet(S.tx[0]),whtOf(S.tx[0])]),[0.95,30.55,0.95]);
+  await page.evaluate(()=>{S.business.vatRegistered=true;});
+  assert(await page.evaluate(()=>stateHealth(S).ok&&restoreHealth(restoreParse(backupJson()).state).ok));
+  for(const [vat,rate,instalments,totals] of [[false,3,[1,5,91],[10000,0,300,9700]],[true,0,[10.47,96.53],[10000,700,0,10700]]]){
+    await page.evaluate(v=>{S.business.vatRegistered=v;},vat);
+    await home();await draft('newBill',1,100);
+    await page.locator('.bizdoc-editor details').first().evaluate(el=>el.open=true);
+    await fill('daddr','ที่อยู่ลูกค้าจำลอง');await fill('dwht',rate);await save();
+    for(const amount of instalments){
+      await home();await act('newReceipt');await click('.doc-picker [data-act=billPay]');
+      await fill('payAmount',amount);await act('saveBillPayment');
+      assert.equal(await page.evaluate(()=>U.view),'quoteprint',await page.evaluate(()=>docMessages.at(-1)));
+    }
+    assert.deepEqual(await page.evaluate(()=>{
+      const bill=S.bills.at(-1),r=S.receipts.filter(x=>x.sourceId===bill.id).map(docCalc);
+      return ['after','vat','wht','total'].map(k=>r.reduce((s,x)=>s+Math.round(x[k]*100),0));
+    }),totals);
+    assert(await page.evaluate(()=>billingReconcile('').mismatch===0&&billPaymentSummary(S.bills.at(-1)).remain===0&&restoreHealth(restoreParse(backupJson()).state).ok));
+  }
+  assert(await page.evaluate(()=>!issuerIdReady({taxId:'0000000000000'})&&!!documentInputError('cash',{...S.receipts[0],issuer:{...S.business,address:''}})));
+  console.log('PASS cumulative VAT and withholding, half-satang settlement, historical tax settings and reconciliation');
   console.log('PASS seven document actions, invoice reuses AR, partial receipt, cash rollback, issuer snapshot, partial goods, backup and permissions');
 };

@@ -4851,6 +4851,11 @@ function stateHealth(o){
   keys.filter(function(k){return k!=='projects';}).forEach(function(k){var optionalPid=['purchaseOrders','goodsReceipts','salesInvoices','loans','quotes','bills','receipts','accountingPeriods','bankReconciliations','auditLog','manualJournals','inventoryItems','inventoryMovements','businessAssets','leaseContracts'].includes(k);(Array.isArray(o[k])?o[k]:[]).forEach(function(x){if(!x)return;var organizationTx=k==='tx'&&x.organizationExpense===true&&x.pid==='';if(x.pid&&!maps.projects[x.pid])issues.push(k+' ไม่พบโครงการ: '+x.id);else if(!x.pid&&!optionalPid&&!organizationTx&&!(k==='tx'&&companyDocumentIncome(x)))issues.push(k+' ไม่พบโครงการ: '+x.id);});});
   (o.boq||[]).forEach(function(x){if(x&&(!isFinite(+x.qty)||+x.qty<0||!isFinite(+x.unitPrice)||+x.unitPrice<0))issues.push('BOQ จำนวน/ราคาผิดรูปแบบ');});
   (o.tx||[]).forEach(function(t){if(!t)return;if(!isFinite(+t.amount)||+t.amount<0)issues.push('จำนวนเงินผิดรูปแบบ');if(t.organizationExpense===true){if(t.pid!=='')issues.push('รายการองค์กรต้องไม่มีโครงการ');if(t.type!=='out'||t.cat!=='ค่าใช้จ่ายองค์กร'||ORG_EXPENSE_CATEGORIES.indexOf(t.orgExpenseCategory)<0)issues.push('รายการค่าใช้จ่ายองค์กรผิดรูปแบบ');if(t.orgExpenseCategory==='tax'&&['expense','settlement'].indexOf(t.orgTaxTreatment)<0)issues.push('วิธีลงบัญชีภาษีผิดรูปแบบ');if(t.orgExpenseCategory==='tax'&&t.orgTaxTreatment==='settlement'&&(!t.paid||t.vat||t.wht||Array.isArray(t.payments)&&t.payments.length||!['2100','2200','2300'].includes(t.orgTaxAccount)))issues.push('รายการชำระภาษีค้างผิดรูปแบบ');if(t.orgTaxTreatment==='settlement'&&t.orgExpenseCategory!=='tax')issues.push('การชำระภาษีต้องอยู่ในหมวดภาษี');}if(t.boqId){var bx=maps.boq[t.boqId];if(!bx)issues.push('รายการบัญชีอ้าง BOQ ที่ไม่มี');else if(bx.pid!==t.pid)issues.push('รายจ่ายผูก BOQ คนละโครงการ');if(t.type!=='out')issues.push('รายรับผูก BOQ');}
+    if(t.documentAmounts){
+      var issued=t.billId?maps.bills[t.billId]:maps.receipts[t.receiptId],posted=postedSale(t);
+      var actual=issued&&issued.issuer&&Array.isArray(issued.items)&&issued.items.every(Boolean)?documentSatang(docCalc(issued)):null;
+      if(!posted||!actual||posted.base!==actual.base||posted.vat!==actual.vat||posted.wht!==actual.wht)issues.push('ยอดบัญชีไม่ตรงเอกสาร '+t.id);
+    }
     [['billId','bills'],['receiptId','receipts']].forEach(function(pair){if(t[pair[0]]){var d=maps[pair[1]][t[pair[0]]];if(!d)issues.push('รายการบัญชีอ้างเอกสารที่ไม่พบ');else if(d.pid!==t.pid)issues.push('รายการบัญชี/เอกสารคนละโครงการ');}});
   });
   ['quotes','bills','receipts'].forEach(function(k){var nos=Object.create(null);(o[k]||[]).forEach(function(d){if(!d)return;if(d.no){if(nos[d.no])issues.push('เลขเอกสารซ้ำ '+d.no);nos[d.no]=1;}if(d.sourceId){var source=maps[d.sourceKind==='bill'?'bills':'quotes'][d.sourceId];if(!source)issues.push('เอกสารอ้างต้นทางที่ไม่พบ');else if(source.pid!==d.pid)issues.push('เอกสารต้นทางคนละโครงการ');}});});
@@ -4902,8 +4907,8 @@ function stateHealth(o){
   ['1000','1010','1100','1150','1200','2000','2100','2200','2300','3000','4000','5000','5500','5600','5700'].forEach(function(code){if(!ca[code])issues.push('ผังบัญชีขาดบัญชีระบบ '+code);});
   (o.manualJournals||[]).forEach(function(j){if(!j||!validIsoDate(j.date)||!Array.isArray(j.lines)||j.lines.length<2){issues.push('สมุดรายวันปรับปรุงผิดรูปแบบ');return;}var d=0,c=0;j.lines.forEach(function(l){if(!ca[l.account])issues.push('สมุดรายวันอ้างบัญชีที่ไม่มี '+(l.account||''));d+=+l.debit||0;c+=+l.credit||0;});if(Math.abs(d-c)>.01||d<=0)issues.push('สมุดรายวันเดบิต/เครดิตไม่สมดุล');});
   /* Reconcile the supplied snapshot, including backup previews, without mutating global state. */
-  (o.bills||[]).forEach(function(b){if(!b)return;var rows=(o.tx||[]).filter(function(t){return t&&t.type==='in'&&(t.billId===b.id||(t.docId===b.id&&(t.cat==='รับเงินค่างวดงาน'||(t.note||'').indexOf('ใบวางบิล')>=0)));}),items=docItems(b),gross=items.reduce(function(n,x){var v=x.qty*x.unitPrice;return n+v-Math.min(v,Math.max(0,x.discount));},0),after=Math.max(0,gross-(+b.discount||0)),total=Math.round(after*(1+((o.business||{}).vatRegistered?.07:0)-(+b.whtRate||0)/100)*100)/100,paid=Math.round(rows.reduce(function(n,t){return n+(txPayments(t).length?txPaidNet(t):(t.paid?net(t):0));},0)*100)/100,pending=rows.filter(function(t){return txOutstandingNet(t)>.01;}),remain=Math.max(0,Math.round((total-paid)*100)/100);
-    if(paid-total>.011||Math.abs(pending.reduce(function(n,t){return n+txOutstandingNet(t);},0)-remain)>.011||pending.length>1)issues.push('ยอดใบวางบิล/ลูกหนี้ไม่ตรง '+b.id);
+  (o.bills||[]).forEach(function(b){if(!b)return;var rows=(o.tx||[]).filter(function(t){return t&&t.type==='in'&&(t.billId===b.id||(t.docId===b.id&&(t.cat==='รับเงินค่างวดงาน'||(t.note||'').indexOf('ใบวางบิล')>=0)));}),items=docItems(b),gross=items.reduce(function(n,x){var v=x.qty*x.unitPrice;return n+v-Math.min(v,Math.max(0,x.discount));},0),after=Math.max(0,gross-(+b.discount||0)),total=b.issuer?docCalc(b).total:Math.round(after*(1+((o.business||{}).vatRegistered?.07:0)-(+b.whtRate||0)/100)*100)/100,paid=Math.round(rows.reduce(function(n,t){return n+(txPayments(t).length?txPaidNet(t):(t.paid?net(t):0));},0)*100)/100,pending=rows.filter(function(t){return txOutstandingNet(t)>0;}),remain=Math.max(0,Math.round((total-paid)*100)/100);
+    if(paid-total>(b.issuer ? .005 : .011)||Math.abs(pending.reduce(function(n,t){return n+txOutstandingNet(t);},0)-remain)>(b.issuer ? .005 : .011)||pending.length>1)issues.push('ยอดใบวางบิล/ลูกหนี้ไม่ตรง '+b.id);
     rows.forEach(function(t){if(txPayments(t).length){txPayments(t).forEach(function(p){var rc=p.receiptId?maps.receipts[p.receiptId]:null;if(!rc||rc.sourceId!==b.id||rc.sourceKind!=='bill'||rc.pid!==t.pid)issues.push('รับเงิน/ใบเสร็จไม่สัมพันธ์ '+t.id);else if(rc.paymentAmount!==undefined&&Math.abs(+rc.paymentAmount-(+p.amount||0))>.011)issues.push('ยอดรับเงิน/ใบเสร็จไม่ตรง '+t.id);});return;}if(t.paid){var rc=maps.receipts[t.receiptId];if(!rc||rc.sourceId!==b.id||rc.sourceKind!=='bill'||rc.pid!==t.pid)issues.push('รับเงิน/ใบเสร็จไม่สัมพันธ์ '+t.id);else if(rc.paymentAmount!==undefined&&Math.abs(+rc.paymentAmount-net(t))>.011)issues.push('ยอดรับเงิน/ใบเสร็จไม่ตรง '+t.id);}});
   });
   var batches=Object.create(null);(o.boq||[]).forEach(function(x){if(x&&x.importBatch){var k=x.pid+'|'+x.importBatch;(batches[k]||(batches[k]=[])).push(x);}});Object.keys(batches).forEach(function(k){var files=new Set(),times=new Set();batches[k].forEach(function(x){files.add(x.importFile||'');if(x.importedAt)times.add(Math.floor((+x.importedAt||0)/60000));});if(files.size>1)issues.push('BOQ import batch มีชื่อไฟล์ไม่สอดคล้อง');if(times.size>1)issues.push('BOQ import batch มีเวลานำเข้าไม่สอดคล้อง');});
@@ -5322,10 +5327,21 @@ function receiveGuaranteeRecord(g){
 }
 
 /* ---------- คำนวณ ---------- */
-function base(t){return t.vat?t.amount/1.07:t.amount;}
-function vatOf(t){return t.vat?t.amount-base(t):0;}
-function whtOf(t){var r=t&&t.wht?(t.whtRate!==undefined&&t.whtRate!==null&&t.whtRate!==''?Math.max(0,+t.whtRate||0):3):0;return r?base(t)*(r/100):0;}
-function net(t){return t.amount-whtOf(t);}
+// Only newly issued sales carry posted satang amounts. Keep the original
+// calculation for existing ledger entries and manual income/expenses.
+function documentSatang(c){
+  return {base:Math.round(c.after*100),vat:Math.round(c.vat*100),wht:Math.round(c.wht*100)};
+}
+function postedSale(t){
+  var p=t&&t.documentAmounts;
+  return p&&t.type==='in'&&(t.billId||t.receiptId)&&Number.isSafeInteger(p.base)&&p.base>=0&&
+    Number.isSafeInteger(p.vat)&&p.vat>=0&&Number.isSafeInteger(p.wht)&&p.wht>=0&&p.wht<=p.base&&
+    p.base+p.vat===Math.round(t.amount*100)?p:null;
+}
+function base(t){var p=postedSale(t);return p?p.base/100:t.vat?t.amount/1.07:t.amount;}
+function vatOf(t){var p=postedSale(t);return p?p.vat/100:t.vat?t.amount-base(t):0;}
+function whtOf(t){var p=postedSale(t);if(p)return p.wht/100;var r=t&&t.wht?(t.whtRate!==undefined&&t.whtRate!==null&&t.whtRate!==''?Math.max(0,+t.whtRate||0):3):0;return r?base(t)*(r/100):0;}
+function net(t){var p=postedSale(t);return p?(p.base+p.vat-p.wht)/100:t.amount-whtOf(t);}
 function txPayments(t){return t&&Array.isArray(t.payments)?t.payments:[];}
 // Recorded payments settle the amount offered by the payment form, in whole satang.
 // For entries without payment rows keep the original precision until aggregation.
@@ -10709,7 +10725,7 @@ function documentInputError(kind,d){
   if(kind!=='invoice'&&d.dueDate&&(!validIsoDate(d.dueDate)||d.dueDate<d.date))return 'วันครบกำหนดต้องไม่ก่อนวันออกเอกสาร';
   if(d.customerTaxId&&!/^\d{13}$/.test(d.customerTaxId))return 'เลขผู้เสียภาษีของคู่ค้าต้องมี 13 หลัก หรือเว้นว่าง';
   if(kind!=='quote'&&(!b.legalName||!b.address||!issuerIdReady(b)))return 'กรอกชื่อ ที่อยู่ และเลขผู้เสียภาษีกิจการ 13 หลักในตั้งค่า';
-  if(kind==='bill'&&txPayableSatang(billTxMeta(d,calc.total))!==Math.round(calc.total*100))return 'ยอดภาษีกับยอดลูกหนี้ต่างกัน โปรดตรวจการปัดเศษกับผู้ทำบัญชี';
+  if(kind==='bill'&&calc.wht>calc.after)return 'ตรวจยอดหัก ณ ที่จ่ายก่อนออกเอกสาร';
   if(kind==='receipt'||kind==='cash'){
     if(d.date>today())return 'วันที่รับเงินจริงต้องไม่อยู่ในอนาคต';
     if(!d.receiptBook)return 'ตรวจเล่มที่ใบรับ';
@@ -10829,7 +10845,7 @@ function docHubBillState(){
   (S.bills||[]).forEach(function(b){
     var sm=billPaymentSummary(b);
     paid+=sm.paid;
-    if(sm.remain<=.01)return;
+    if(sm.remain<=0)return;
     open.push(b);openAmount+=sm.remain;
     if(b.dueDate){
       var d=dd(today(),b.dueDate);
@@ -10860,9 +10876,9 @@ function docQueryMatch(d,kind,q){
 function docBillFilterMatch(b,f){
   var sm=billPaymentSummary(b);f=f||'all';
   if(f==='all')return true;
-  if(f==='paid')return sm.remain<=.01;
-  if(f==='open')return sm.remain>.01;
-  if(f==='overdue')return sm.remain>.01&&!!b.dueDate&&dd(today(),b.dueDate)<0;
+  if(f==='paid')return sm.remain<=0;
+  if(f==='open')return sm.remain>0;
+  if(f==='overdue')return sm.remain>0&&!!b.dueDate&&dd(today(),b.dueDate)<0;
   return true;
 }
 function docListApplySearch(query){
@@ -10939,6 +10955,10 @@ function docCalc(q){
     sub=rows.reduce(function(n,x){return money(n+money(x.qty*x.unitPrice));},0);
     discount=money(Math.min(sub,lineDiscount+globalDiscount));after=money(Math.max(0,sub-discount));
     vat=vat?money(after*.07):0;wht=wht?money(after*(+q.whtRate/100)):0;
+    if(q.paymentAmount&&q.portion){
+      var a=q.portion;
+      return {sub:a.base/100,lineDiscount:0,globalDiscount:0,discount:0,after:a.base/100,vat:a.vat/100,wht:a.wht/100,total:(a.base+a.vat-a.wht)/100};
+    }
     if(q.paymentAmount&&q.partialPayment){
       // The linked settlement is the cash actually received, even on a fractional instalment.
       var received=money(q.paymentAmount);
@@ -10992,7 +11012,7 @@ function billReceivable(bill){var rows=billPayments(bill);return rows.find(funct
 function billPaymentSummary(bill){var total=Math.round(docCalc(bill).total*100)/100,rows=billPayments(bill),paid=Math.round(rows.reduce(function(a,t){return a+(txPayments(t).length?txPaidNet(t):(t.paid?net(t):0));},0)*100)/100;paid=Math.min(total,Math.max(0,paid));return {total:total,paid:paid,remain:Math.max(0,Math.round((total-paid)*100)/100),rows:rows};}
 function billHasSettlement(bill){return !!bill&&(billPayments(bill)||[]).some(function(t){return txPaidNet(t)>0;});}
 function billTxMeta(bill,netTarget){var c=docCalc(bill),target=Math.max(0,+netTarget||0),ratio=c.total>0?target/c.total:0,gross=(c.after+c.vat)*ratio,rate=Math.max(0,+bill.whtRate||0);return {amount:Math.round(gross*100)/100,vat:c.vat>0,wht:c.wht>0,whtRate:rate};}
-function syncBillReceivable(bill){if(!bill)return null;var sm=billPaymentSummary(bill),tx=sm.rows.find(function(t){return !t.paid;});if(sm.remain<=0)return sm.rows[0]||null;var meta=billTxMeta(bill,sm.total),data={date:bill.date||today(),type:'in',amount:meta.amount,cat:'รับเงินค่างวดงาน',sub:'ใบวางบิล '+(bill.no||''),pid:bill.pid||'',partner:bill.customer||'',vat:meta.vat,wht:meta.wht,whtRate:meta.whtRate,paid:false,due:bill.dueDate||'',pay:'',photo:'',note:'ลูกหนี้จากใบวางบิล '+(bill.no||''),billId:bill.id,docId:bill.id};if(!bill.pid&&bill.issuer)data.documentScope='company';if(tx){var keep=txPayments(tx).slice();Object.assign(tx,data);if(keep.length)tx.payments=keep;return tx;}tx=Object.assign({id:'bill-receivable-'+bill.id+'-'+uid(),payments:[]},data);S.tx.push(tx);return tx;}
+function syncBillReceivable(bill){if(!bill)return null;var sm=billPaymentSummary(bill),tx=sm.rows.find(function(t){return !t.paid;});if(sm.remain<=0)return sm.rows[0]||null;var meta=billTxMeta(bill,sm.total),data={date:bill.date||today(),type:'in',amount:meta.amount,cat:'รับเงินค่างวดงาน',sub:'ใบวางบิล '+(bill.no||''),pid:bill.pid||'',partner:bill.customer||'',vat:meta.vat,wht:meta.wht,whtRate:meta.whtRate,paid:false,due:bill.dueDate||'',pay:'',photo:'',note:'ลูกหนี้จากใบวางบิล '+(bill.no||''),billId:bill.id,docId:bill.id};if(bill.issuer)data.documentAmounts=documentSatang(docCalc(bill));if(!bill.pid&&bill.issuer)data.documentScope='company';if(tx){var keep=txPayments(tx).slice();Object.assign(tx,data);if(keep.length)tx.payments=keep;return tx;}tx=Object.assign({id:'bill-receivable-'+bill.id+'-'+uid(),payments:[]},data);S.tx.push(tx);return tx;}
 function settleBillReceivable(bill,receipt,amount,payMethod,payDate){var sm=billPaymentSummary(bill),amt=Math.round(Math.max(0,+amount||docCalc(receipt||bill).total)*100)/100;if(amt<=0||sm.remain<=0)return null;amt=Math.min(amt,sm.remain);var tx=sm.rows.find(function(t){return !t.paid;});if(!tx){tx=syncBillReceivable(bill);if(!tx)return null;}tx.payments=txPayments(tx).slice();var p={id:'arp-'+uid(),date:payDate||(receipt&&receipt.date)||today(),amount:amt,pay:payMethod||'transfer',receiptId:receipt?receipt.id:'',createdAt:Date.now()};tx.payments.push(p);tx.lastPaymentDate=p.date;tx.lastReceiptId=p.receiptId;return tx;}
 function documentFlowIntegrity(pid){
   var issues=[],warnings=[],quotes=S.quotes||[],bills=(S.bills||[]).filter(function(b){return !pid||b.pid===pid;}),receipts=(S.receipts||[]).filter(function(r){return !pid||r.pid===pid;});
@@ -11018,12 +11038,12 @@ function documentFlowIntegrity(pid){
 function billingReconcile(pid){
   var bills=(S.bills||[]).filter(function(b){return !pid||b.pid===pid;}),open=0,paid=0,overdue=0,unlinked=0,mismatch=0,missingReceipt=0,orphanTx=0;
   bills.forEach(function(b){
-    var sm=billPaymentSummary(b),pending=sm.rows.filter(function(t){return !t.paid;}),paidRows=sm.rows.filter(function(t){return t.paid||txPaidNet(t)>.01;});
+    var sm=billPaymentSummary(b),pending=sm.rows.filter(function(t){return txOutstandingNet(t)>0;}),paidRows=sm.rows.filter(function(t){return t.paid||txPaidNet(t)>0;});
     paid+=sm.paid;open+=sm.remain;
-    if(sm.remain>.01&&b.dueDate&&dd(today(),b.dueDate)<0)overdue+=sm.remain;
-    if(sm.remain>.01&&pending.length===0)unlinked++;
-    if(sm.remain<=.01&&pending.length>0)mismatch++;
-    if(sm.remain>.01&&pending.length){
+    if(sm.remain>0&&b.dueDate&&dd(today(),b.dueDate)<0)overdue+=sm.remain;
+    if(sm.remain>0&&pending.length===0)unlinked++;
+    if(sm.remain<=0&&pending.length>0)mismatch++;
+    if(sm.remain>0&&pending.length){
       var pendingNet=Math.round(pending.reduce(function(a,t){return a+txOutstandingNet(t);},0)*100)/100;
       if(pending.length!==1||Math.abs(pendingNet-sm.remain)>.01)mismatch++;
     }
@@ -11039,10 +11059,10 @@ function billingReconcile(pid){
 function safeRepairBilling(pid){return storageRun((function*(){
   var repairSnapshot=JSON.parse(JSON.stringify(S)),before=billingReconcile(pid),created=0,updated=0;
   (S.bills||[]).filter(function(b){return !pid||b.pid===pid;}).forEach(function(b){
-    var sm=billPaymentSummary(b),pending=sm.rows.filter(function(t){return !t.paid;});
-    if(sm.remain>.01){
+    var sm=billPaymentSummary(b),pending=sm.rows.filter(function(t){return txOutstandingNet(t)>0;});
+    if(sm.remain>0){
       if(pending.length===0){syncBillReceivable(b);created++;return;}
-      if(pending.length===1&&Math.abs(net(pending[0])-sm.remain)>.01){syncBillReceivable(b);updated++;}
+      if(pending.length===1&&Math.abs(txOutstandingNet(pending[0])-sm.remain)>.005){syncBillReceivable(b);updated++;}
       return;
     }
     if(pending.length===1){
@@ -11053,7 +11073,24 @@ function safeRepairBilling(pid){return storageRun((function*(){
   if(created||updated){if(!(yield persist())){S=repairSnapshot;toast('ซ่อมความเชื่อมโยงไม่สำเร็จ กรุณาลองใหม่');return null;}}
   return {before:before,after:billingReconcile(pid),created:created,updated:updated};
 }).apply(this,arguments));}
-function billStatus(bill){var sm=billPaymentSummary(bill);if(sm.total>0&&sm.remain<=0)return {cls:'in',text:'รับครบแล้ว'};if(sm.paid>0)return {cls:'pend',text:'รับบางส่วน '+fmt(sm.paid)+' · เหลือ '+fmt(sm.remain)};if(bill.dueDate){var d=dd(today(),bill.dueDate);if(d<0)return {cls:'out',text:'เลยกำหนด '+(-d)+' วัน'};if(d===0)return {cls:'out',text:'ครบกำหนดวันนี้'};if(d<=7)return {cls:'pend',text:'ครบกำหนดใน '+d+' วัน'};}return {cls:'pend',text:'ค้างรับ '+fmt(sm.remain)};}
+function billStatus(bill){var sm=billPaymentSummary(bill);if(sm.total>0&&sm.remain<=0)return {cls:'in',text:'รับครบแล้ว'};if(sm.paid>0)return {cls:'pend',text:'รับบางส่วน '+fmt(sm.paid,true)+' · เหลือ '+fmt(sm.remain,true)};if(bill.dueDate){var d=dd(today(),bill.dueDate);if(d<0)return {cls:'out',text:'เลยกำหนด '+(-d)+' วัน'};if(d===0)return {cls:'out',text:'ครบกำหนดวันนี้'};if(d<=7)return {cls:'pend',text:'ครบกำหนดใน '+d+' วัน'};}return {cls:'pend',text:'ค้างรับ '+fmt(sm.remain,true)};}
+// Allocate cumulatively, then subtract *issued* receipts. The last instalment
+// takes the exact residual, including any satang carried from earlier rounding.
+function receiptPortion(bill,summary,amount){
+  var total=documentSatang(docCalc(bill)),netTotal=total.base+total.vat-total.wht;
+  var prior={base:0,vat:0,wht:0},paid=Math.round(summary.paid*100),cash=Math.round(amount*100);
+  (S.receipts||[]).forEach(function(r){
+    if(r.sourceKind!=='bill'||r.sourceId!==bill.id)return;
+    var a=documentSatang(docCalc(r));
+    prior.base+=a.base;prior.vat+=a.vat;prior.wht+=a.wht;
+  });
+  if(prior.base+prior.vat-prior.wht!==paid||paid+cash>netTotal||cash<=0)return null;
+  var cumulative=paid+cash,final=cumulative===netTotal;
+  var withheld=final?total.wht:Math.round(total.wht*cumulative/netTotal);
+  var gross=cumulative+withheld,vat=final?total.vat:Math.round(total.vat*gross/(total.base+total.vat));
+  var part={base:gross-vat-prior.base,vat:vat-prior.vat,wht:withheld-prior.wht};
+  return part.base>=0&&part.vat>=0&&part.wht>=0?part:null;
+}
 function paymentReceiptFromBill(bill,amount,payDate){var c=docCalc(bill),sm=billPaymentSummary(bill),amt=Math.min(sm.remain,Math.max(0,+amount||0)),ratio=c.total>0?amt/c.total:0,desc='รับชำระตามใบวางบิล '+(bill.no||'')+(amt<sm.remain?' (บางส่วน)':'');return {id:uid(),no:nextDocNo('receipt'),date:payDate||today(),customer:bill.customer||'',customerAddress:bill.customerAddress||'',customerTaxId:bill.customerTaxId||'',customerBranch:bill.customerBranch||'',customerVatRegistered:!!bill.customerVatRegistered,seller:bill.seller||'',project:bill.project||'',pid:bill.pid||'',items:[{description:desc,qty:1,unit:'งวด',unitPrice:Math.round(c.after*ratio*10000)/10000,discount:0}],description:desc,qty:1,unit:'งวด',unitPrice:Math.round(c.after*ratio*10000)/10000,discount:0,whtRate:+bill.whtRate||0,dueDate:'',note:'รับชำระจาก '+(bill.no||''),sourceId:bill.id,sourceKind:'bill',paymentAmount:amt};}
 
 function vBusinessDoc(){
@@ -12860,6 +12897,11 @@ document.addEventListener('click',function(e){return storageRun((function*(){
     if(sm1.paid===0&&amt1===sm1.total){
       rc.items=docItems(bp1);rc.discount=bp1.discount||0;
     }else{
+      if(bp1.issuer){
+        rc.portion=receiptPortion(bp1,sm1,amt1);
+        if(!rc.portion){toast('ตรวจยอดใบเสร็จเดิมก่อนรับเงิน');return;}
+        rc.unitPrice=rc.items[0].unitPrice=rc.portion.base/100;
+      }
       rc.partialPayment=true;rc.note+=' · รายการอ้างอิง '+docItems(bp1).map(function(x){return x.description+' '+x.qty+' '+x.unit+' × '+fmt(x.unitPrice,true);}).join(' · ');
     }
     rc.receiptBook=date1.slice(0,7).replace('-','');if(bp1.issuer&&bp1.issuer.vatRegistered!==rc.issuer.vatRegistered){toast('สถานะ VAT เปลี่ยนไป โปรดให้ผู้ทำบัญชีตรวจเอกสารก่อนรับเงิน');return;}taxErr1=documentInputError('receipt',rc);if(docMoney(docCalc(rc).total)!==amt1){toast('ยอดใบรับไม่ตรงยอดชำระ โปรดตรวจสตางค์');return;}if(taxErr1){toast(taxErr1);return;}var paySig=[bp1.id,date1,amt1,method1].join('|'),recentPay=(S.receipts||[]).some(function(r){return r.sourceId===bp1.id&&r.paymentSig===paySig;});if(recentPay){toast('รายการรับเงินนี้ถูกบันทึกแล้ว');return;}rc.paymentSig=paySig;rc.createdAt=Date.now();rc.updatedAt=rc.createdAt;U.saveLock=true;var snap=JSON.parse(JSON.stringify(S));S.receipts.push(rc);if(!settleBillReceivable(bp1,rc,amt1,method1,date1)){S=snap;U.saveLock=false;toast('ตรวจลูกหนี้ก่อนรับเงิน');return;}accountingAudit('bill-payment','bill',bp1.id,null,{amount:amt1,date:date1,receiptId:rc.id},'รับชำระและออกใบเสร็จ');if(!(yield persist())){S=snap;U.saveLock=false;toast('บันทึกไม่สำเร็จ ข้อมูลเดิมยังอยู่');return;}U.saveLock=false;U.sheet=null;U.docKind='receipt';U.docId=rc.id;go('quoteprint');toast('บันทึกรับเงิน '+fmt(amt1,1)+' และออกใบเสร็จแล้ว');return;}
@@ -12901,7 +12943,7 @@ document.addEventListener('click',function(e){return storageRun((function*(){
       yield issueLedgerDoc(kind,d,function(){
         S.receipts.push(d);
         S.tx.push({id:uid(),pid:d.pid,type:'in',date:d.date,partner:d.customer,cat:'รายได้อื่นๆ',sub:'ขายเงินสด '+d.no,
-          amount:docCalc(d).total,pay:'cash',paid:true,documentScope:d.pid?'project':'company',vat:d.issuer.vatRegistered,wht:false,receiptId:d.id,createdAt:Date.now()});
+          amount:docCalc(d).total,documentAmounts:documentSatang(docCalc(d)),pay:'cash',paid:true,documentScope:d.pid?'project':'company',vat:d.issuer.vatRegistered,wht:false,receiptId:d.id,createdAt:Date.now()});
       });return;
     }
     var taxErr=documentInputError(kind,d);if(taxErr){toast(taxErr);return;}
