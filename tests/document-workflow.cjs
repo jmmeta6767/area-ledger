@@ -130,6 +130,36 @@ module.exports=async function(page,width){
     }),totals);
     assert(await page.evaluate(()=>billingReconcile('').mismatch===0&&billPaymentSummary(S.bills.at(-1)).remain===0&&restoreHealth(restoreParse(backupJson()).state).ok));
   }
+  assert(await page.evaluate(()=>{
+    const change=JSON.parse(JSON.stringify(S)),rc=change.receipts.at(-1);
+    rc.portion.base++;
+    if(stateHealth(change).ok||restoreHealth(change).ok)return false;
+    rc.portion.vat--; // same cash, different tax
+    return !stateHealth(change).ok&&stateHealth(S).ok;
+  }));
+  await page.evaluate(()=>{S.business.vatRegistered=false;});
+  await home();await draft('newBill',1,104);await save();
+  for(let i=0;i<2;i++){
+    await home();await act('newReceipt');await click('.doc-picker [data-act=billPay]');
+    await fill('payAmount','52');
+    if(i===1)await page.waitForTimeout(800);
+    await act('saveBillPayment');
+  }
+  const repeat=page.locator('#payAgain');
+  assert(await repeat.isVisible());
+  assert.equal(await page.evaluate(()=>billPaymentSummary(S.bills.at(-1)).remain),52);
+  await repeat.check();await fill('payAmount','51');
+  assert(!await repeat.isChecked());
+  await fill('payAmount','52');await page.waitForTimeout(800);await act('saveBillPayment');
+  await repeat.check();
+  await page.evaluate(()=>{const btn=document.querySelector('[data-act=saveBillPayment]');btn.click();btn.click();});
+  await page.waitForFunction(()=>U.sheet===null);
+  assert(await page.evaluate(()=>{
+    const b=S.bills.at(-1),r=S.receipts.filter(x=>x.sourceId===b.id);
+    return r.length===2&&r[1].confirmedRepeatOf===r[0].id&&r[1].no!==r[0].no&&
+      billPaymentSummary(b).remain===0&&stateHealth(S).ok&&restoreHealth(restoreParse(backupJson()).state).ok;
+  }));
+  console.log('PASS explicit second payment, double-tap guard and printed receipt checks');
   assert(await page.evaluate(()=>!issuerIdReady({taxId:'0000000000000'})&&!!documentInputError('cash',{...S.receipts[0],issuer:{...S.business,address:''}})));
   console.log('PASS cumulative VAT and withholding, half-satang settlement, historical tax settings and reconciliation');
   console.log('PASS seven document actions, invoice reuses AR, partial receipt, cash rollback, issuer snapshot, partial goods, backup and permissions');
