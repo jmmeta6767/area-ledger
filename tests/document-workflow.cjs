@@ -60,11 +60,25 @@ module.exports=async function(page,width){
   await receive('dl-01',1);assert.equal(await page.evaluate(()=>S.goodsReceipts.length),1);
   await receive('DL-02',3);
   assert.deepEqual(await page.evaluate(()=>[remainingGoods(S.purchaseOrders[0])[0],S.goodsReceipts.length,S.tx.length,S.inventoryMovements.length]),[0,2,2,0]);
+  await page.emulateMedia({media:'print'});
+  assert(await page.evaluate(()=>{
+    const paper=document.querySelector('.rd-paper');
+    return getComputedStyle(paper).visibility==='visible'&&getComputedStyle(paper).position==='relative'&&
+      paper.clientHeight>250&&paper.querySelector('.grand').innerText.includes('375.75')&&
+      document.querySelector('.system-document-preview').clientHeight>=paper.clientHeight-1;
+  }));
+  await page.emulateMedia({media:'screen'});
   const checked=await page.evaluate(()=>{
     const parsed=restoreParse(backupJson());
     return [parsed.ok,parsed.state?.salesInvoices.length,parsed.state?.purchaseOrders.length,parsed.state?.goodsReceipts.length,documentFlowIntegrity('').issues.length];
   });
   assert.deepEqual(checked,[true,1,1,2,0]);
+  const validity=await page.evaluate(()=>{
+    const parsed=restoreParse(backupJson()),orphan=JSON.parse(JSON.stringify(S)),wrong=JSON.parse(JSON.stringify(S));
+    orphan.tx[1].receiptId='unknown';wrong.tx[0].amount+=0.01;
+    return [stateHealth(S).ok,restoreHealth(parsed.state).ok,stateHealth(orphan).ok,stateHealth(wrong).ok];
+  });
+  assert.deepEqual(validity,[true,true,false,false]);
   assert(await page.evaluate(()=>{
     const bad=JSON.parse(JSON.stringify(S));
     bad.goodsReceipts[0].items[0].qty=20;
@@ -72,12 +86,16 @@ module.exports=async function(page,width){
     return !stateHealth(bad).ok&&restoreDiffWarning({},S,missing).includes('เอกสารธุรกิจ')&&
       !documentInputError('receipt',S.receipts[0])&&docCalc(S.receipts[0]).total===100.10;
   }));
+  await page.evaluate(()=>{S.projects.push({id:'example',name:'โครงการทดสอบ',status:'active',contract:1200});});
   await home();await act('newQuote');
+  await page.locator('#qprojectId').selectOption('example');
+  assert.equal(await page.locator('#qproj').inputValue(),'โครงการทดสอบ');
   await fill('qcust','ผู้ซื้อทดสอบ');await fill('qdesc0','งานตัวอย่าง');await fill('qqty0',2);await fill('qprice0',15.75);
   await act('saveQuote');assert.equal(await page.evaluate(()=>S.quotes.length),1);
   await act('convertDoc');assert.equal(await page.evaluate(()=>S.bills.length),2);
   await page.locator('.system-document-toolbar [data-act=billPay]').click();await fill('payAmount','31.50');await act('saveBillPayment');
   assert.deepEqual(await page.evaluate(()=>[S.receipts.length,billPaymentSummary(S.bills[1]).remain,S.receipts.at(-1).items[0].description]),[3,0,'งานตัวอย่าง']);
+  assert(await page.evaluate(()=>S.bills[1].pid==='example'&&S.tx[2].pid==='example'&&S.receipts[2].pid==='example'&&restoreHealth(restoreParse(backupJson()).state).ok));
   assert(await page.evaluate(()=>{
     const base=S.bills[1],copy=Object.assign({},base,{issuer:{...base.issuer,vatRegistered:true},whtRate:3});
     const v=docCalc(copy);
