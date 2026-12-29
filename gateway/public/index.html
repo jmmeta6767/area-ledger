@@ -3965,6 +3965,78 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
  .forecast-report article>b{font-size:10pt}
  .forecast-total{padding:0;margin:2mm 0;background:white}
 }
+/* Income/expense export. Keep the report independent of the dashboard and other print views. */
+.ir-tools,.pv.income-report{width:100%;max-width:920px;margin:0 auto;color:var(--ink);font-variant-numeric:tabular-nums}
+.ir-tools{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;padding:6px 0;background:var(--bg)}
+.ir-actions{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px}
+.ir-actions :is(button,a){display:flex;align-items:center;justify-content:center;gap:4px;min-height:46px;padding:6px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-weight:650;font-size:1rem;text-decoration:none;color:inherit}
+.ir-actions svg{width:19px;height:19px;flex:none}
+.ir-actions .ir-save{background:#ffce45;border-color:#eeb729;color:#392900}
+.ir-save[aria-disabled=true]{opacity:.68}
+.ir-help{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 12px;color:var(--muted);font-size:.86rem;text-align:center}
+.ir-help span{padding:6px 0}
+.ir-help :is(a,button){padding:10px 2px;min-height:44px;font-weight:650;text-decoration:underline;text-underline-offset:3px;background:none;border:0;color:inherit}
+.income-report,.income-report :is(td,.num,.crow b,.subrow span){overflow-wrap:anywhere;white-space:normal}
+.income-report :is(.ir-summary,article,.crow){background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px}
+.income-report :is(h1,h2,h3,dl,dd,p){margin:0}
+.income-report .ir-heading,.ir-projects dl>div,.ir-totals .ir-net{display:flex;flex-wrap:wrap;gap:2px 10px;justify-content:space-between;align-items:baseline}
+.income-report h1{font:650 1.18rem/1.45 var(--display)}
+.income-report h2{font-size:1.08rem;margin:0 0 9px}
+.income-report h3{font-size:1.04rem}
+.income-report :is(p,dt,.ir-heading span){font-size:.9rem;color:var(--muted)}
+.income-report p{margin:4px 0 10px}
+.income-report .ir-scope{margin:2px 0 14px;font-size:1rem}
+.ir-totals{display:flex;flex-wrap:wrap;gap:10px 12px}
+.ir-totals>div{min-width:0;flex:1 1 max-content}
+.ir-totals dd{font-weight:700;font-size:clamp(1rem,4.5vw,1.28rem)}
+.ir-totals .ir-net{flex:1 0 100%;padding:10px 12px;background:#113e67;border-radius:10px;color:white}
+.ir-totals .ir-net dt{color:#fff}
+.ir-projects dl{margin-top:10px}
+.ir-projects dl>div{border-top:1px solid var(--line);padding:8px 0}
+.ir-projects dl>div:last-child{padding-bottom:0}
+.ir-projects dd,.ir-net dd{max-width:100%;margin-left:auto;text-align:right;font-weight:650}
+.ir-projects .profit-rate{font-size:.86rem;font-weight:500;display:inline-block;margin-inline-start:5px}
+.income-report .crow .h,.income-report .subrow{gap:6px 14px;align-items:baseline}
+.income-report .crow .num{flex-shrink:0;max-width:62%;text-align:right}
+.income-report .subrow{padding:6px 0}
+.income-report .ir-boq td:not(:first-child),.income-report .ir-boq th:not(:first-child){text-align:right}
+.ir-boq td span{display:block}
+@media screen and (max-width:700px){
+ .ir-boq :is(table,tbody){display:block;width:100%;min-width:0}
+ .ir-boq thead{display:none}
+ .ir-boq tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border:1px solid var(--line);background:var(--surface);border-radius:12px;margin-bottom:8px}
+ .ir-boq tr td,.income-report .ir-boq td:not(:first-child){text-align:left;border:0;padding:0;font-size:.93rem}
+ .ir-boq td:first-child{grid-column:1/-1;font-weight:650}
+ .ir-boq td[data-label]:before{display:block;content:attr(data-label);color:var(--muted);font-size:.82rem}
+}
+@media screen and (max-width:370px){
+ .ir-actions :is(button,a){padding-inline:7px;font-size:.94rem}
+ .income-report :is(.ir-summary,article,.crow){padding:12px}
+}
+@media print{
+ body[data-view="print"] #app.nonav main:has(.income-report){padding:0!important;animation:none!important}
+ .pv.income-report{max-width:none}
+ .income-report :is(.ir-summary,article,.crow){border-radius:0;padding:3mm;margin-bottom:2mm}
+ .income-report :is(.ir-summary,article,.subrow,.ir-projects dl>div){break-inside:avoid}
+ .income-report :is(h2,h3,.crow .h){break-after:avoid}
+ .income-report .sec{margin-top:4mm}
+ .income-report :is(p,dt,dd,td,th,.num,.subrow,.profit-rate){font-size:9pt!important}
+ .income-report .ir-projects dl>div{padding:1mm 0}
+ .income-report .ir-net,.income-report .ir-net dt{color:#111;background:white}
+ .income-report table{table-layout:fixed;width:100%;min-width:0}
+ .income-report table :is(td,th){padding:1mm;overflow-wrap:anywhere;white-space:normal!important}
+ .income-report .tx-report-item>*{display:block}
+}
+body[data-view="print"] #app.nonav main:has(.ir-tools){overflow:visible}
+@media screen{
+ .income-report .tx-report-table,.income-report .ir-boq table{min-width:0;table-layout:fixed;width:100%}
+ .income-report .tx-report-table :is(td,th),.income-report .ir-boq :is(td,th){white-space:normal;overflow-wrap:anywhere}
+ .income-report .tx-report-item>*{display:block}
+ .income-report .ir-boq td span{font-weight:400}
+}
+@media print{
+ html:has(.income-report),body[data-view="print"]:has(.income-report),body[data-view="print"] #app.nonav:has(.income-report),body[data-view="print"] #app.nonav main:has(.income-report){max-width:none!important;min-width:0!important;width:100%!important;min-height:0!important;background:white!important;padding:0!important;margin:0!important}
+}
 </style>
 <link rel="stylesheet" href="assets/ledger-reliability.css">
 </head>
@@ -4151,6 +4223,8 @@ var IC={
  plus:'M12 5v14M5 12h14',
  build:'M5 21V5a1 1 0 011-1h8a1 1 0 011 1v16M15 9h4a1 1 0 011 1v11M3 21h18M9 8h2M9 12h2M9 16h2',
  clock:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+ printer:'M6 9V3h12v6 M6 17H3V9h18v8h-3 M6 14h12v7H6z M17 11h1',
+ download:'M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5',
  back:'M15 6l-6 6 6 6',
  cam:'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
  scan:'M4 7V4h3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M8 9h8 M8 12h8 M8 15h4'
@@ -6508,11 +6582,11 @@ function retDays(p){if(!p.retDue)return null;return Math.round((new Date(p.retDu
 function retTag(p){var d=retDays(p);if(d===null)return '<span class="tag pend">รอวันส่งมอบ</span>';return d<=0?'<span class="tag in">ครบกำหนดรับคืนแล้ว</span>':'<span class="tag pend">อีก '+d+' วัน</span>';}
 function guaranteeStatus(p){var d=retDays(p);if(p.retRecv)return {key:'done',label:'รับคืนแล้ว'};if(d===null)return {key:'delivery',label:'รอวันส่งมอบ'};if(d<=0)return {key:'ready',label:'ครบกำหนด'};if(d<=90)return {key:'near',label:'≤ 90 วัน'};return {key:'wait',label:'รอรับคืน'};}
 
-function catRows(order,byCat,bySub,total){
+function catRows(order,byCat,bySub,total,decimals){
   return order.map(function(c){
     var subs=bySub[c]||{},ks=Object.keys(subs).sort(function(a,b){return subs[b]-subs[a];});
-    return '<div class="crow"><div class="h"><b>'+esc(c)+'</b><span class="num">'+fmt(byCat[c])+'</span></div><div class="bar"><i style="width:'+(total?byCat[c]/total*100:0)+'%;background:var(--ink)"></i></div>'+
-      ks.map(function(k){return '<div class="subrow"><span>'+esc(k)+'</span><span class="num">'+fmt(subs[k])+'</span></div>';}).join('')+'</div>';
+    return '<div class="crow"><div class="h"><b>'+esc(c)+'</b><span class="num">'+fmt(byCat[c],decimals)+'</span></div><div class="bar"><i style="width:'+(total?byCat[c]/total*100:0)+'%;background:var(--ink)"></i></div>'+
+      ks.map(function(k){return '<div class="subrow"><span>'+esc(k)+'</span><span class="num">'+fmt(subs[k],decimals)+'</span></div>';}).join('')+'</div>';
   }).join('');
 }
 function boqRows(pid){return (S.boq||[]).filter(function(x){return x.pid===pid;});}
@@ -10245,23 +10319,240 @@ function saveForecastReport(format){
     else if(format==='csv')return saveFile(name+'.csv',new Blob([forecastCsv(report)],{type:'text/csv;charset=utf-8'}));
   }catch(e){toast('ส่งออกรายงานไม่ได้ กรุณาลองอีกครั้ง');}
 }
+/* Offline report PDF. Each A4 page is one JPEG, so the device shapes Thai text
+   locally. Keep one canvas, record byte offsets (including binary streams) for xref. */
+function incomePdfContainer(){
+  var parts=[],offsets=[0],length=0,pages=[];
+  function put(value){parts.push(value);length+=typeof value==='string'?value.length:value.size;}
+  function object(id,body,stream){
+    offsets[id]=length;
+    put(id+' 0 obj\n<< '+body+(stream?' /Length '+(typeof stream==='string'?stream.length:stream.size):'')+' >>\n');
+    if(stream){put('stream\n');put(stream);put('\nendstream\n');}
+    put('endobj\n');
+  }
+  put('%PDF-1.4\n');
+  object(1,'/Type /Catalog /Pages 2 0 R');
+  return {
+    page:function(jpeg,w,h){
+      if(!jpeg||!jpeg.size||jpeg.type!=='image/jpeg')throw Error('JPEG unavailable');
+      var id=3+pages.length*3;
+      pages.push(id+' 0 R');
+      object(id,'/Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R');
+      object(id+1,'','q 595 0 0 842 0 0 cm /Im Do Q');
+      object(id+2,'/Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',jpeg);
+    },
+    finish:function(){
+      object(2,'/Type /Pages /Count '+pages.length+' /Kids ['+pages.join(' ')+']');
+      var xref=length;
+      put('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+      offsets.slice(1).forEach(function(offset){put(String(offset).padStart(10,'0')+' 00000 n \n');});
+      put('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+      return new Blob(parts,{type:'application/pdf'});
+    }
+  };
+}
+// Read only the rendered report, including its project filter, partials and OCR flags.
+function* incomeReportBlocks(report){
+  function txt(node){return node?node.textContent.trim():'';}
+  function parts(node){return Array.from(node.childNodes).map(txt).filter(Boolean).join(' · ');}
+  function* figures(parent){
+    for(var pair of parent.querySelectorAll('dl>div')){
+      var value=pair.querySelector('dd');
+      yield [txt(pair.querySelector('dt')),txt(value),pair.classList.contains('ir-net')?'net':'pair',
+        value.querySelector('.in')||value.classList.contains('in')?'#086349':value.querySelector('.out')||value.classList.contains('out')?'#a53a20':''];
+    }
+  }
+  yield [txt(report.querySelector('.ir-scope')),txt(report.querySelector('.ir-heading span')),'title'];
+  yield* figures(report.querySelector('.ir-summary'));
+  for(var section of report.querySelectorAll('.sec')){
+    yield [txt(section.querySelector('h2')),'','section'];
+    for(var project of section.querySelectorAll('article')){
+      yield [txt(project.querySelector('h3')),'','title'];
+      if(project.querySelector('p'))yield [txt(project.querySelector('p')),'','note'];
+      yield* figures(project);
+    }
+    if(section.classList.contains('ir-boq')){
+      yield [txt(section.querySelector('p')),'','note'];
+      for(var item of section.querySelectorAll('tbody tr')){
+        var fields=Array.from(item.cells).slice(1).map(function(cell){return cell.dataset.label+' '+txt(cell);});
+        yield [parts(item.cells[0])+'\n'+fields.join('   '),'','line'];
+      }
+    }
+    for(var entry of section.querySelectorAll('.crow .h,.subrow')){
+      yield [txt(entry.firstElementChild),txt(entry.lastElementChild),entry.classList.contains('h')?'net':'pair'];
+    }
+    for(var row of section.querySelectorAll('.tx-report-table tbody tr')){
+      var amount=row.querySelector('.tx-report-income:not(.tx-report-empty),.tx-report-paid:not(.tx-report-empty)');
+      var details=[txt(row.querySelector('.tx-report-date')),txt(row.querySelector('.tx-report-project'))].filter(Boolean).join(' · ');
+      yield [details+'\n'+parts(row.querySelector('.tx-report-item')),amount.dataset.label+' '+txt(amount)+'\n'+parts(row.querySelector('.tx-report-status')),'line',
+        amount.classList.contains('tx-report-income')?'#086349':'#a53a20'];
+    }
+  }
+}
+async function incomeReportPdf(report,active,progress){
+  var pdf=incomePdfContainer(),canvas=document.createElement('canvas'),page=0,y=0;
+  canvas.width=1190;canvas.height=1684;
+  var ctx=canvas.getContext('2d'),navy='#123d65',ink='#172f47';
+  var segment=typeof Intl.Segmenter==='function'?new Intl.Segmenter('th',{granularity:'grapheme'}):null;
+  function font(size,bold){ctx.font=(bold?'700 ':'400 ')+size+'px "Thonburi","Noto Sans Thai",Tahoma,sans-serif';}
+  function lines(text,width){
+    var result=[];
+    text.split('\n').forEach(function(paragraph){
+      if(ctx.measureText(paragraph).width<=width){result.push(paragraph);return;}
+      var line='';
+      for(var unit of segment?segment.segment(paragraph):paragraph){
+        var next=segment?unit.segment:unit;
+        if(line&&ctx.measureText(line+next).width>width){result.push(line);line='';}
+        line+=next;
+      }
+      result.push(line);
+    });
+    return result;
+  }
+  function begin(){
+    page++;progress(page);y=66;
+    ctx.fillStyle='white';ctx.fillRect(0,0,595,842);
+    ctx.fillStyle=navy;ctx.fillRect(0,0,595,48);
+    ctx.fillStyle='#ffcb42';ctx.fillRect(0,48,595,3);
+    ctx.fillStyle='white';ctx.textAlign='left';font(15,true);ctx.fillText('AREA Ledger',30,31);
+    ctx.textAlign='right';font(13,true);ctx.fillText('รายงานรายรับรายจ่าย',565,31);
+    ctx.fillStyle=navy;font(10,false);ctx.fillText('หน้า '+page,565,823);
+  }
+  async function flush(){
+    var image=await new Promise(function(resolve){canvas.toBlob(resolve,'image/jpeg',.92);});
+    if(!active())throw Error('Preview closed');
+    pdf.page(image,canvas.width,canvas.height);
+  }
+  try{
+    ctx.scale(2,2);begin();
+    for(var block of incomeReportBlocks(report)){
+      var type=block[2],heading=type==='section',title=type==='title',net=type==='net';
+      var size=heading?14:title?13:11,bold=heading||title||net,step=size+6;
+      font(size,bold);
+      var left=lines(block[0],block[1]?315:514);
+      font(11,true);
+      var right=lines(block[1],190),count=Math.max(left.length,right.length);
+      // Keep normal rows in one piece. Split unbounded descriptions only at line breaks.
+      if(y>66&&y+count*step+8+(heading||title?38:0)>799){await flush();begin();}
+      for(var start=0;start<count;){
+        var n=Math.min(count-start,Math.floor((799-y-8)/step));
+        if(n<1){await flush();begin();continue;}
+        var height=n*step+8;
+        ctx.fillStyle=heading?navy:net?'#e1eff6':title?'#f1f5fa':'white';
+        ctx.fillRect(30,y,535,height);
+        for(var j=0;j<n;j++){
+          var baseY=y+size+4+j*step;
+          ctx.textAlign='left';ctx.fillStyle=heading?'white':ink;font(size,bold);
+          ctx.fillText(left[start+j]||'',40,baseY);
+          ctx.textAlign='right';ctx.fillStyle=block[3]||navy;font(11,true);
+          ctx.fillText(right[start+j]||'',555,baseY);
+        }
+        y+=height;start+=n;
+        ctx.fillStyle='#dbe4ee';ctx.fillRect(30,y-0.6,535,0.6);
+      }
+    }
+    await flush();return pdf.finish();
+  }finally{canvas.width=canvas.height=0;}
+}
+var disposeIncomePdf=null;
+function prepareIncomePdf(){
+  var report=document.querySelector('.income-report'),tools=document.querySelector('.ir-tools');
+  if(!report||!tools)return;
+  var save=tools.querySelector('.ir-save'),direct=tools.querySelector('.ir-direct'),retry=tools.querySelector('.ir-retry');
+  var status=tools.querySelector('[role=status]'),url='',busy=false,closed=false;
+  var name='AREA-Ledger-'+(U.exportPid?'Project':'All')+'-'+today()+'.pdf';
+  function active(){return !closed&&report.isConnected&&U.view==='print'&&!U.forecastPrint;}
+  disposeIncomePdf=function(){closed=true;if(url)URL.revokeObjectURL(url);disposeIncomePdf=null;};
+  // Prepare before the tap. iOS requires file sharing to start within the gesture.
+  async function prepare(){
+    if(!active()||busy)return;
+    busy=true;retry.hidden=true;
+    try{
+      var blob=await incomeReportPdf(report,active,function(page){status.textContent='กำลังเตรียม PDF หน้า '+page+'…';});
+      if(!active())return;
+      url=URL.createObjectURL(blob);
+      var file;
+      try{
+        var candidate=new File([blob],name,{type:'application/pdf'});
+        if(navigator.share&&navigator.canShare&&navigator.canShare({files:[candidate]}))file=candidate;
+      }catch(e){/* A normal download does not need Web Share. */}
+      direct.href=save.href=url;direct.download=save.download=name;save.removeAttribute('aria-disabled');
+      direct.hidden=!file;
+      status.textContent=file?'เลือก “บันทึกไปยังไฟล์”':'PDF พร้อมดาวน์โหลด';
+      function download(){status.textContent='ตรวจไฟล์ในรายการดาวน์โหลด';}
+      direct.onclick=download;
+      save.onclick=function(event){
+        if(!active()){event.preventDefault();return;}
+        if(!file){download();return;}
+        event.preventDefault();
+        if(busy)return;
+        busy=true;save.setAttribute('aria-disabled','true');
+        function done(error){
+          busy=false;save.removeAttribute('aria-disabled');
+          status.textContent=!error?'ส่งไฟล์ให้ระบบแล้ว':error.name==='AbortError'?'ยกเลิกแล้ว ลองใหม่ได้':'แชร์ไม่ได้ กรุณาดาวน์โหลดโดยตรง';
+        }
+        try{navigator.share({files:[file],title:name}).then(function(){done();},done);}
+        catch(e){done(e);}
+      };
+    }catch(e){
+      if(active()){status.textContent='สร้าง PDF ไม่สำเร็จ ใช้ปุ่มพิมพ์ได้';retry.hidden=false;}
+    }finally{busy=false;}
+  }
+  retry.onclick=prepare;
+  setTimeout(prepare,0);
+}
 function vPrint(){
   if(U.forecastPrint)return forecastReportView(U.forecastPrint);
-  var pid=U.exportPid||'',list=scopeTx(),i=0,o=0,rv=0,pv=0,cat={},sub={};
+  var pid=U.exportPid||'',list=scopeTx(),i=0,o=0,rv=0,pv=0,cat=Object.create(null),sub=Object.create(null);
   list.forEach(function(t){var b=base(t);
     if(t.type==='in'){i+=b;rv+=txOutstandingNet(t);}
-    else{o+=b;pv+=txOutstandingNet(t);cat[t.cat]=(cat[t.cat]||0)+b;var sk=t.sub||'ไม่ระบุรายละเอียด';var q=sub[t.cat]||(sub[t.cat]={});q[sk]=(q[sk]||0)+b;}});
+    else{o+=b;pv+=txOutstandingNet(t);cat[t.cat]=(cat[t.cat]||0)+b;var sk=t.sub||'ไม่ระบุรายละเอียด';var q=sub[t.cat]||(sub[t.cat]=Object.create(null));q[sk]=(q[sk]||0)+b;}});
   var pr=S.projects.filter(function(p){return !pid||p.id===pid;});
-  var h='<div class="noprint stack" style="margin-top:12px"><button class="btn pri" data-act="doPrint">พิมพ์ / บันทึกเป็น PDF</button><div class="muted" style="font-size:.85rem">ในหน้าตัวอย่างการพิมพ์ แตะปุ่มแชร์ แล้วเลือก "บันทึกไปยังไฟล์" จะได้เป็นไฟล์ PDF</div></div>';
-  h+='<div class="pv"><h2 style="font-family:var(--display);margin:20px 0 2px;font-size:1.35rem">รายงานรายรับรายจ่าย</h2><div class="muted" style="font-size:.9rem">'+esc(pid?pname(pid):'ทุกโครงการ')+' &nbsp; พิมพ์เมื่อ '+dstr(today())+'</div>';
-  if(pid){var pj=proj(pid);if(pj&&contractText(pj))h+='<div style="font-size:.9rem;margin-top:4px">'+esc(contractText(pj))+'</div>';}
-  h+='<div class="grid4"><div><small>รายรับ (ก่อน VAT)</small><b class="in">'+fmt(i,true)+'</b></div><div><small>รายจ่าย (ก่อน VAT)</small><b class="out">'+fmt(o,true)+'</b></div><div><small>ส่วนต่างรายรับ/รายจ่ายที่บันทึก</small><b>'+fmt(i-o,true)+'</b></div><div><small>ค้างรับ / ค้างจ่าย</small><b>'+fmt(rv,true)+' / '+fmt(pv,true)+'</b></div></div>';
-  h+='<div class="sec"><h2>สรุปรายโครงการ</h2><div class="wrapx"><table><tr><th>โครงการ</th><th>มูลค่าสัญญา</th><th>งบ</th><th>รับเงินจริง</th><th>ต้นทุนรวมประกัน</th><th>กำไรคาดการณ์</th><th>กำไรสุทธิ</th><th>กำไรเมื่อจบงาน</th></tr>';
-  pr.forEach(function(p){var s=stats(p.id),m=financeMetrics(p.id),retInfo=p.retAmt?'<br><span class="muted">เงินประกันจ่ายแล้ว '+fmt(p.retAmt)+(p.retPaidDate?' · จ่าย '+dstr(p.retPaidDate):'')+(p.deliveryDate?' · ส่งมอบ '+dstr(p.deliveryDate):'')+(p.retDue?' · รับคืนได้ '+dstr(p.retDue):'')+'</span>':'';h+='<tr><td>'+esc(p.name)+(contractText(p)?'<br><span class="muted">'+esc(contractText(p))+'</span>':'')+retInfo+'</td><td class="num">'+fmt(m.contract,true)+'</td><td class="num">'+fmt(p.budget)+'</td><td class="num">'+fmt(s.recd,true)+'</td><td class="num">'+fmt(m.cost,true)+'</td><td class="num">'+resultFigure(m.forecastProfit,m.forecastMarginPercent)+'</td><td class="num">'+resultFigure(m.netProfit,m.netMarginPercent)+'</td><td class="num">'+(m.completion===null?m.estimate.reason:resultFigure(m.completion,m.estimate.forecastMarginPercent))+'</td></tr>';});
-  h+='</table></div></div>';
-  if(pid){var pboq=boqRows(pid),pbs=boqSummary(pid);if(pboq.length){h+='<div class="sec"><h2>BOQ เทียบต้นทุนจริง</h2><div class="muted" style="margin-bottom:8px">งบ BOQ '+fmt(pbs.budget)+' · ใช้จริง '+fmt(pbs.actual)+' · '+(pbs.variance>=0?'คงเหลือ ':'เกินงบ ')+fmt(Math.abs(pbs.variance))+'</div><div class="wrapx"><table><tr><th>รายการ</th><th>ปริมาณ</th><th>งบ</th><th>ใช้จริง</th><th>คงเหลือ/เกิน</th></tr>';pboq.forEach(function(x){var ba=boqAmount(x),aa=boqActual(x.id),vr=ba-aa;h+='<tr><td>'+esc(x.name)+'<br><span class="muted">'+esc(x.category||'')+'</span></td><td class="num">'+(+x.qty||0)+' '+esc(x.unit||'')+'</td><td class="num">'+fmt(ba)+'</td><td class="num">'+fmt(aa)+'</td><td class="num">'+(vr>=0?fmt(vr):'-'+fmt(Math.abs(vr)))+'</td></tr>';});h+='</table></div></div>';}}
+  var scope=pid?pname(pid):'ทุกโครงการ',date=dstr(today());
+  var h='<div class="noprint ir-tools"><div class="ir-actions">'+
+    '<button type="button" data-act="navBack">'+ic('back')+'กลับ</button>'+
+    '<button type="button" data-act="doPrint">'+ic('printer')+'พิมพ์</button>'+
+    '<a class="ir-save" aria-disabled="true" aria-describedby="ir-feedback">'+ic('download')+'บันทึก PDF</a></div>'+
+    '<div class="ir-help"><span role="status" id="ir-feedback">กำลังเตรียม PDF…</span><a hidden class="ir-direct">ดาวน์โหลดโดยตรง</a><button type="button" hidden class="ir-retry">ลองอีกครั้ง</button></div></div>';
+  h+='<div class="pv income-report"><section class="ir-summary"><div class="ir-heading"><h1>รายงานรายรับรายจ่าย</h1><span>'+date+'</span></div>'+
+    '<p class="ir-scope">'+esc(scope)+'</p><dl class="ir-totals">'+
+    '<div><dt>รายรับ (ก่อน VAT)</dt><dd class="in">'+fmt(i,true)+'</dd></div>'+
+    '<div><dt>รายจ่าย (ก่อน VAT)</dt><dd class="out">'+fmt(o,true)+'</dd></div>'+
+    '<div class="ir-net"><dt>ส่วนต่างรายรับ–รายจ่าย</dt><dd>'+fmt(i-o,true)+'</dd></div>'+
+    '<div title="ค้างรับ / ค้างจ่าย '+fmt(rv,true)+' / '+fmt(pv,true)+'"><dt>ค้างรับ</dt><dd>'+fmt(rv,true)+'</dd></div>'+
+    '<div><dt>ค้างจ่าย</dt><dd>'+fmt(pv,true)+'</dd></div></dl></section>';
+  if(pr.length){
+    h+='<section class="sec ir-projects"><h2>สรุปรายโครงการ</h2>';
+    pr.forEach(function(p){
+      var s=stats(p.id),m=financeMetrics(p.id);
+      var info=[contractText(p),p.retAmt?'เงินประกันจ่ายแล้ว '+fmt(p.retAmt,true):'',
+        p.retAmt&&p.retPaidDate?'จ่าย '+dstr(p.retPaidDate):'',p.deliveryDate?'ส่งมอบ '+dstr(p.deliveryDate):'',
+        p.retAmt&&p.retDue?'รับคืนได้ '+dstr(p.retDue):''].filter(Boolean);
+      h+='<article><h3>'+esc(p.name)+'</h3>'+(info.length?'<p>'+esc(info.join(' · '))+'</p>':'')+'<dl>'+
+        '<div><dt>มูลค่าสัญญา</dt><dd>'+fmt(m.contract,true)+'</dd></div>'+
+        '<div><dt>งบ</dt><dd>'+(p.budget==null||p.budget===''||!isFinite(+p.budget)?'ไม่ระบุ':fmt(p.budget,true))+'</dd></div>'+
+        '<div><dt>รับเงินจริง</dt><dd>'+fmt(s.recd,true)+'</dd></div>'+
+        '<div><dt>ต้นทุนรวมประกัน</dt><dd>'+fmt(m.cost,true)+'</dd></div>'+
+        '<div><dt>กำไรคาดการณ์</dt><dd>'+resultFigure(m.forecastProfit,m.forecastMarginPercent)+'</dd></div>'+
+        '<div><dt>กำไรสุทธิ</dt><dd>'+resultFigure(m.netProfit,m.netMarginPercent)+'</dd></div>'+
+        '<div><dt>กำไรเมื่อจบงาน</dt><dd>'+(m.completion===null?esc(m.estimate.reason):resultFigure(m.completion,m.estimate.forecastMarginPercent))+'</dd></div></dl></article>';
+    });
+    h+='</section>';
+  }
+  if(pid){
+    var pboq=boqRows(pid),pbs=boqSummary(pid);
+    if(pboq.length){
+      h+='<section class="sec ir-boq"><h2>BOQ เทียบต้นทุนจริง</h2><p>งบ BOQ '+fmt(pbs.budget,true)+' · ใช้จริง '+fmt(pbs.actual,true)+' · '+(pbs.variance>=0?'คงเหลือ ':'เกินงบ ')+fmt(Math.abs(pbs.variance),true)+'</p>'+
+        '<table><thead><tr><th>รายการ</th><th>ปริมาณ</th><th>งบ</th><th>ใช้จริง</th><th>คงเหลือ/เกิน</th></tr></thead><tbody>';
+      pboq.forEach(function(x){
+        var ba=boqAmount(x),aa=boqActual(x.id),vr=ba-aa;
+        h+='<tr><td>'+esc(x.name)+'<span class="muted">'+esc(x.category||'')+'</span></td><td data-label="ปริมาณ">'+(+x.qty||0)+' '+esc(x.unit||'')+'</td><td data-label="งบ">'+fmt(ba,true)+'</td><td data-label="ใช้จริง">'+fmt(aa,true)+'</td><td data-label="คงเหลือ/เกิน">'+fmt(vr,true)+'</td></tr>';
+      });
+      h+='</tbody></table></section>';
+    }
+  }
   var cs=Object.keys(cat).sort(function(a,b){return cat[b]-cat[a];});
-  if(cs.length)h+='<div class="sec"><h2>รายจ่ายตามหมวด</h2>'+catRows(cs,cat,sub,o)+'</div>';
+  if(cs.length)h+='<div class="sec"><h2>รายจ่ายตามหมวด</h2>'+catRows(cs,cat,sub,o,true)+'</div>';
   h+='<div class="sec"><h2>รายการทั้งหมด ('+list.length+')</h2><table class="tx-report-table"><thead><tr><th>วันที่</th><th>รายการ</th>'+(pid?'':'<th>โครงการ</th>')+'<th>รับ</th><th>จ่าย</th><th>สถานะ</th></tr></thead><tbody>';
   list.forEach(function(t){
     var payment=exportPayment(t),badPartner=!!t.partner&&!expenseOcrCleanPartnerForProject(t.partner,t.pid),badSub=!!t.sub&&!expenseOcrCleanDescriptionForProject(t.sub,t.pid);
@@ -11502,6 +11793,8 @@ function render(){
   document.body.classList.toggle('sheet-open',!!U.sheet);
   document.getElementById('app').className=nonav?'nonav':'';
   document.getElementById('app').innerHTML='<a class="workspace-skip" href="#workspace-main">ข้ามไปยังเนื้อหา</a>'+appTopBar(title)+'<main id="workspace-main" tabindex="-1"'+(U.anim?' class="enter"':'')+'>'+body+'</main>'+nav+sheetHtml()+appMenuHtml();workspaceApplyAccessibility(workspacePreviousFocus,title,v);U.anim=0;if(U.sheet&&U.sheet.kind==='expenseBatch')expenseBatchMarkUncertain();if(U.sheet&&U.sheet.kind==='quote')setTimeout(quoteFormCalc,0);saveNavSession();if(v==='boq'&&!U.sheet)boqRestorePosition();if(U.pwaUpdatePending)setTimeout(pwaApplyPendingUpdate,0);
+  if(disposeIncomePdf)disposeIncomePdf();
+  if(v==='print'&&!U.forecastPrint)prepareIncomePdf();
   if(sheetRestorePosition){var oldScrollBehavior=document.documentElement.style.scrollBehavior;document.documentElement.style.scrollBehavior='auto';window.scrollTo(sheetRestorePosition.x,sheetRestorePosition.y);document.documentElement.style.scrollBehavior=oldScrollBehavior;}
   var renderMs=Math.max(0,runtimeNow()-runtimeStart);runtimeState.renders=(+runtimeState.renders||0)+1;runtimeState.lastRenderMs=renderMs;runtimeState.maxRenderMs=Math.max(+runtimeState.maxRenderMs||0,renderMs);
   }finally{renderAlerts=null;}
