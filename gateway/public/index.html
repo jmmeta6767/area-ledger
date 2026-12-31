@@ -3985,6 +3985,24 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
 .book-check input[type=checkbox]{width:22px;height:22px;flex:none}
 .book-summary{display:grid;gap:4px;background:#113e63;color:white;border-radius:14px;padding:14px;line-height:1.45}
 .book-summary span{font-size:.94rem}
+.company-context{color:#143e68;overflow-wrap:anywhere;font-weight:700;font-size:.9rem;margin:0 0 12px;border-left:4px solid #ffc62c;padding-left:9px}
+.rent-results{display:grid;gap:10px;min-width:0}
+.rent-results>*{min-width:0}
+.rent-results .rent-card[hidden]{display:none!important}
+.rent-bar,.rent-tabs,.rent-qty{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;min-width:0}
+.rent-bar{margin:0 0 12px}
+.rent-bar button,.rent-tabs button,.rent-card,.rent-summary{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);color:var(--ink);text-align:left;padding:12px;overflow-wrap:anywhere}
+.rent-bar button{display:grid;align-content:center;min-height:50px;font:inherit;padding:8px 12px}
+.rent-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rent-bar button:last-child,.rent-tabs button[aria-pressed=true],.rent-summary{background:#103e6b;color:#fff;font-weight:700}
+.rent-tabs,.rent-qty{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rent-tabs button{font:inherit;text-align:center;padding:6px}
+.rent-card{display:grid;gap:8px;width:100%;font:inherit;box-sizing:border-box}
+.rent-card>*,.rent-pair>*,.rent-qty>*{min-width:0}
+.rent-summary small{color:#e4f1ff}
+.rent-pair{display:flex;justify-content:space-between;gap:8px;padding:4px 0;align-items:baseline;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.rent-pair b{margin-left:auto}
+.book-panel summary{padding:12px 0;cursor:pointer}
 .ir-tools,.pv.income-report{width:100%;max-width:920px;margin:0 auto;color:var(--ink);font-variant-numeric:tabular-nums}
 .ir-tools{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;padding:6px 0;background:var(--bg)}
 .ir-actions{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px}
@@ -4175,7 +4193,7 @@ function boqEnsureWorkSection(x){
 
 function migrate(o,options){
   if(!o||typeof o!=='object')o=emptyState();
-  ['projects','tx','boq','guarantees','loans','quotes','bills','receipts','materialApprovals','salesInvoices','purchaseOrders','goodsReceipts','siteEvents','contractChanges','timeExtensions','accountingPeriods','bankReconciliations','auditLog','manualJournals','chartAccounts','inventoryItems','inventoryMovements','businessAssets','leaseContracts'].forEach(function(k){if(o[k]!==undefined&&(!Array.isArray(o[k])||o[k].some(function(x){return !x||typeof x!=='object'||Array.isArray(x);})))throw new Error('Invalid collection: '+k);});
+  ['projects','tx','boq','guarantees','loans','quotes','bills','receipts','materialApprovals','salesInvoices','purchaseOrders','goodsReceipts','siteEvents','contractChanges','timeExtensions','accountingPeriods','bankReconciliations','auditLog','manualJournals','chartAccounts','inventoryItems','inventoryMovements','businessAssets','leaseContracts','rentalItems','rentals'].forEach(function(k){if(o[k]!==undefined&&(!Array.isArray(o[k])||o[k].some(function(x){return !x||typeof x!=='object'||Array.isArray(x);})))throw new Error('Invalid collection: '+k);});
   // A freshly parsed backup string already has its own object graph. Avoid
   // cloning receipt data again. Caller-supplied objects always use a copy.
   if(!options||options.isolatedBackup!==true)o=JSON.parse(JSON.stringify(o));
@@ -4439,7 +4457,98 @@ var NAV_SESSION_KEY='area-ledger-nav-v1';
 var IDB_NAME='site-ledger-db';
 var BACKUP_KEY=KEY+'-recovery';
 var CLOUD_KEY_NAME='area-ledger-cloud-key-v1',CLOUD_ENABLED_NAME='area-ledger-cloud-sync-enabled-v1',CLOUD_META_NAME='area-ledger-cloud-meta-v1',cloudSyncTimer=0;
-function storageSchemaContract(){return {ok:KEY==='site-ledger-v1'&&BACKUP_KEY==='site-ledger-v1-recovery'&&IDB_NAME==='site-ledger-db',localStorageKey:KEY,recoveryKey:BACKUP_KEY,indexedDB:IDB_NAME,indexedDBVersion:1,objectStore:'kv'};}
+// The active company belongs to this tab. Keep every storage binding fixed
+// until a full reload, including delayed mirror writes and pending saves.
+var companySession='area-ledger-active-company-v1',companyPrefix='area-ledger-company-v1-';
+function companyValidId(id){return /^co[a-f0-9]{32}$/.test(id);}
+function companySuffix(id){return id?'-'+id:'';}
+function companyCurrent(){
+  try{return sessionStorage.getItem(companySession)||'';}catch(_){return '';}
+}
+var companyId=companyCurrent(),companyScope=companySuffix(companyId);
+if(companyId){
+  if(!companyValidId(companyId))throw Error('Invalid company selection');
+  document.title='AREA Ledger · '+(localStorage.getItem(companyPrefix+companyId)||'บริษัทเพิ่มเติม');
+  KEY+=companyScope;BACKUP_KEY=KEY+'-recovery';IDB_NAME+=companyScope;
+  NAV_SESSION_KEY+=companyScope;
+  CLOUD_KEY_NAME+=companyScope;CLOUD_ENABLED_NAME+=companyScope;CLOUD_META_NAME+=companyScope;
+  S.ledgerCompanyId=companyId;S.brand='บริษัทที่เลือก';
+}
+function companySessionLive(){return companyCurrent()===companyId;}
+window.addEventListener('pageshow',function(){
+  if(!companySessionLive()){U.storageReadBlocked=true;companyReload();}
+});
+function companyMatches(o){return companySessionLive()&&!!o&&(o.ledgerCompanyId===undefined?'':o.ledgerCompanyId)===companyId;}
+function companyName(){return (S.business&&S.business.legalName)||S.brand||'บริษัทหลัก';}
+function companyList(){
+  var list=[{id:'',name:companyId?localStorage.getItem(companyPrefix+'main')||'บริษัทหลัก':companyName()}];
+  for(var k=0;k<localStorage.length;k++){
+    var key=localStorage.key(k)||'';
+    if(key.indexOf(companyPrefix)!==0)continue;
+    var id=key.slice(companyPrefix.length);
+    if(companyValidId(id))list.push({id:id,name:id===companyId?companyName():localStorage.getItem(key)||id});
+  }
+  return list.sort(function(a,b){return !a.id?-1:!b.id?1:a.name.localeCompare(b.name,'th');});
+}
+function companyToolbar(){
+  return '<section class="rent-bar" aria-label="บริษัทที่ใช้งาน"><button type="button" data-act="companyOpen"><small>สลับบริษัท ▾</small><b>'+esc(companyName())+'</b></button><button type="button" data-act="rentOpen">ธุรกิจให้เช่า</button></section>';
+}
+function companyPanel(){
+  var list=[];try{list=companyList();}catch(_){return bookPanel('บริษัท','ไม่สามารถอ่านที่เก็บข้อมูลในเครื่องได้');}
+  var rows=list.map(function(co){
+    var label=co.name+(co.id?' · '+co.id.slice(-6):co.name==='บริษัทหลัก'?'':' · บริษัทหลัก');
+    return co.id===companyId?'<div class="rent-card"><small>กำลังใช้งาน</small><strong>'+esc(label)+'</strong></div>':bookButton('companySelect',co.id,label);
+  }).join('');
+  return bookPanel('สลับบริษัท',rows+'<small>แยกโครงการ เอกสาร เงินเดือนและของให้เช่าตามบริษัทในแท็บนี้ สำรองข้อมูลทีละบริษัทและสำรองเงินเดือนแยกต่างหาก</small>'+
+    '<div class="rent-card"><strong>เพิ่มบริษัท</strong>'+bookField('companyNew','ชื่อบริษัท','text','','maxlength="100" autocomplete="off"')+
+    '<small>เริ่มบัญชีว่างบนเครื่องนี้ ตั้งรายละเอียดที่โปรไฟล์บริษัท การซิงก์ Cloud และ Google ใช้ได้เฉพาะบริษัทหลัก</small>'+
+    bookButton('companyCreate','','สร้างและเปิดบริษัท',true)+'</div>'+
+    '<details><summary>ย้ายบริษัทเพิ่มเติมจากเครื่องอื่น</summary><p>ใส่รหัสบริษัทจากชื่อไฟล์สำรอง (co ตามด้วย 32 ตัวอักษร) และชื่อบริษัทด้านบน แล้วเปิดบริษัทเพื่อกู้ไฟล์ผ่านเมนูสำรองข้อมูล</p>'+
+    bookField('companyImportCode','รหัสบริษัทเดิม','text','','autocomplete="off"')+bookButton('companyAttach','','เปิดพื้นที่สำหรับกู้ไฟล์')+'</details>');
+}
+function companyReload(){location.reload();}
+async function companyAction(a,id){
+  if(a==='companyOpen'){
+    if(U.sheet||U.draft&&draftDirty()){toast('บันทึกหรือปิดแบบฟอร์มก่อนสลับบริษัท');return;}
+    U.appMenu=false;U.sheet={kind:'companies'};render();return;
+  }
+  if(!U.sheet||U.sheet.kind!=='companies'||U.companyBusy)return;
+  U.companyBusy=true;
+  try{
+    var google=U.googleWorkspace||{};
+    if(U.saveLock||U.primaryWriteBusy||U.restoreReading||U.cloudSyncBusy||U.expenseBatchBusy||U.boqImportBusy||google.loading||google.syncBusy||google.bulkSyncBusy)return bookNotice('รอให้งานที่กำลังบันทึกเสร็จก่อน');
+    var list=companyList(),name=bookValue('companyNew');
+    if(a==='companyCreate'||a==='companyAttach'){
+      if(!bookKey(name)||name.length>100)return bookNotice('กรอกชื่อบริษัทก่อน');
+      if(list.some(function(co){return bookKey(co.name)===bookKey(name);}))return bookNotice('มีชื่อนี้แล้ว เลือกบริษัทด้านบนหรือระบุชื่อให้ต่างกัน');
+      id=a==='companyAttach'?bookValue('companyImportCode'):('co'+crypto.randomUUID().replace(/-/g,''));
+      if(!companyValidId(id))return bookNotice('ตรวจรหัสบริษัทจากชื่อไฟล์สำรอง');
+      var key='site-ledger-v1'+companySuffix(id),record=companyPrefix+id;
+      if(localStorage.getItem(record)!==null||localStorage.getItem(key)!==null||localStorage.getItem(key+'-recovery')!==null)return bookNotice('บริษัทนี้อยู่ในเครื่องแล้ว');
+      if(a==='companyAttach'){
+        if(!indexedDB.databases||(await indexedDB.databases()).some(function(x){return x.name==='site-ledger-db-'+id||x.name==='site-ledger-primary-v2-'+id;}))return bookNotice('ยืนยันพื้นที่ว่างไม่ได้ ยังไม่สร้างบริษัทซ้ำ');
+        if(U.sheet?.kind!=='companies'||S.role!=='owner'||localStorage.getItem(key)!==null||localStorage.getItem(record)!==null)return;
+      }
+      var seed=emptyState();seed.ledgerCompanyId=id;seed.brand=name;seed.business.legalName=name;seed.business.businessType='';seed.bank='';seed.updatedAt=Date.now();
+      var raw=JSON.stringify(seed);
+      localStorage.setItem(key,raw);
+      try{
+        if(localStorage.getItem(key)!==raw)throw Error('write');
+        localStorage.setItem(record,name);
+      }catch(e){if(localStorage.getItem(key)===raw&&!localStorage.getItem(record))localStorage.removeItem(key);throw e;}
+    }else if(a!=='companySelect'||!list.some(function(co){return co.id===id;})||id===companyId)return;
+    if(!companySessionLive())return companyReload();
+    if(companyMatches(S)&&!U.storageReadBlocked&&!U.storageConflict){
+      try{localStorage.setItem(companyPrefix+(companyId||'main'),companyName());}catch(_){}
+    }
+    sessionStorage.removeItem('area-ledger-nav-v1'+companySuffix(id));
+    if(id)sessionStorage.setItem(companySession,id);else sessionStorage.removeItem(companySession);
+    if(companyCurrent()!==id)throw Error('selection');
+    companyReload();
+  }catch(_){bookNotice('เปิดบริษัทไม่สำเร็จ ตรวจพื้นที่และการอนุญาตเก็บข้อมูล แล้วเปิดรายชื่ออีกครั้ง');}
+  finally{U.companyBusy=false;}
+}
+function storageSchemaContract(){return {ok:KEY==='site-ledger-v1'+companyScope&&BACKUP_KEY===KEY+'-recovery'&&IDB_NAME==='site-ledger-db'+companyScope,localStorageKey:KEY,recoveryKey:BACKUP_KEY,indexedDB:IDB_NAME,indexedDBVersion:1,objectStore:'kv'};}
 function idbOpen(){return new Promise(function(res,rej){var settled=false,timer=setTimeout(function(){settled=true;U.storageReadBlocked=true;rej(new Error('IndexedDB timeout'));},1500);function fail(e){clearTimeout(timer);settled=true;U.storageReadBlocked=true;rej(e);}try{var r=indexedDB.open(IDB_NAME,1);r.onupgradeneeded=function(){if(!r.result.objectStoreNames.contains('kv'))r.result.createObjectStore('kv');};r.onsuccess=function(){clearTimeout(timer);if(settled){r.result.close();return;}settled=true;res(r.result);};r.onerror=function(){fail(r.error);};r.onblocked=function(){fail(new Error('IndexedDB blocked'));};}catch(e){fail(e);}});}
 function idbPut(k,v){return idbOpen().then(function(db){return new Promise(function(res){var t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=function(){db.close();res(true);};t.onerror=function(){db.close();res(false);};t.onabort=function(){db.close();res(false);};});}).catch(function(){return false;});}
 function idbRead(k){return idbOpen().then(function(db){return new Promise(function(res){var done=false,timer=setTimeout(function(){finish(null,true);},1500);function finish(value,bad){if(done)return;done=true;clearTimeout(timer);if(bad)U.storageReadBlocked=true;db.close();res(value);}try{var t=db.transaction('kv'),r=t.objectStore('kv').get(k);r.onsuccess=function(){finish(r.result,false);};r.onerror=function(){finish(null,true);};t.onabort=function(){finish(null,true);};}catch(e){finish(null,true);}});}).catch(function(){U.storageReadBlocked=true;return null;});}
@@ -4447,6 +4556,7 @@ function idbSet(v){return idbPut('state',v);}
 function idbGet(){return idbRead('state');}
 function idbDelete(k){return idbOpen().then(function(db){return new Promise(function(res){var t=db.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=function(){db.close();res(true);};t.onerror=function(){db.close();res(false);};t.onabort=function(){db.close();res(false);};});}).catch(function(){return false;});}
 function cloudLedgerKey(create){
+  if(companyId||!companySessionLive())return '';
   try{
     var k=String(localStorage.getItem(CLOUD_KEY_NAME)||'').trim();
     if(/^[A-Za-z0-9_-]{32,128}$/.test(k))return k;
@@ -4617,6 +4727,7 @@ async function googleWorkspaceRefresh(pid){
   if(U.sheet&&U.sheet.kind==='googleWorkspace')render();return st;
 }
 async function googleWorkspaceResume(){
+  if(typeof companyId!=='undefined'&&companyId)return false;
   var activeSync=googleWorkspaceState();if(activeSync.bulkSyncBusy||activeSync.syncBusy)return false;
   if(U.googleWorkspaceReturnBusy)return false;U.googleWorkspaceReturnBusy=true;
   try{
@@ -4629,6 +4740,7 @@ async function googleWorkspaceResume(){
   }finally{U.googleWorkspaceReturnBusy=false;}
 }
 function googleWorkspaceWake(){
+  if(typeof companyId!=='undefined'&&companyId)return;
   if(document.visibilityState==='hidden'||U.googleWorkspaceReturnBusy||googleWorkspaceState().loading)return;
   var pending=false;try{pending=sessionStorage.getItem('area-ledger-google-return-pid')!==null;}catch(_){}
   if(pending)googleWorkspaceResume();else if(U.sheet&&U.sheet.kind==='googleWorkspace')googleWorkspaceRefresh(U.sheet.pid||'');
@@ -4775,6 +4887,7 @@ function cloudSyncInfo(){
   return {enabled:enabled,label:label,meta:m,key:cloudLedgerKey(false)};
 }
 function cloudCacheExact(next,meta){
+  if(companyId||!companyMatches(next)||rentIntegrity(next))return false;
   if(primaryStale)return false;
   if(primaryActive)return primaryCacheExact(next,meta);
   var json='',prev='';try{
@@ -4860,7 +4973,8 @@ async function cloudSyncRestorePrevious(){
 function loadRecovery(){try{var raw=localStorage.getItem(BACKUP_KEY);if(raw){var o=JSON.parse(raw);if(o&&Array.isArray(o.tx)&&Array.isArray(o.projects))return migrate(o);U.storageReadBlocked=true;}}catch(e){U.storageReadBlocked=true;}return null;}
 function stateHealth(o){
   o=o||S;var issues=[],maps={},keys=['projects','boq','tx','guarantees','loans','quotes','bills','receipts','materialApprovals','siteEvents','contractChanges','timeExtensions','accountingPeriods','bankReconciliations','auditLog','manualJournals','inventoryItems','inventoryMovements','businessAssets','leaseContracts'];
-  ['purchaseOrders','goodsReceipts','salesInvoices','documentDrafts','withholdingDrafts'].forEach(function(k){if(o[k]!==undefined)keys.push(k);});
+  ['purchaseOrders','goodsReceipts','salesInvoices','documentDrafts','withholdingDrafts','rentals','rentalItems'].forEach(function(k){if(o[k]!==undefined)keys.push(k);});
+  var rentalIssue=rentIntegrity(o);if(rentalIssue)issues.push(rentalIssue);
   o=Object.assign({},o);keys.forEach(function(k){if(!Array.isArray(o[k])){issues.push(k+' ไม่ใช่รายการข้อมูล');o[k]=[];}});
   keys.forEach(function(k){var ids=Object.create(null);maps[k]=ids;if(!Array.isArray(o[k])){issues.push(k+' ไม่ใช่รายการข้อมูล');return;}(o[k]||[]).forEach(function(x){if(!x||!x.id){issues.push(k+' ไม่มี ID');return;}if(ids[x.id])issues.push(k+' ID ซ้ำ: '+x.id);else ids[x.id]=x;});});
   // Only an explicitly scoped income row backed by the matching company document
@@ -4874,7 +4988,7 @@ function stateHealth(o){
     var total=docCalc(doc);
     return Math.round(row.amount*100)===Math.round((total.after+total.vat)*100)&&txPayableSatang(row)===Math.round(total.total*100);
   }
-  keys.filter(function(k){return k!=='projects';}).forEach(function(k){var optionalPid=['documentDrafts','withholdingDrafts','purchaseOrders','goodsReceipts','salesInvoices','loans','quotes','bills','receipts','accountingPeriods','bankReconciliations','auditLog','manualJournals','inventoryItems','inventoryMovements','businessAssets','leaseContracts'].includes(k);(Array.isArray(o[k])?o[k]:[]).forEach(function(x){if(!x)return;var organizationTx=k==='tx'&&x.organizationExpense===true&&x.pid==='';if(x.pid&&!maps.projects[x.pid])issues.push(k+' ไม่พบโครงการ: '+x.id);else if(!x.pid&&!optionalPid&&!organizationTx&&!(k==='tx'&&companyDocumentIncome(x)))issues.push(k+' ไม่พบโครงการ: '+x.id);});});
+  keys.filter(function(k){return k!=='projects';}).forEach(function(k){var optionalPid=['rentals','rentalItems','documentDrafts','withholdingDrafts','purchaseOrders','goodsReceipts','salesInvoices','loans','quotes','bills','receipts','accountingPeriods','bankReconciliations','auditLog','manualJournals','inventoryItems','inventoryMovements','businessAssets','leaseContracts'].includes(k);(Array.isArray(o[k])?o[k]:[]).forEach(function(x){if(!x)return;var organizationTx=k==='tx'&&x.organizationExpense===true&&x.pid==='';if(x.pid&&!maps.projects[x.pid])issues.push(k+' ไม่พบโครงการ: '+x.id);else if(!x.pid&&!optionalPid&&!organizationTx&&!(k==='tx'&&companyDocumentIncome(x)))issues.push(k+' ไม่พบโครงการ: '+x.id);});});
   (o.boq||[]).forEach(function(x){if(x&&(!isFinite(+x.qty)||+x.qty<0||!isFinite(+x.unitPrice)||+x.unitPrice<0))issues.push('BOQ จำนวน/ราคาผิดรูปแบบ');});
   (o.tx||[]).forEach(function(t){if(!t)return;if(!isFinite(+t.amount)||+t.amount<0)issues.push('จำนวนเงินผิดรูปแบบ');if(t.organizationExpense===true){if(t.pid!=='')issues.push('รายการองค์กรต้องไม่มีโครงการ');if(t.type!=='out'||t.cat!=='ค่าใช้จ่ายองค์กร'||ORG_EXPENSE_CATEGORIES.indexOf(t.orgExpenseCategory)<0)issues.push('รายการค่าใช้จ่ายองค์กรผิดรูปแบบ');if(t.orgExpenseCategory==='tax'&&['expense','settlement'].indexOf(t.orgTaxTreatment)<0)issues.push('วิธีลงบัญชีภาษีผิดรูปแบบ');if(t.orgExpenseCategory==='tax'&&t.orgTaxTreatment==='settlement'&&(!t.paid||t.vat||t.wht||Array.isArray(t.payments)&&t.payments.length||!['2100','2200','2300'].includes(t.orgTaxAccount)))issues.push('รายการชำระภาษีค้างผิดรูปแบบ');if(t.orgTaxTreatment==='settlement'&&t.orgExpenseCategory!=='tax')issues.push('การชำระภาษีต้องอยู่ในหมวดภาษี');}if(t.boqId){var bx=maps.boq[t.boqId];if(!bx)issues.push('รายการบัญชีอ้าง BOQ ที่ไม่มี');else if(bx.pid!==t.pid)issues.push('รายจ่ายผูก BOQ คนละโครงการ');if(t.type!=='out')issues.push('รายรับผูก BOQ');}
     if(t.documentAmounts){
@@ -5190,6 +5304,7 @@ function ledgerUnpack(value){
   return raw;
 }
 function ledgerWriteLocal(json,baseline){
+  if(!companySessionLive())throw Error('COMPANY_CHANGED');
   try{localStorage.setItem(KEY,json);}
   catch(e){
     if(!e||!(e.name==='QuotaExceededError'||e.code===22||e.code===1014)||json.length<65536||json.length>25165824)throw e;
@@ -5207,7 +5322,7 @@ function storageRun(iterator){function step(method,value){var next;try{next=iter
 var primaryChannel=null,primaryStale=false;
 try{
   if(typeof window.BroadcastChannel==='function'){
-    primaryChannel=new window.BroadcastChannel('area-ledger-primary-v2');
+    primaryChannel=new window.BroadcastChannel('area-ledger-primary-v2'+companyScope);
     primaryChannel.onmessage=function(event){
       if(!event.data||!event.data.id||primaryHead&&event.data.id===primaryHead.id)return;
       primaryStale=true;U.storageConflict=true;
@@ -5220,9 +5335,9 @@ function storageCurrentRaw(){return primaryActive?committedState:(ledgerReadLoca
 function primaryProgress(p){var el=document.getElementById('primaryStorageProgress');if(!el)return;var label=el.querySelector('[role="status"]');if(label)label.textContent=({images:'กำลังเก็บรูป',verify:'กำลังตรวจข้อมูล',commit:'กำลังบันทึกข้อมูล'}[p.phase]||'กำลังเตรียมข้อมูล')+' '+p.done+' / '+p.total;}
 function primaryBusy(on){U.primaryWriteBusy=on;var el=document.getElementById('primaryStorageProgress');if(!on){if(el)el.remove();primaryAbort=null;return;}primaryAbort=typeof AbortController==='function'?new AbortController():null;if(!el){el=document.createElement('div');el.id='primaryStorageProgress';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','กำลังจัดเก็บข้อมูล');el.style.cssText='position:fixed;inset:0;z-index:30000;background:rgba(10,30,50,.88);display:grid;place-content:center;padding:24px;color:white;text-align:center';el.innerHTML='<h3 style="color:white">กำลังจัดเก็บข้อมูล</h3><p role="status" aria-live="polite">กำลังเตรียมข้อมูล</p><p>รอให้ตรวจข้อมูลครบก่อนปิดหน้านี้</p><button type="button" data-primary-cancel style="min-height:48px;padding:12px">หยุดก่อนบันทึก</button>';document.body.appendChild(el);el.querySelector('button').focus();}}
 function primaryFailure(e){var code=String(e&&e.code||(e&&e.name!=='Error'&&e.name)||e&&e.message||'');U.storageWriteError=code==='CONFLICT'||code==='SOURCE_CHANGED'?'conflict':/quota/i.test(code)?'quota':'write';U.storageConflict=U.storageWriteError==='conflict';var text=code==='CANCELLED'?'ยกเลิกแล้ว · ยังไม่ได้เปลี่ยนข้อมูล':U.storageWriteError==='quota'?'พื้นที่เครื่องไม่พอ · ยังไม่ได้เปลี่ยนข้อมูล กรุณาเก็บไฟล์สำรองไว้':U.storageConflict?'ข้อมูลเปลี่ยนระหว่างบันทึก · หยุดเพื่อป้องกันการเขียนทับ กรุณาตรวจข้อมูลล่าสุด':'บันทึกไม่สำเร็จ · ข้อมูลชุดเดิมและไฟล์สำรองยังอยู่';U.primaryStorageError=text;toast(text);return false;}
-async function primaryLoad(){if(typeof AreaLedgerPrimaryStore==='undefined')throw Error('STORAGE_MODULE_UNAVAILABLE');primaryStore=AreaLedgerPrimaryStore.create();var loaded=await primaryStore.load();if(!loaded)return null;var legacy=ledgerReadLocal()||'',token=await AreaLedgerPrimaryStore.hash(legacy);if(loaded.head.legacyToken&&loaded.head.legacyToken!==token)throw Error('LEGACY_CHANGED');primaryHead=loaded.head;primaryLegacyRaw=legacy;primaryLegacyToken=token;primaryActive=true;U.storageReadBlocked=false;return loaded.state;}
-async function primaryEnable(){if(primaryActive)return true;if(U.primaryWriteBusy||U.storageReadBlocked||U.storageConflict){toast('ข้อมูลยังไม่พร้อม กรุณาตรวจสถานะก่อนย้าย');return false;}primaryBusy(true);try{await mirrorQueue.catch(function(){});var raw=ledgerReadLocal()||'',source=JSON.stringify(S);if(raw!==committedState)throw Error('CONFLICT');primaryStore=primaryStore||AreaLedgerPrimaryStore.create();if(await primaryStore.load())throw Error('CONFLICT');var token=await AreaLedgerPrimaryStore.hash(raw);var saved=await primaryStore.save(JSON.parse(source),null,{legacyToken:token,signal:primaryAbort&&primaryAbort.signal,isCurrent:function(){return JSON.stringify(S)===source&&(ledgerReadLocal()||'')===raw;},onProgress:primaryProgress});primaryActive=true;primaryHead=saved.head;primaryNotify();primaryLegacyRaw=raw;primaryLegacyToken=token;committedState=source;U.storageReadBlocked=false;U.storageWriteError='';return true;}catch(e){return primaryFailure(e);}finally{primaryBusy(false);}}
-async function primaryPersist(opts){opts=opts||{};if(U.primaryWriteBusy){U.storageWriteError='busy';return false;}if(U.storageReadBlocked){U.storageWriteError='read';return false;}primaryBusy(true);var previous=committedState,stamp=S.updatedAt,revision=+S.dataRevision||0,json='';try{if(!opts.exact){if(!opts.metaOnly)S.dataRevision=revision+1;S.updatedAt=Math.max(Date.now(),(+S.updatedAt||0)+1);}json=JSON.stringify(S);var saved=await primaryStore.save(JSON.parse(json),primaryHead.id,{legacyToken:primaryLegacyToken,signal:primaryAbort&&primaryAbort.signal,isCurrent:function(){return JSON.stringify(S)===json&&(ledgerReadLocal()||'')===primaryLegacyRaw;},onProgress:primaryProgress});primaryHead=saved.head;primaryNotify();committedState=json;U.storageConflict=false;U.storageWriteError='';U.primaryStorageError='';try{if(!opts.skipCloud&&cloudSyncEnabled())cloudSyncSchedule(350);}catch(_){U.cloudStatus='error';}return true;}catch(e){if(JSON.stringify(S)===json&&previous)S=JSON.parse(previous);else{S.updatedAt=stamp;S.dataRevision=revision;}return primaryFailure(e);}finally{primaryBusy(false);}}
+async function primaryLoad(){if(typeof AreaLedgerPrimaryStore==='undefined')throw Error('STORAGE_MODULE_UNAVAILABLE');primaryStore=AreaLedgerPrimaryStore.create({name:'site-ledger-primary-v2'+companyScope});var loaded=await primaryStore.load();if(!loaded)return null;var legacy=ledgerReadLocal()||'',token=await AreaLedgerPrimaryStore.hash(legacy);if(loaded.head.legacyToken&&loaded.head.legacyToken!==token)throw Error('LEGACY_CHANGED');primaryHead=loaded.head;primaryLegacyRaw=legacy;primaryLegacyToken=token;primaryActive=true;U.storageReadBlocked=false;return loaded.state;}
+async function primaryEnable(){if(!companyMatches(S))return false;if(primaryActive)return true;if(U.primaryWriteBusy||U.storageReadBlocked||U.storageConflict){toast('ข้อมูลยังไม่พร้อม กรุณาตรวจสถานะก่อนย้าย');return false;}primaryBusy(true);try{await mirrorQueue.catch(function(){});var raw=ledgerReadLocal()||'',source=JSON.stringify(S);if(raw!==committedState)throw Error('CONFLICT');primaryStore=primaryStore||AreaLedgerPrimaryStore.create({name:'site-ledger-primary-v2'+companyScope});if(await primaryStore.load())throw Error('CONFLICT');var token=await AreaLedgerPrimaryStore.hash(raw);var saved=await primaryStore.save(JSON.parse(source),null,{legacyToken:token,signal:primaryAbort&&primaryAbort.signal,isCurrent:function(){return JSON.stringify(S)===source&&(ledgerReadLocal()||'')===raw;},onProgress:primaryProgress});primaryActive=true;primaryHead=saved.head;primaryNotify();primaryLegacyRaw=raw;primaryLegacyToken=token;committedState=source;U.storageReadBlocked=false;U.storageWriteError='';return true;}catch(e){return primaryFailure(e);}finally{primaryBusy(false);}}
+async function primaryPersist(opts){if(!companyMatches(S))return false;opts=opts||{};if(U.primaryWriteBusy){U.storageWriteError='busy';return false;}if(U.storageReadBlocked){U.storageWriteError='read';return false;}primaryBusy(true);var previous=committedState,stamp=S.updatedAt,revision=+S.dataRevision||0,json='';try{if(!opts.exact){if(!opts.metaOnly)S.dataRevision=revision+1;S.updatedAt=Math.max(Date.now(),(+S.updatedAt||0)+1);}json=JSON.stringify(S);var saved=await primaryStore.save(JSON.parse(json),primaryHead.id,{legacyToken:primaryLegacyToken,signal:primaryAbort&&primaryAbort.signal,isCurrent:function(){return JSON.stringify(S)===json&&(ledgerReadLocal()||'')===primaryLegacyRaw;},onProgress:primaryProgress});primaryHead=saved.head;primaryNotify();committedState=json;U.storageConflict=false;U.storageWriteError='';U.primaryStorageError='';try{if(!opts.skipCloud&&cloudSyncEnabled())cloudSyncSchedule(350);}catch(_){U.cloudStatus='error';}return true;}catch(e){if(JSON.stringify(S)===json&&previous)S=JSON.parse(previous);else{S.updatedAt=stamp;S.dataRevision=revision;}return primaryFailure(e);}finally{primaryBusy(false);}}
 async function primaryCacheExact(next,meta){var prev=S;S=migrate(next);if(!await primaryPersist({exact:true,skipCloud:true})){S=prev;return false;}if(meta)cloudSetMeta(Object.assign({hit:true},meta));return true;}
 document.addEventListener('click',function(e){if(!U.primaryWriteBusy)return;var cancel=e.target&&e.target.closest&&e.target.closest('[data-primary-cancel]');if(cancel&&primaryAbort)primaryAbort.abort();e.preventDefault();e.stopImmediatePropagation();},true);
 document.addEventListener('keydown',function(e){if(U.primaryWriteBusy){if(e.key==='Escape'&&primaryAbort)primaryAbort.abort();e.preventDefault();e.stopImmediatePropagation();}},true);
@@ -5313,6 +5428,7 @@ function storageCommitBaseline(best,ls){
   return (best===ls&&rawCurrent)?rawCurrent:JSON.stringify(best);
 }
 function persist(opts){
+  if(!companyMatches(S)){U.storageWriteError='company';return false;}
   if(primaryStale){U.storageWriteError='conflict';U.storageConflict=true;return false;}
   if(primaryActive)return primaryPersist(opts);
   opts=opts||{};U.storageWriteError='';
@@ -6729,7 +6845,7 @@ function donut(byCat,total,label){
 }
 function brandHtml(){
   var b=S.brand||'AREA MAIBAB';
-  return '<div class="brand"><img class="logo" src="area-logo-header.jpg" alt="AREA MAIBAB"><div><b>'+esc(b)+'</b><small>บัญชีหน้างาน</small></div></div>';
+  return '<div class="brand">'+(companyId?'':'<img class="logo" src="area-logo-header.jpg" alt="AREA MAIBAB">')+'<div><b>'+esc(b)+'</b><small>บัญชีหน้างาน</small></div></div>';
 }
 function retOpen(){return S.projects.filter(function(p){return p.retAmt>0&&!p.retRecv;});}
 function retDays(p){if(!p.retDue)return null;return Math.round((new Date(p.retDue+'T00:00:00')-new Date(today()+'T00:00:00'))/86400000);}
@@ -6770,7 +6886,7 @@ function storageOK(){try{localStorage.setItem('__t','1');var v=localStorage.getI
 async function reliabilitySelfCheck(){var probe='reliability-'+Date.now()+'-'+Math.random().toString(36).slice(2),ls=false,idb=false;try{localStorage.setItem('__area_reliability',probe);ls=localStorage.getItem('__area_reliability')===probe;localStorage.removeItem('__area_reliability');}catch(_){}try{var w=await idbPut('reliability-probe',probe),r=await idbRead('reliability-probe');idb=!!w&&r===probe;await idbDelete('reliability-probe');}catch(_){}var sw=!!('serviceWorker' in navigator)||location.protocol.indexOf('http')!==0,pwaGuard=typeof pwaCanReload==='function',conflictGuard=typeof persist==='function'&&String(persist).indexOf('storageConflict')>=0;return {at:Date.now(),ok:ls&&idb&&sw&&pwaGuard&&conflictGuard,localStorage:ls,indexedDB:idb,serviceWorker:sw,pwaGuard:pwaGuard,conflictGuard:conflictGuard};}
 function reliabilityEvidence(){var x=S.ops&&S.ops.reliability||null,age=x&&x.at?Date.now()-x.at:Infinity;return {ok:!!(x&&x.ok&&age>=0&&age<=24*60*60*1000),fresh:age>=0&&age<=24*60*60*1000,evidence:x,ageMs:age};}
 function disasterRecoveryStaticCheck(){
-  var raw=backupJson(),roundtrip=false,tamperRejected=false,schemaKeys=KEY==='site-ledger-v1'&&IDB_NAME==='site-ledger-db'&&BACKUP_KEY===KEY+'-recovery',conflictGuard=String(persist).indexOf('storageConflict')>=0,previousSnapshotGuard=String(persist).indexOf('BACKUP_KEY')>=0&&String(restoreParse).indexOf('BACKUP_CHECKSUM')>=0,pwaGuard=typeof pwaCanReload==='function';
+  var raw=backupJson(),roundtrip=false,tamperRejected=false,schemaKeys=storageSchemaContract().ok,conflictGuard=String(persist).indexOf('storageConflict')>=0,previousSnapshotGuard=String(persist).indexOf('BACKUP_KEY')>=0&&String(restoreParse).indexOf('BACKUP_CHECKSUM')>=0,pwaGuard=typeof pwaCanReload==='function';
   try{var p=restoreParse(raw),canonical=migrate(S);roundtrip=!!(p.ok&&migrationBusinessDigest(p.state)===migrationBusinessDigest(canonical));var e=JSON.parse(raw);e.state.dataRevision=(+e.state.dataRevision||0)+1;var bad=restoreParse(JSON.stringify(e));tamperRejected=!bad.ok&&bad.error==='BACKUP_CHECKSUM';}catch(_){}
   var guards=conflictGuard&&previousSnapshotGuard&&pwaGuard;return {roundtrip:roundtrip,tamperRejected:tamperRejected,schemaKeys:schemaKeys,guards:guards,conflictGuard:conflictGuard,previousSnapshotGuard:previousSnapshotGuard,pwaGuard:pwaGuard,ok:roundtrip&&tamperRejected&&schemaKeys&&guards};
 }
@@ -7479,7 +7595,7 @@ function dashboardPinProject(id){return storageRun((function*(){
     }catch(_){return false;}
   }
   if(!dashboardPinStored(id))return false;
-  U.homePid=id;try{localStorage.setItem('area-ledger-home-pid',id);}catch(_){}
+  U.homePid=id;try{localStorage.setItem('area-ledger-home-pid'+companyScope,id);}catch(_){}
   U.sheet=null;return true;
 }).apply(this,arguments));}
 function dashTabs(){
@@ -9721,7 +9837,7 @@ async function portableCloudOriginal(row){
   return '';
 }
 function ledgerBackupName(kind){
-  return 'AREA-Ledger-'+kind+'-'+(isLedgerStaging()?'STAGING-':'')+today()+'.json';
+  return 'AREA-Ledger-'+kind+companyScope+'-'+(isLedgerStaging()?'STAGING-':'')+today()+'.json';
 }
 async function primaryPreviousDownload(){
   if(S.role!=='owner'||!primaryActive||!primaryHead.previous||U.primaryWriteBusy)return;
@@ -10023,7 +10139,7 @@ async function backupPortableAction(mode){
 }
 function hostMigrationReadiness(){
   var h=stateHealth(S),rev=Math.max(0,+S.dataRevision||0),backupRev=Number.isInteger(+S.lastBackupRevision)?+S.lastBackupRevision:-1;
-  var hasData=!!((S.documentDrafts||[]).length||(S.withholdingDrafts||[]).length||(S.purchaseOrders||[]).length||(S.goodsReceipts||[]).length||(S.salesInvoices||[]).length||(S.projects||[]).length||(S.tx||[]).length||(S.boq||[]).length||(S.loans||[]).length||(S.quotes||[]).length||(S.bills||[]).length||(S.receipts||[]).length);
+  var hasData=!!((S.rentals||[]).length||(S.rentalItems||[]).length||(S.documentDrafts||[]).length||(S.withholdingDrafts||[]).length||(S.purchaseOrders||[]).length||(S.goodsReceipts||[]).length||(S.salesInvoices||[]).length||(S.projects||[]).length||(S.tx||[]).length||(S.boq||[]).length||(S.loans||[]).length||(S.quotes||[]).length||(S.bills||[]).length||(S.receipts||[]).length);
   var backupFresh=!hasData||((+S.lastBackup||0)>0&&backupRev===rev);
   var storageOk=!U.storageReadBlocked&&!U.storageConflict&&!U.storageMirrorBad;
   return {ok:h.ok&&backupFresh&&storageOk,health:h,hasData:hasData,backupFresh:backupFresh,storageOk:storageOk,revision:rev,backupRevision:backupRev,lastBackup:+S.lastBackup||0};
@@ -10065,6 +10181,7 @@ function readRestoreFile(file){
   try{reader.readAsText(file);}catch(_){failure();}
 }
 function restoreErrorText(code){
+  if(code==='BACKUP_COMPANY')return 'ไฟล์สำรองเป็นของบริษัทอื่น กรุณาสลับบริษัทก่อนกู้คืน';
   if(code==='BACKUP_CHECKSUM')return 'ไฟล์สำรองเสียหายหรือถูกแก้ไข · checksum ไม่ตรง';
   if(code==='BACKUP_VERSION')return 'ไม่รองรับรุ่นของไฟล์สำรองนี้ กรุณาตรวจไฟล์ก่อนกู้คืน';
   return 'ไฟล์หรือข้อมูลสำรองไม่ถูกต้อง · ยังไม่ได้เปลี่ยนข้อมูล';
@@ -10106,6 +10223,8 @@ function restoreParse(text){
   var meta={},format=+((o&&o.backupFormat)||0);if(o&&format>=1&&o.state){meta={backupFormat:format,sourceOrigin:String(o.sourceOrigin||''),exportedAt:String(o.exportedAt||''),dataRevision:+o.dataRevision||0,stateChecksum:String(o.stateChecksum||'')};if(format===2){if(!/^[0-9a-f]{8}$/i.test(meta.stateChecksum)||backupStateChecksum(o.state)!==meta.stateChecksum.toLowerCase())return {ok:false,error:'BACKUP_CHECKSUM'};}o=o.state;}
   if(!o||typeof o!=='object'||!Array.isArray(o.projects)||!Array.isArray(o.tx))return {ok:false,error:'BACKUP_SHAPE'};
   try{
+    if(!companyMatches(o))return {ok:false,error:'BACKUP_COMPANY'};
+    if(rentIntegrity(o))return {ok:false,error:'BACKUP_MIGRATION'};
     // Legacy migration supplies missing record IDs and timestamps on each parse.
     // Identify the original input before those temporary defaults are assigned.
     if(format<2)meta.stateChecksum=backupStateChecksum(o);
@@ -10216,6 +10335,10 @@ function restoreReviewWarning(diff,parsed){
   }else if(source&&source!==location.origin){
     notices.push('ไฟล์มาจากคนละเว็บไซต์ ตรวจสอบต้นทางก่อนแทนที่ข้อมูล');
   }
+  var target=parsed.state;
+  if(JSON.stringify([S.rentalItems||[],S.rentals||[]])!==JSON.stringify([target.rentalItems||[],target.rentals||[]])){
+    notices.push('ข้อมูลเช่าต่างกัน การกู้คืนจะแทนที่คลังและใบเช่าทั้งหมดของบริษัทนี้ · อุปกรณ์ '+(S.rentalItems||[]).length+' → '+(target.rentalItems||[]).length+' · ใบเช่า '+(S.rentals||[]).length+' → '+(target.rentals||[]).length);
+  }
   var diffWarning=restoreDiffWarning(diff,S,parsed.state);
   if(diffWarning)notices.push(diffWarning);
   return notices.join(' · ');
@@ -10307,7 +10430,7 @@ function restoreComparisonHtml(){
   return h+'</ul></details>'+(parsed.separateHandoverFiles?separateEvidencePicker():evidenceCount(parsed.state)?'<p>หลักฐานส่งมอบ '+evidenceCount(parsed.state)+' รายการ · จะตรวจต้นฉบับก่อนแทนที่ข้อมูล</p>':'')+'<p>สร้างไฟล์: '+esc(parsed.meta.exportedAt?workspaceTime(parsed.meta.exportedAt):'ไฟล์เก่าไม่ระบุเวลา')+'<br>รูปที่เป็นรหัสคลาวด์ต้องใช้รหัสกู้คืนชุดเดิม · หน้านี้ตรวจเฉพาะข้อมูลอ้างอิง ยังไม่ได้ตรวจว่าเปิดรูปได้</p></section>';
 }
 function restoreFingerprint(parsed){if(!parsed||!parsed.state)return '';return String(parsed.meta&&parsed.meta.stateChecksum||backupStateChecksum(parsed.state));}
-function migrationCoreSnapshot(o){o=o||{};var keys=['projects','tx','boq','guarantees','loans','quotes','bills','receipts','purchaseOrders','goodsReceipts','salesInvoices','materialApprovals','siteEvents','contractChanges','timeExtensions','accountingPeriods','bankReconciliations','auditLog','manualJournals','chartAccounts','inventoryItems','inventoryMovements','businessAssets','leaseContracts'];var x={};keys.forEach(function(k){if(['purchaseOrders','goodsReceipts','salesInvoices'].includes(k)&&!o[k])return;x[k]=Array.isArray(o[k])?o[k]:[];});x.business=o.business||{};x.opening=+o.opening||0;x.openCash=+o.openCash||0;x.bank=String(o.bank||'');x.docSeq=o.docSeq||{};x.customSubs=o.customSubs||{};return x;}
+function migrationCoreSnapshot(o){o=o||{};var keys=['projects','tx','boq','guarantees','loans','quotes','bills','receipts','purchaseOrders','goodsReceipts','salesInvoices','materialApprovals','siteEvents','contractChanges','timeExtensions','accountingPeriods','bankReconciliations','auditLog','manualJournals','chartAccounts','inventoryItems','inventoryMovements','businessAssets','leaseContracts'];var x={};if(o.ledgerCompanyId)x.ledgerCompanyId=o.ledgerCompanyId;if(o.rentalItems)keys.push('rentalItems');if(o.rentals)keys.push('rentals');keys.forEach(function(k){if(['purchaseOrders','goodsReceipts','salesInvoices'].includes(k)&&!o[k])return;x[k]=Array.isArray(o[k])?o[k]:[];});x.business=o.business||{};x.opening=+o.opening||0;x.openCash=+o.openCash||0;x.bank=String(o.bank||'');x.docSeq=o.docSeq||{};x.customSubs=o.customSubs||{};return x;}
 function migrationBusinessDigest(o){return backupChecksumText(JSON.stringify(migrationCoreSnapshot(o)));}
 function migrationDrill(parsed){if(!parsed||!parsed.ok||!parsed.state)return {ok:false,error:'PARSE'};var h=restoreHealth(parsed.state).health,digest=migrationBusinessDigest(parsed.state),sm=parsed.summary||{};return {ok:h.ok,digest:digest,health:h,sourceOrigin:String(parsed.meta&&parsed.meta.sourceOrigin||''),sourceRevision:+(parsed.meta&&parsed.meta.dataRevision)||0,summary:{projects:+sm.projects||0,tx:+sm.tx||0,boq:+sm.boq||0,quotes:+sm.quotes||0,bills:+sm.bills||0,receipts:+sm.receipts||0}};}
 function migrationAcceptanceCertificate(){
@@ -11295,6 +11418,385 @@ async function bookShare(el){
   finally{el.disabled=false;}
 }
 
+// Rental operations are a subledger. No automatic postings or VAT documents.
+var rentGroups=['ไม้แบบพลาสติก','นั่งร้าน','เครื่องมือช่าง','อื่น ๆ'];
+function rentMoney(n){return fmt(n/100,true);}
+function rentDays(a,b){return Math.max(1,1+(Date.parse(b)-Date.parse(a))/86400000);}
+function rentNumber(id,money){
+  var v=bookValue(id)||'0';
+  if(!/^\d+(\.\d{1,2})?$/.test(v)||(!money&&v.includes('.')))return NaN;
+  var parts=v.split('.'),n=money?(+parts[0]*100+Number(((parts[1]||'')+'00').slice(0,2))):+v;
+  return Number.isSafeInteger(n)?n:NaN;
+}
+function rentCheck(ok,message){if(!ok)throw Error(message||'ตรวจจำนวน ราคา และวันที่อีกครั้ง');}
+function rentInt(n){return Number.isSafeInteger(n)&&n>=0;}
+function rentSum(a,b){var n=a+b;rentCheck(rentInt(n),'จำนวนหรือยอดเงินเกินขอบเขต');return n;}
+// All stock and fees are derived from checked movement history, in satang.
+// Reserved stock stays blocked from booking until returned or cancelled.
+function rentModel(state,asOf){
+  asOf=asOf||today();
+  var stock=new Map(),orders=new Map(),codes=new Set(),serials=new Set(),numbers=new Set();
+  var model={stock:stock,orders:orders,due:0,deposit:0,late:0,open:0};
+  function label(s){return typeof s==='string'&&!!bookKey(s);}
+  function posted(d){return typeof d==='string'&&validIsoDate(d)&&d<=asOf;}
+  // Replay stock by day. A good return is available for a later handoff
+  // on the same day. A broken unit stays unavailable until its repair.
+  function day(s,d){
+    if(!s.days.has(d))s.days.set(d,{supply:0,repairs:0,broken:0,dispatches:[]});
+    return s.days.get(d);
+  }
+  function checkHistory(s){
+    var ready=s.item.qty,repair=0,repaired=0;
+    (s.item.adjustments||[]).forEach(function(a){
+      rentCheck(posted(a.date)&&rentInt(a.more)&&rentInt(a.fixed)&&(!s.item.serial||!a.more));
+      ready-=a.more;repaired=rentSum(repaired,a.fixed);
+      var d=day(s,a.date);d.supply=rentSum(d.supply,rentSum(a.more,a.fixed));d.repairs=rentSum(d.repairs,a.fixed);
+    });
+    rentCheck(ready>0&&repaired===s.item.repaired,'รายการซ่อมหรือเพิ่มสต็อกไม่ตรง');
+    Array.from(s.days.keys()).sort().forEach(function(date){
+      var d=s.days.get(date);ready=rentSum(ready,d.supply);repair+=d.broken-d.repairs;
+      rentCheck(repair>=0,'ตรวจวันซ่อมและวันรับคืน');
+      // Same-day round trips that release the most stock can go first.
+      d.dispatches.sort(function(a,b){return b.good-a.good;}).forEach(function(x){
+        rentCheck(x.qty<=ready,'ของไม่พอในวันที่ '+dstr(date)+' · '+s.item.code+' ตรวจใบเช่าเดิมก่อนลงย้อนหลัง');
+        ready-=x.qty-x.good;
+      });
+    });
+    rentCheck(ready===s.available+s.booked&&repair===s.damage,'ยอดเคลื่อนไหวคลังเช่าไม่ตรง');
+  }
+  function identity(s){return typeof s==='string'&&/^[a-zA-Z0-9_-]{1,90}$/.test(s);}
+  (state.rentalItems||[]).forEach(function(x){
+    rentCheck(identity(x.id)&&!stock.has(x.id)&&label(x.name)&&label(x.unit)&&rentGroups.includes(x.group)&&label(x.code)&&!codes.has(bookKey(x.code)),'ตรวจชื่อ รหัสสินค้า และหน่วยนับ ห้ามรหัสซ้ำ');
+    rentCheck(rentInt(x.qty)&&x.qty>0&&rentInt(x.rate)&&x.rate>0&&rentInt(x.repaired),'กรอกจำนวนเต็มและค่าเช่าต่อวันที่มากกว่าศูนย์');
+    if(x.serial){
+      rentCheck(label(x.serial)&&x.qty===1&&!serials.has(bookKey(x.serial)),'เลขเครื่องต้องไม่ซ้ำและมีจำนวน 1 เครื่อง');
+      serials.add(bookKey(x.serial));
+    }
+    codes.add(bookKey(x.code));stock.set(x.id,{item:x,days:new Map(),booked:0,out:0,damage:0,lost:0});
+  });
+  (state.rentals||[]).forEach(function(o){
+    rentCheck(identity(o.id)&&!orders.has(o.id)&&/^R-\d+$/.test(o.no)&&!numbers.has(o.no)&&label(o.customer),'ตรวจชื่อลูกค้าและเลขใบเช่า');
+    numbers.add(o.no);
+    rentCheck(validIsoDate(o.start)&&validIsoDate(o.due)&&o.due>=o.start&&rentInt(o.deposit)&&rentInt(o.delivery),'ตรวจวันที่นัดส่ง กำหนดคืน ค่าขนส่ง และมัดจำ');
+    rentCheck(typeof o.cancel==='boolean'&&(o.sent===''||(posted(o.sent)&&o.sent<=o.due&&!o.cancel)),'ตรวจวันส่งของจริงและกำหนดคืน');
+    rentCheck(Array.isArray(o.lines)&&o.lines.length&&Array.isArray(o.returns)&&Array.isArray(o.payments),'เลือกรายการเช่าอย่างน้อยหนึ่งรายการ');
+    var m={order:o,lines:new Map(),fee:0,extra:0,paid:0,applied:0,refunded:0,hold:o.deposit,remaining:0,last:o.sent||''};
+    orders.set(o.id,m);
+    o.lines.forEach(function(l){
+      rentCheck(stock.has(l.id)&&!m.lines.has(l.id)&&rentInt(l.qty)&&l.qty&&rentInt(l.rate)&&l.rate,'ตรวจจำนวนและราคาของที่เช่า');
+      var dispatch={qty:l.qty,good:0};
+      if(o.sent)day(stock.get(l.id),o.sent).dispatches.push(dispatch);
+      m.lines.set(l.id,{item:stock.get(l.id).item,line:l,left:l.qty,fee:0,dispatch:dispatch});
+    });
+    o.returns.forEach(function(r){
+      rentCheck(o.sent&&posted(r.date)&&r.date>=m.last&&Array.isArray(r.lines)&&r.lines.length&&rentInt(r.charge),'ตรวจวันที่คืน จำนวนที่คืน และค่าชดเชย');
+      m.last=r.date;m.extra=rentSum(m.extra,r.charge);
+      var ids=new Set();
+      r.lines.forEach(function(l){
+        var s=stock.get(l.id),line=m.lines.get(l.id);
+        rentCheck(line&&!ids.has(l.id)&&[l.good,l.damage,l.lost].every(rentInt),'กรอกจำนวนคืนเป็นจำนวนเต็มตั้งแต่ศูนย์ขึ้นไป');
+        var qty=l.good+l.damage+l.lost;
+        rentCheck(qty>0&&qty<=line.left,'จำนวนที่คืน ชำรุด และหายรวมกันเกินยอดค้างคืน');
+        ids.add(l.id);line.left-=qty;
+        var movement=day(s,r.date);
+        if(o.sent===r.date)line.dispatch.good+=l.good;
+        else movement.supply=rentSum(movement.supply,l.good);
+        movement.broken=rentSum(movement.broken,l.damage);
+        line.fee=rentSum(line.fee,qty*line.line.rate*rentDays(o.sent,r.date));
+        s.damage=rentSum(s.damage,l.damage);s.lost=rentSum(s.lost,l.lost);
+      });
+    });
+    m.lines.forEach(function(l,id){
+      if(o.cancel){l.left=0;return;}
+      var s=stock.get(id),key=o.sent?'out':'booked';
+      s[key]=rentSum(s[key],l.left);m.remaining=rentSum(m.remaining,l.left);
+      l.fee=rentSum(l.fee,l.left*l.line.rate*rentDays(o.sent||o.start,o.sent?asOf:o.due));
+      m.fee=rentSum(m.fee,l.fee);
+    });
+    m.amount=o.cancel?0:rentSum(rentSum(m.fee,m.extra),o.delivery);
+    m.balance=o.sent?m.amount:0;
+    o.payments.forEach(function(p){
+      rentCheck(posted(p.date)&&rentInt(p.cents)&&p.cents>0&&['paid','refunded','applied'].includes(p.kind),'ตรวจวันที่และยอดรับเงิน');
+      if(p.kind!=='refunded'){
+        rentCheck(o.sent&&p.date>=o.sent&&p.cents<=m.balance,'ยอดรับเกินค่าเช่าคงค้าง');
+        m.balance-=p.cents;
+      }
+      if(p.kind!=='paid'){
+        rentCheck(!m.remaining&&p.cents<=m.hold&&(!o.sent||p.date>=m.last),'คืนหรือหักมัดจำได้เมื่อรับของครบและไม่เกินยอดมัดจำ');
+        m.hold-=p.cents;
+      }
+      m[p.kind]=rentSum(m[p.kind],p.cents);
+    });
+    m.closed=!m.remaining&&!m.balance&&!m.hold;
+    m.late=!!m.remaining&&o.due<asOf;
+    m.status=o.cancel?(m.hold?'ยกเลิก · รอคืนมัดจำ':'ยกเลิก'):m.closed?'ปิดงานแล้ว':!m.remaining?'คืนครบ · รอเคลียร์เงิน':!o.sent?'จองแล้ว':o.returns.length?'คืนบางส่วน':'กำลังเช่า';
+    if(m.late)model.late++;
+    if(!m.closed)model.open++;
+    model.due=rentSum(model.due,m.balance);model.deposit=rentSum(model.deposit,m.hold);
+  });
+  stock.forEach(function(s){
+    s.damage-=s.item.repaired;
+    s.available=s.item.qty-s.booked-s.out-s.damage-s.lost;
+    rentCheck(s.damage>=0&&s.available>=0,'ตรวจยอดของว่างและยอดซ่อมของ '+s.item.code+' อีกครั้ง');
+    checkHistory(s);
+  });
+  return model;
+}
+function rentIntegrity(o){
+  if(o.rentalItems===undefined&&o.rentals===undefined)return '';
+  try{rentModel(o);return '';}catch(e){return 'ทะเบียนเช่าไม่ถูกต้อง · '+e.message;}
+}
+function rentShow(page,id){
+  U.appMenu=false;U.sheet={kind:'rentals',page:page,id:id||''};render();
+  var panel=document.querySelector('.master-sheet');if(panel)panel.scrollTop=0;
+}
+function rentTitle(x){return x.code+' · '+x.name+(x.serial?' · '+x.serial:'');}
+function rentField(id,label,value,decimal){
+  return bookField('rent'+id,label,'text',value||'','inputmode="'+(decimal?'decimal':'numeric')+'" placeholder="0" autocomplete="off"');
+}
+function rentPair(key,value){return '<div class="rent-pair"><span>'+esc(key)+'</span><b>'+esc(value)+'</b></div>';}
+function rentCard(name,inner){return '<div class="rent-card"><strong>'+esc(name)+'</strong>'+inner+'</div>';}
+function rentSearch(label,rows){
+  return bookField('rentSearch',label,'search','','autocomplete="off" placeholder="พิมพ์เพื่อค้นหา"')+
+    '<div class="rent-results" id="rentResults">'+rows+'</div><small id="rentNone" role="status" hidden>ไม่พบรายการ ลองเปลี่ยนคำค้น</small>';
+}
+function rentFilter(term){
+  var results=document.getElementById('rentResults');if(!results)return;
+  var n=0,section='',heading=null;
+  Array.from(results.children).forEach(function(row){
+    if(row.tagName==='STRONG'){section=row.textContent;heading=row;row.hidden=true;return;}
+    // Keep selected quantities visible when looking up the next item.
+    var input=row.querySelector('input');
+    var hit=bookKey(section+' '+row.textContent+' '+(row.dataset.search||'')).includes(bookKey(term));
+    row.hidden=!hit&&!(input&&input.value&&input.value!=='0');
+    if(!row.hidden&&heading)heading.hidden=false;
+    if(hit)n++;
+  });
+  document.getElementById('rentNone').hidden=!!n;
+}
+function rentHome(model,stockTab,historyTab){
+  var top='<div class="rent-summary"><small>'+esc(companyName())+'</small>'+
+    rentPair('เปิดอยู่ '+model.open+' ใบ','เกินกำหนด '+model.late+' ใบ')+
+    rentPair('ค้างรับถึงวันนี้',rentMoney(model.due))+rentPair('ยังถือมัดจำ',rentMoney(model.deposit))+'</div>'+
+    '<div class="book-actions">'+bookButton('rentNew','','+ ใบเช่า',true)+bookButton('rentItem','','+ อุปกรณ์')+'</div>'+
+    '<div class="rent-tabs">'+[['rentOpen','ใบเปิด'],['rentStock','คลังเช่า'],['rentHistory','ประวัติ']].map(function(x,i){
+      return '<button type="button" data-act="'+x[0]+'" aria-pressed="'+(i===(stockTab?1:historyTab?2:0))+'">'+x[1]+'</button>';
+    }).join('')+'</div>';
+  var rows='';
+  if(stockTab){
+    rentGroups.forEach(function(group){
+      var list='';
+      model.stock.forEach(function(s,id){
+        if(s.item.group!==group)return;
+        var x=s.item;
+        list+=rentCard(rentTitle(x),rentPair('พร้อมเช่า '+s.available+' / '+x.qty+' '+x.unit,rentMoney(x.rate)+'/วัน')+
+          '<small>จอง '+s.booked+' · ให้เช่า '+s.out+' · รอซ่อม '+s.damage+' · หาย '+s.lost+'</small>'+bookButton('rentManage',id,'จัดการสต็อกและราคา'));
+      });
+      if(list)rows+='<strong>'+esc(group)+'</strong>'+list;
+    });
+  }else{
+    Array.from(model.orders.values()).filter(function(m){return m.closed===historyTab;}).sort(function(a,b){return historyTab?b.order.no.localeCompare(a.order.no):a.order.due.localeCompare(b.order.due);}).forEach(function(m){
+      var o=m.order;
+      rows+='<button type="button" class="rent-card" data-act="rentDetail" data-search="'+esc(o.phone||'')+'" data-id="'+esc(o.id)+'">'+rentPair(o.no,o.customer)+
+        '<small>'+esc(o.site||o.phone||'')+'</small><strong class="'+(m.late?'out':'')+'">'+m.status+
+        (m.remaining?' · '+(m.late?'เกินกำหนด ':o.due===today()?'คืนวันนี้ ':'คืน ')+dstr(o.due):'')+'</strong>'+
+        rentPair(o.cancel?'รอคืนมัดจำ':o.sent?'ค้างรับ':'ประมาณการ',rentMoney(o.cancel?m.hold:o.sent?m.balance:m.amount))+'</button>';
+    });
+  }
+  return top+((rows?rentSearch(stockTab?'ค้นหารหัส ชื่อ หรือเลขเครื่อง':'ค้นหาลูกค้า เบอร์โทร หรือเลขใบเช่า',rows):'')||'<p class="muted">'+(!model.stock.size?'เริ่มด้วย “+ อุปกรณ์” แล้วเปิดใบเช่าให้ลูกค้า':historyTab?'ยังไม่มีใบที่ปิดแล้ว':'ไม่มีใบเช่าค้างอยู่')+'</p>')+
+    '<small>ทะเบียนเช่าแยกจากบัญชีหลัก ยังไม่บันทึกรายรับหรือออกใบเสร็จอัตโนมัติ</small>';
+}
+function rentItemForm(s){
+  if(s){
+    var x=s.item;
+    return rentCard(rentTitle(x),rentPair('พร้อมเช่า',s.available+' '+x.unit)+rentPair('รอซ่อม',s.damage+' '+x.unit))+
+      (x.serial?'':rentField('More','เพิ่มสต็อก ('+esc(x.unit)+')'))+
+      (s.damage?rentField('Fixed','ซ่อมเสร็จพร้อมเช่า'):'')+
+      rentField('Rate','ค่าเช่าใหม่ต่อวัน (บาท)',x.rate/100,true)+'<small>ใบเดิมใช้ราคาเดิมตลอดการเช่า</small>'+bookButton('rentAdjust',x.id,'บันทึกการเปลี่ยนแปลง',true);
+  }
+  return '<div class="field"><label for="rentGroup">ประเภทอุปกรณ์</label><select id="rentGroup">'+rentGroups.map(function(g){return '<option>'+g+'</option>';}).join('')+'</select></div>'+
+    bookField('rentCode','รหัสสินค้า','text','','placeholder="เช่น F-20, SC-01" maxlength="40"')+
+    bookField('rentName','ชื่อ / ขนาด / รุ่น','text','','placeholder="เช่น ไม้แบบ 20 × 120 ซม." maxlength="120"')+
+    bookField('rentSerial','เลขเครื่อง (ถ้ามี)','text','','maxlength="60" placeholder="หนึ่งรหัสต่อเครื่อง"')+
+    bookField('rentUnit','หน่วยนับ','text','','placeholder="แผ่น ชุด ล้อ หรือเครื่อง" maxlength="25"')+
+    rentField('Qty','จำนวนทั้งหมด')+rentField('Rate','ค่าเช่าต่อหน่วยต่อวัน (บาท)','',true)+bookButton('rentSaveItem','','บันทึกอุปกรณ์',true);
+}
+function rentOrderForm(model){
+  var list='';
+  model.stock.forEach(function(s,id){
+    var x=s.item;
+    if(s.available)list+=rentCard(rentTitle(x),rentPair(x.group+' · ว่าง '+s.available+' '+x.unit,rentMoney(x.rate)+'/วัน')+rentField('Take'+id,'จำนวนที่เช่า ('+esc(x.unit)+')'));
+  });
+  if(!list)return '<p>ยังไม่มีอุปกรณ์พร้อมเช่า</p>'+bookButton('rentItem','','+ อุปกรณ์',true)+bookButton('rentStock','','ดูคลังเช่า');
+  return bookField('rentCustomer','ชื่อลูกค้า','text','','maxlength="100"')+bookField('rentPhone','เบอร์ติดต่อ','tel','','maxlength="30"')+
+    bookField('rentSite','สถานที่ส่ง / หน้างาน','text','','maxlength="180"')+bookField('rentNote','อุปกรณ์เสริม / เงื่อนไข','text','','maxlength="240"')+
+    bookField('rentStart','วันนัดส่ง','date',today())+bookField('rentDue','กำหนดคืน','date',today())+
+    '<small>จองแล้วกันของทันที คิดค่าเช่าตั้งแต่ส่งจริงจนถึงวันคืน นับรวมทั้งสองวัน ขั้นต่ำ 1 วัน</small>'+rentSearch('ค้นหาอุปกรณ์พร้อมเช่า',list)+
+    rentField('Delivery','ค่าขนส่งรวม (บาท)','',true)+rentField('Deposit','เงินมัดจำที่รับแล้ว (บาท)','',true)+
+    '<div class="rent-summary" id="rentPreview" aria-live="polite">ระบุจำนวนเพื่อดูค่าเช่าประมาณการ</div>'+
+    bookButton('rentReserve','','จองและกันของ',true);
+}
+function rentReadOrder(model){
+  var o={id:uid(),no:'R-'+String(model.orders.size+1).padStart(5,'0'),customer:bookValue('rentCustomer'),phone:bookValue('rentPhone'),site:bookValue('rentSite'),note:bookValue('rentNote'),start:bookValue('rentStart'),due:bookValue('rentDue'),delivery:rentNumber('rentDelivery',true),deposit:rentNumber('rentDeposit',true),lines:[],returns:[],payments:[],sent:'',cancel:false,issuer:companyName()};
+  model.stock.forEach(function(s,id){
+    var qty=rentNumber('rentTake'+id);
+    rentCheck(rentInt(qty)&&qty<=s.available,'ตรวจจำนวน '+s.item.code+' · ว่าง '+s.available+' '+s.item.unit);
+    if(qty)o.lines.push({id:id,qty:qty,rate:s.item.rate});
+  });
+  return o;
+}
+function rentPreview(){
+  var el=document.getElementById('rentPreview');if(!el)return;
+  try{
+    var o=rentReadOrder(rentModel(S));o.customer=o.customer||'–';
+    if(!o.lines.length){el.textContent='ระบุจำนวนเพื่อดูค่าเช่าประมาณการ';return;}
+    var m=rentModel({rentalItems:S.rentalItems.map(function(x){return Object.assign({},x,{repaired:0,adjustments:[]});}),rentals:[o]}).orders.get(o.id);
+    el.innerHTML=rentPair('อุปกรณ์ที่เลือก',o.lines.length+' รายการ')+rentPair('ค่าเช่า '+rentDays(o.start,o.due)+' วัน',rentMoney(m.fee))+rentPair('รวมขนส่ง',rentMoney(m.amount))+rentPair('มัดจำแยกต่างหาก',rentMoney(m.hold));
+  }catch(e){el.textContent=e.message;}
+}
+function rentBlocks(m){
+  var o=m.order,b=[[o.issuer||companyName(),o.no,'title'],[o.customer,o.phone||'','title'],[o.site||'',m.status,'note'],['นัดส่ง '+dstr(o.start)+(o.sent?' · ส่งจริง '+dstr(o.sent):''),'กำหนดคืน '+dstr(o.due),'note']];
+  if(o.note)b.push([o.note,'','note']);
+  b.push(['อุปกรณ์ให้เช่า','จำนวน × ราคาต่อวัน','section']);
+  m.lines.forEach(function(l){
+    b.push([rentTitle(l.item),l.line.qty+' '+l.item.unit+' × '+rentMoney(l.line.rate),'pair']);
+    if(!o.cancel)b.push(['ค้างคืน '+l.left+' '+l.item.unit,rentMoney(l.fee),'note']);
+  });
+  if(o.returns.length)b.push(['บันทึกรับคืน','ดี / ชำรุด / หาย','section']);
+  o.returns.forEach(function(r){
+    r.lines.forEach(function(l){b.push([dstr(r.date)+' · '+m.lines.get(l.id).item.code,l.good+' / '+l.damage+' / '+l.lost,'pair']);});
+    if(r.charge||r.note)b.push([r.note||'ค่าชดเชย',rentMoney(r.charge),'note']);
+  });
+  if(!o.cancel){
+    b.push([o.sent?'ค่าเช่าถึง '+dstr(today()):'ค่าเช่าประมาณการ',rentMoney(m.fee),'net'],['ค่าขนส่ง',rentMoney(o.delivery),'pair'],['ค่าชดเชย',rentMoney(m.extra),'pair'],['รวมก่อนหักมัดจำ',rentMoney(m.amount),'net']);
+    if(o.sent)b.push(['รับชำระแล้ว',rentMoney(m.paid),'pair'],['หักจากมัดจำแล้ว',rentMoney(m.applied),'pair'],['ค้างรับ',rentMoney(m.balance),'net']);
+  }
+  b.push(['รับมัดจำ',rentMoney(o.deposit),'pair'],['คืนมัดจำแล้ว',rentMoney(m.refunded),'pair'],['ยังถือมัดจำ',rentMoney(m.hold),'net']);
+  if(o.payments.length)b.push(['รายการเคลื่อนไหว','','section']);
+  o.payments.forEach(function(p){b.push([dstr(p.date)+' · '+({paid:'รับชำระ',refunded:'คืนมัดจำ',applied:'หักมัดจำ'})[p.kind],rentMoney(p.cents),'note']);});
+  b.push(['นับรวมวันส่งจริงและวันคืน ขั้นต่ำ 1 วัน · ใบสรุปนี้ใช้ตรวจรายการเช่าเท่านั้น','','note']);
+  b.header='ใบสรุปการเช่า · '+o.no;
+  return b;
+}
+function rentDetail(m){
+  var o=m.order,id=o.id;
+  var controls='',dispatch='';
+  if(m.remaining){
+    if(!o.sent)controls+=bookField('rentSent','วันส่งของจริง','date',today(), 'max="'+today()+'"')+bookButton('rentDispatch',id,'ยืนยันส่งของ',true)+
+      '<details><summary>ยกเลิกการจอง</summary><p>ปล่อยของกลับเข้าคลัง หากรับมัดจำแล้ว ให้บันทึกคืนมัดจำแยกต่างหาก</p>'+bookButton('rentCancel',id,'ยืนยันยกเลิกจอง')+'</details>';
+    else controls+=bookButton('rentReturn',id,'รับคืน / ชำรุด / หาย',true);
+    controls+='<details><summary>ขยายกำหนดคืน</summary>'+bookField('rentExtendDate','กำหนดใหม่','date',o.due)+bookButton('rentExtend',id,'บันทึกกำหนดใหม่')+'</details>';
+  }
+  dispatch=controls;controls='';
+  if(m.balance||(!m.remaining&&m.hold)){
+    controls+=rentField('Payment','จำนวนเงิน (บาท)','',true);
+    if(m.balance)controls+=bookButton('rentPaid',id,'รับชำระค่าเช่า',true);
+    if(!m.remaining&&m.hold){
+      if(m.balance)controls+=bookButton('rentApply',id,'หักมัดจำชำระยอดค้าง');
+      controls+=bookButton('rentRefund',id,'บันทึกเงินมัดจำที่คืนลูกค้า');
+    }
+  }
+  var blocks=rentBlocks(m);
+  return '<div class="rent-summary">'+rentPair(o.customer,m.status)+rentPair('กำหนดคืน '+dstr(o.due),m.late?'เกินกำหนด':o.no)+
+    rentPair(o.sent?'ค้างรับ':'ประมาณการ',rentMoney(o.sent?m.balance:m.amount))+rentPair('ยังถือมัดจำ',rentMoney(m.hold))+'</div>'+
+    (o.site?'<small>'+esc(o.site)+'</small>':'')+(o.phone?'<small>โทร '+esc(o.phone)+'</small>':'')+
+    '<small>นัดส่ง '+dstr(o.start)+(o.sent?' · ส่งจริง '+dstr(o.sent):'')+'</small>'+
+    dispatch+'<div class="rent-card">'+blocks.slice(4).filter(function(b){return b[2]!=='note'||b[1]||b[0];}).map(function(b){return rentPair(b[0],b[1]);}).join('')+'</div>'+
+    controls+bookButton('rentPdf',id,'เตรียมใบสรุป PDF');
+}
+function rentReturnForm(m){
+  var rows=bookField('rentReturned','วันที่รับคืน','date',today(),'min="'+m.last+'" max="'+today()+'"');
+  m.lines.forEach(function(l,id){
+    if(!l.left)return;
+    rows+=rentCard(rentTitle(l.item),'<small>ค้างคืน '+l.left+' '+esc(l.item.unit)+'</small><div class="rent-qty">'+
+      rentField('Good'+id,'ปกติ')+rentField('Damage'+id,'ชำรุด')+rentField('Lost'+id,'หาย')+'</div>');
+  });
+  return rows+rentField('Charge','ค่าชดเชยที่ตกลงครั้งนี้ (บาท)','',true)+bookField('rentReturnNote','บันทึกสภาพ / สาเหตุ','text','','maxlength="180"')+
+    '<small>ของชำรุดพักไว้รอซ่อม ของหายตัดออกจากยอดพร้อมเช่า อุปกรณ์ที่ยังไม่คืนคิดค่าเช่าต่อ</small>'+bookButton('rentReceive',m.order.id,'ยืนยันรับคืน',true);
+}
+function rentPanel(sh){
+  try{
+    var model=rentModel(S),page=sh.page||'open',id=sh.id,m=model.orders.get(id),s=model.stock.get(id);
+    var home=['open','stock','history'].includes(page);
+    var body=home?rentHome(model,page==='stock',page==='history'):page==='item'?rentItemForm(s):page==='new'?rentOrderForm(model):page==='return'?rentReturnForm(m):rentDetail(m);
+    if(!home)body='<small>'+esc(companyName())+'</small>'+body+(page==='return'?bookButton('rentDetail',id,'กลับใบเช่า'):bookButton(page==='item'?'rentStock':'rentOpen','','กลับธุรกิจให้เช่า'));
+    return bookPanel(({item:s?'จัดการอุปกรณ์':'เพิ่มอุปกรณ์',new:'เปิดใบเช่า',detail:'ใบเช่า '+(m?m.order.no:''),return:'รับคืนอุปกรณ์'})[page]||'ธุรกิจให้เช่า',body);
+  }catch(_){return bookPanel('ธุรกิจให้เช่า','ตรวจข้อมูลคลังและใบเช่าก่อนทำรายการ');}
+}
+async function rentPdf(el,m){
+  if(el.rentBlob){await saveFile('Rental-'+m.order.no+'.pdf',el.rentBlob);return;}
+  el.disabled=true;
+  try{
+    el.rentBlob=await incomeReportPdf(null,function(){return el.isConnected&&S.role==='owner';},function(){},rentBlocks(m));
+    el.textContent='บันทึก / แชร์ PDF';
+  }catch(_){if(el.isConnected)bookNotice('เตรียม PDF ไม่สำเร็จ ลองอีกครั้ง');}
+  finally{el.disabled=false;}
+}
+async function rentAction(a,id,el){
+  if(U.saveLock||U.primaryWriteBusy||U.storageReadBlocked||U.storageConflict){toast('ตรวจสถานะการบันทึกก่อนทำรายการ');return;}
+  if(U.draft&&draftDirty()){toast('บันทึกรายการก่อนเปิดงานเช่า');return;}
+  if(a==='rentOpen')return rentShow('open');
+  if(a==='rentStock')return rentShow('stock');
+  if(a==='rentHistory')return rentShow('history');
+  if(a==='rentItem')return rentShow('item');
+  if(a==='rentManage')return rentShow('item',id);
+  if(a==='rentNew')return rentShow('new');
+  if(a==='rentDetail')return rentShow('detail',id);
+  if(a==='rentReturn')return rentShow('return',id);
+  var sh=U.sheet;
+  if(!sh||sh.kind!=='rentals'||(id||'')!==sh.id||!el.isConnected)return;
+  try{
+    var model=rentModel(S),m=model.orders.get(id),s=model.stock.get(id);
+    if(a==='rentPdf')return rentPdf(el,m);
+    // Validate an independent candidate before touching the live ledger.
+    var next=JSON.parse(JSON.stringify({rentalItems:S.rentalItems||[],rentals:S.rentals||[]}));
+    var x=next.rentalItems.find(function(i){return i.id===id;}),o=next.rentals.find(function(i){return i.id===id;});
+    var detail={},entity='rental';
+    if(a==='rentSaveItem'&&sh.page==='item'&&!id){
+      x={id:uid(),group:bookValue('rentGroup'),code:bookValue('rentCode'),name:bookValue('rentName'),serial:bookValue('rentSerial'),unit:bookValue('rentUnit'),qty:rentNumber('rentQty'),rate:rentNumber('rentRate',true),repaired:0};
+      next.rentalItems.push(x);entity='rentalItem';id=x.id;detail=x;
+    }else if(a==='rentAdjust'&&s&&sh.page==='item'){
+      var more=rentNumber('rentMore'),fixed=rentNumber('rentFixed'),rate=rentNumber('rentRate',true);
+      rentCheck(rentInt(more)&&rentInt(fixed)&&fixed<=s.damage&&(!x.serial||!more),'ตรวจจำนวนเพิ่มและยอดซ่อมเสร็จ');
+      rentCheck(more||fixed||rate!==x.rate,'ยังไม่มีการเปลี่ยนแปลง');
+      if(more||fixed)(x.adjustments||(x.adjustments=[])).push({date:today(),more:more,fixed:fixed});
+      x.qty+=more;x.repaired+=fixed;x.rate=rate;entity='rentalItem';detail={more:more,fixed:fixed,rate:rate};
+    }else if(a==='rentReserve'&&sh.page==='new'){
+      o=rentReadOrder(model);next.rentals.push(o);id=o.id;detail={no:o.no,lines:o.lines,deposit:o.deposit,delivery:o.delivery};
+    }else{
+      rentCheck(m&&!m.closed,'ใบเช่านี้ปิดแล้ว');
+      if(a==='rentDispatch'&&!o.sent&&!o.cancel){
+        o.sent=bookValue('rentSent');rentCheck(validIsoDate(o.sent)&&o.sent<=today()&&o.sent<=o.due,'วันส่งต้องไม่เกินวันนี้หรือกำหนดคืน หากส่งช้าให้ขยายกำหนดก่อน');
+        detail={sent:o.sent};
+      }else if(a==='rentCancel'&&!o.sent&&!o.cancel){o.cancel=true;detail={cancel:true};}
+      else if(a==='rentExtend'&&m.remaining){
+        var due=bookValue('rentExtendDate');rentCheck(validIsoDate(due)&&due>o.due,'กำหนดใหม่ต้องหลังวันเดิม');
+        detail={from:o.due,to:due};o.due=due;
+      }else if(a==='rentReceive'&&sh.page==='return'&&o.sent&&m.remaining){
+        var r={date:bookValue('rentReturned'),charge:rentNumber('rentCharge',true),note:bookValue('rentReturnNote'),lines:[]};
+        rentCheck(validIsoDate(r.date)&&r.date>=m.last&&r.date<=today(),'วันคืนต้องไม่ก่อนวันส่งหรือวันคืนครั้งล่าสุด และไม่เกินวันนี้');
+        m.lines.forEach(function(l,key){
+          if(!l.left)return;
+          var row={id:key,good:rentNumber('rentGood'+key),damage:rentNumber('rentDamage'+key),lost:rentNumber('rentLost'+key)};
+          rentCheck([row.good,row.damage,row.lost].every(rentInt),'กรอกจำนวนเต็มตั้งแต่ศูนย์ขึ้นไป');
+          if(row.good+row.damage+row.lost)r.lines.push(row);
+        });
+        rentCheck(r.lines.length,'ระบุจำนวนที่รับคืน ชำรุด หรือสูญหาย');o.returns.push(r);detail=r;
+      }else if(a==='rentPaid'||a==='rentApply'||a==='rentRefund'){
+        var amount=rentNumber('rentPayment',true);
+        rentCheck(rentInt(amount)&&amount,'กรอกจำนวนเงินมากกว่าศูนย์ ทศนิยมไม่เกิน 2 ตำแหน่ง');
+        detail={kind:a==='rentPaid'?'paid':a==='rentApply'?'applied':'refunded',date:today(),cents:amount};
+        o.payments.push(detail);
+      }else return;
+    }
+    rentModel(next);
+    var ok=await bookCommit(a,entity,id,'ทะเบียนเช่า',function(){S.rentalItems=next.rentalItems;S.rentals=next.rentals;return detail;});
+    if(ok&&U.sheet===sh){
+      if(entity==='rentalItem')rentShow('stock');else rentShow('detail',id);
+      toast('บันทึกแล้ว');
+    }
+  }catch(e){bookNotice(e.message||'ตรวจรายการก่อนบันทึก');}
+}
 function documentHubTiles(){
   var h='<div class="docs-quick-create ledger-doc-tiles">';
   Object.keys(ledgerDocTypes).forEach(function(k){
@@ -11673,7 +12175,7 @@ function vBusinessDoc(){
   if(kind==='invoice'){signLeft='ผู้รับเอกสาร';signRight='ผู้จัดทำเอกสาร';}
   return '<div class="quote-paper rd-paper">'+
    '<div class="rd-corner"></div>'+
-   '<div class="rd-top"><div class="rd-company"><img src="area-logo-header.jpg" alt="AREA"><b>'+esc(b.legalName||S.brand||'AREA MAIBAB')+'</b><span>'+esc(branch)+'</span><p>'+esc(b.address||'')+'</p><p>เลขประจำตัวผู้เสียภาษี '+esc(b.taxId||'-')+'</p><p>'+(b.phone?'โทร. '+esc(b.phone):'')+(b.email?' · '+esc(b.email):'')+'</p></div>'+
+   '<div class="rd-top"><div class="rd-company">'+(companyId?'':'<img src="area-logo-header.jpg" alt="AREA">')+'<b>'+esc(b.legalName||S.brand||'AREA MAIBAB')+'</b><span>'+esc(branch)+'</span><p>'+esc(b.address||'')+'</p><p>เลขประจำตัวผู้เสียภาษี '+esc(b.taxId||'-')+'</p><p>'+(b.phone?'โทร. '+esc(b.phone):'')+(b.email?' · '+esc(b.email):'')+'</p></div>'+
    '<div class="rd-dochead"><h1>'+tt[0]+'</h1><small>'+tt[1]+'</small><div class="rd-docmeta">'+(q.receiptBook?'<span>เล่มที่</span><b>'+esc(q.receiptBook)+'</b>':'')+(q.sourceNo?'<span>อ้างอิง</span><b>'+esc(q.sourceNo)+'</b>':'')+'<span>เลขที่</span><b>'+esc(q.no||'-')+'</b><span>วันที่</span><b>'+dstr(q.date)+'</b>'+(q.creditDays?'<span>เครดิต</span><b>'+esc(q.creditDays)+' วัน</b>':'')+(q.seller?'<span>ผู้ขาย</span><b>'+esc(q.seller)+'</b>':'')+'</div></div></div>'+
    (isTax?'<div class="rd-tax-flag">ใบกำกับภาษีแบบเต็มรูป</div>':'')+
    '<div class="rd-customer"><b>'+(purchase?'ผู้ขาย':'ลูกค้า')+'</b><h2>'+esc(q.customer||'-')+'</h2>'+(q.customerAddress?'<p>'+esc(q.customerAddress)+'</p>':'')+'<div class="rd-customer-tax">'+customerTax+'</div>'+(q.project?'<p><strong>โครงการ:</strong> '+esc(q.project)+'</p>':'')+(q.warehouse?'<p><strong>สถานที่ส่งมอบ:</strong> '+esc(q.warehouse)+'</p>':'')+'</div>'+
@@ -11696,7 +12198,7 @@ function vBusinessDoc(){
 function vQuotePrint(){
   var q=(S.quotes||[]).find(function(x){return x.id===U.quoteId;});if(!q)return '<div class="empty">ไม่พบใบเสนอราคา</div>';
   var b=S.business||{},sub=(+q.qty||0)*(+q.unitPrice||0),vat=b.vatRegistered?sub*.07:0,total=sub+vat;
-  return '<div class="quote-paper"><div class="quote-top"><div class="quote-brand"><img src="area-logo-header.jpg" alt="AREA"><div><b>'+esc(b.legalName||S.brand||'AREA MAIBAB')+'</b><small>'+esc(b.address||'')+'</small><small>เลขประจำตัวผู้เสียภาษี '+esc(b.taxId||'-')+' · โทร '+esc(b.phone||'-')+'</small></div></div><div class="quote-title"><b>ใบเสนอราคา</b><span>QUOTATION</span></div></div>'+
+  return '<div class="quote-paper"><div class="quote-top"><div class="quote-brand">'+(companyId?'':'<img src="area-logo-header.jpg" alt="AREA">')+'<div><b>'+esc(b.legalName||S.brand||'AREA MAIBAB')+'</b><small>'+esc(b.address||'')+'</small><small>เลขประจำตัวผู้เสียภาษี '+esc(b.taxId||'-')+' · โทร '+esc(b.phone||'-')+'</small></div></div><div class="quote-title"><b>ใบเสนอราคา</b><span>QUOTATION</span></div></div>'+
    '<div class="quote-meta"><div><small>ลูกค้า / หน่วยงาน</small><b>'+esc(q.customer)+'</b><span>'+esc(q.project||'')+'</span></div><div><small>เลขที่</small><b>'+esc(q.no)+'</b><small>วันที่ '+dstr(q.date)+'</small></div></div>'+
    '<table class="quote-table"><tr><th>#</th><th>รายละเอียด</th><th>จำนวน</th><th>หน่วย</th><th>ราคา/หน่วย</th><th>จำนวนเงิน</th></tr><tr><td>1</td><td>'+esc(q.description)+'</td><td class="num">'+(+q.qty||0)+'</td><td>'+esc(q.unit||'')+'</td><td class="num">'+fmt(+q.unitPrice||0)+'</td><td class="num">'+fmt(sub)+'</td></tr></table>'+
    '<div class="quote-total"><div><span>รวมเป็นเงิน</span><b class="num">'+fmt(sub)+'</b></div>'+(b.vatRegistered?'<div><span>VAT 7%</span><b class="num">'+fmt(vat)+'</b></div>':'<small>กิจการไม่ได้จดทะเบียนภาษีมูลค่าเพิ่ม</small>')+'<div class="grand"><span>ยอดสุทธิ</span><b class="num">'+fmt(total)+'</b></div></div>'+
@@ -11804,7 +12306,9 @@ function sheetHtml(){
   var sh=U.sheet;if(!sh){U._sk='';return '';}
   var key=sh.kind+(sh.id||''),anim=U._sk!==key;U._sk=key;
   var b='';
-  if(sh.kind==='legacyRetentionImport'){
+  if(sh.kind==='companies'&&S.role==='owner')b=companyPanel();
+  else if(sh.kind==='rentals'&&S.role==='owner')b=rentPanel(sh);
+  else if(sh.kind==='legacyRetentionImport'){
     b=legacyRetentionImportSheetHtml(sh);
   }else if(sh.kind==='leaveAdd'){
     b='<h3>ออกจากรายการนี้?</h3><p class="muted">ข้อมูลที่ยังไม่ได้บันทึกจะหาย</p><div class="stack"><button class="btn dng" data-act="confirmLeaveAdd">ออกโดยไม่บันทึก</button><button class="btn" data-act="closeSheet">กรอกต่อ</button></div>';
@@ -11878,7 +12382,7 @@ function sheetHtml(){
       '<div class="field"><label for="loanPayNote">หมายเหตุ</label><input id="loanPayNote" maxlength="500" placeholder="เลขอ้างอิง / รายละเอียด" value=""></div>'+
       '<div class="stack"><button class="btn pri" data-act="profileLoanPaymentSave" data-id="'+esc(lp.id)+'">'+esc(loanActionLabel(lp.kind))+'</button><button class="btn" data-act="profileLoanDetail" data-id="'+esc(lp.id)+'">ยกเลิก</button></div></div>';
   }else if(sh.kind==='profileEdit'){
-    var pb=S.business||{},pc=profileCompleteness(),pa=pb.profileAvatar||'area-logo-header.jpg';b='<div class="profile-editor"><div class="doc-editor-head"><div><small>COMPANY PROFILE</small><h3>แก้ไขโปรไฟล์บริษัท</h3></div><span class="doc-status pend">'+pc.pct+'%</span></div><div class="profile-identity-editor"><div class="profile-cover-edit">'+(pb.profileCover?'<img src="'+esc(pb.profileCover)+'" alt="รูปปก">':'<span>รูปปกบริษัท</span>')+'<label for="profileCoverInput">เปลี่ยนรูปปก</label>'+(pb.profileCover?'<button data-act="profileIdentityRemove" data-v="cover">ลบ</button>':'')+'</div><div class="profile-avatar-edit"><img src="'+esc(pa)+'" alt="รูปโปรไฟล์"><label for="profileAvatarInput">เปลี่ยนรูปโปรไฟล์</label>'+(pb.profileAvatar?'<button data-act="profileIdentityRemove" data-v="avatar">ใช้โลโก้เดิม</button>':'')+'</div></div><input id="profileCoverInput" type="file" accept="image/*,.heic,.heif" style="display:none"><input id="profileAvatarInput" type="file" accept="image/*,.heic,.heif" style="display:none">'+(U.profileIdentityBusy?'<div class="profile-saving">กำลังปรับขนาดและบันทึกรูป…</div>':'')+
+    var pb=S.business||{},pc=profileCompleteness(),pa=pb.profileAvatar||(companyId?'icon-192.png':'area-logo-header.jpg');b='<div class="profile-editor"><div class="doc-editor-head"><div><small>COMPANY PROFILE</small><h3>แก้ไขโปรไฟล์บริษัท</h3></div><span class="doc-status pend">'+pc.pct+'%</span></div><div class="profile-identity-editor"><div class="profile-cover-edit">'+(pb.profileCover?'<img src="'+esc(pb.profileCover)+'" alt="รูปปก">':'<span>รูปปกบริษัท</span>')+'<label for="profileCoverInput">เปลี่ยนรูปปก</label>'+(pb.profileCover?'<button data-act="profileIdentityRemove" data-v="cover">ลบ</button>':'')+'</div><div class="profile-avatar-edit"><img src="'+esc(pa)+'" alt="รูปโปรไฟล์"><label for="profileAvatarInput">เปลี่ยนรูปโปรไฟล์</label>'+(pb.profileAvatar?'<button data-act="profileIdentityRemove" data-v="avatar">ใช้โลโก้เดิม</button>':'')+'</div></div><input id="profileCoverInput" type="file" accept="image/*,.heic,.heif" style="display:none"><input id="profileAvatarInput" type="file" accept="image/*,.heic,.heif" style="display:none">'+(U.profileIdentityBusy?'<div class="profile-saving">กำลังปรับขนาดและบันทึกรูป…</div>':'')+
       '<div class="field"><label for="profileBrand">ชื่อที่แสดง</label><input id="profileBrand" value="'+esc(S.brand||'AREA MAIBAB')+'"></div>'+
       '<div class="field"><label for="profileLegal">ชื่อธุรกิจ</label><input id="profileLegal" value="'+esc(pb.legalName||'')+'"></div>'+
       '<div class="field"><label for="profileTagline">คำโปรย</label><input id="profileTagline" maxlength="180" value="'+esc(pb.tagline||'')+'" placeholder="เช่น รับเหมาก่อสร้าง · งานภาครัฐ · ทีมหน้างาน"></div>'+
@@ -12145,12 +12649,12 @@ function sheetHtml(){
       '<div class="settings-inline-actions"><button class="btn" data-act="accountingOpen">เปิดงานบัญชี</button><button class="btn" data-act="backup">สำรองข้อมูล</button><button class="btn" data-act="restoreOpen">กู้คืนข้อมูล</button></div><p class="muted">ช่องกรอกด้านล่างต้องกด “บันทึกข้อมูลกิจการและบัญชี” · ปุ่มตัวเลือกเปลี่ยนทันที</p>'+
       '<details class="settings-group" open><summary><span><b>กิจการและภาษี</b><small>ชื่อกิจการ · ที่อยู่ · เลขภาษี · VAT</small></span><strong>⌄</strong></summary><div class="settings-group-body">'+
         '<div class="field"><label for="brn">ชื่อที่แสดงในแอพ</label><input id="brn" type="text" value="'+esc(S.brand||'AREA MAIBAB')+'"></div>'+
-        '<div class="field"><label for="blegal">ชื่อธุรกิจ (TH)</label><input id="blegal" type="text" value="'+esc((S.business&&S.business.legalName)||'ห้างหุ้นส่วนจำกัด แอเรีย ไม้แบบ')+'"></div>'+
+        '<div class="field"><label for="blegal">ชื่อธุรกิจ (TH)</label><input id="blegal" type="text" value="'+esc((S.business&&S.business.legalName)||(companyId?'':'ห้างหุ้นส่วนจำกัด แอเรีย ไม้แบบ'))+'"></div>'+
         '<div class="field"><label for="blegalen">ชื่อธุรกิจ (EN)</label><input id="blegalen" type="text" value="'+esc((S.business&&S.business.legalNameEn)||'')+'" placeholder="ถ้ามี"></div>'+
-        '<div class="field"><label for="baddr">ที่อยู่ธุรกิจ (TH)</label><textarea id="baddr" rows="3">'+esc((S.business&&S.business.address)||'669 หมู่ที่ 12 ต.โป่งผา อ.แม่สาย จ.เชียงราย 57130')+'</textarea></div>'+
+        '<div class="field"><label for="baddr">ที่อยู่ธุรกิจ (TH)</label><textarea id="baddr" rows="3">'+esc((S.business&&S.business.address)||(companyId?'':'669 หมู่ที่ 12 ต.โป่งผา อ.แม่สาย จ.เชียงราย 57130'))+'</textarea></div>'+
         '<div class="field"><label for="baddren">ที่อยู่ธุรกิจ (EN)</label><textarea id="baddren" rows="3" placeholder="ถ้ามี">'+esc((S.business&&S.business.addressEn)||'')+'</textarea></div>'+
-        '<div class="field"><label for="btax">เลขผู้เสียภาษี / บัตรประชาชน</label><input id="btax" type="text" inputmode="numeric" value="'+esc((S.business&&S.business.taxId)||'0573569000465')+'" placeholder="13 หลัก"></div>'+
-        '<div class="field"><label for="bphone">เบอร์ติดต่อ</label><input id="bphone" type="tel" value="'+esc((S.business&&S.business.phone)||'0649893124')+'"></div>'+
+        '<div class="field"><label for="btax">เลขผู้เสียภาษี / บัตรประชาชน</label><input id="btax" type="text" inputmode="numeric" value="'+esc((S.business&&S.business.taxId)||(companyId?'':'0573569000465'))+'" placeholder="13 หลัก"></div>'+
+        '<div class="field"><label for="bphone">เบอร์ติดต่อ</label><input id="bphone" type="tel" value="'+esc((S.business&&S.business.phone)||(companyId?'':'0649893124'))+'"></div>'+
         '<div class="field"><label for="bemail">อีเมล</label><input id="bemail" type="email" value="'+esc((S.business&&S.business.email)||'')+'"></div>'+
         '<div class="field"><label for="bbranch">สำนักงาน</label><select id="bbranch"><option '+(((S.business&&S.business.branch)||'สำนักงานใหญ่')==='สำนักงานใหญ่'?'selected':'')+'>สำนักงานใหญ่</option><option '+((S.business&&S.business.branch)==='สาขา'?'selected':'')+'>สาขา</option></select></div>'+
         '<div class="field"><span class="lbl">ประเภทกิจการ</span><div class="seg"><button class="'+((S.business&&S.business.businessType)==='บริษัท'?'on':'')+'" data-act="bizType" data-v="บริษัท">บริษัท</button><button class="'+(((S.business&&S.business.businessType)||'ห้างหุ้นส่วนจำกัด')==='ห้างหุ้นส่วนจำกัด'?'on':'')+'" data-act="bizType" data-v="ห้างหุ้นส่วนจำกัด">หจก.</button><button class="'+((S.business&&S.business.businessType)==='บุคคลธรรมดา/ฟรีแลนซ์'?'on':'')+'" data-act="bizType" data-v="บุคคลธรรมดา/ฟรีแลนซ์">บุคคลธรรมดา</button></div></div>'+
@@ -12523,7 +13027,7 @@ function vProfile(){
   var shown=posts.filter(function(p){return (filter==='all'||p.type===filter)&&(!projectPid||p.pid===projectPid);}),active=S.projects.filter(function(p){return ['delivered','closed'].indexOf(p.status||'active')<0;}),done=S.projects.filter(function(p){return ['delivered','closed'].indexOf(p.status||'active')>=0;}),name=S.brand||b.legalName||'AREA MAIBAB',tag=b.tagline||'โปรไฟล์บริษัท · ผลงาน · อัปเดตหน้างาน';
   var socials=profileSocialChip('เว็บไซต์',b.website)+profileSocialChip('Facebook',b.facebook)+profileSocialChip('Instagram',b.instagram)+profileSocialChip('TikTok',b.tiktok)+profileSocialChip('LINE',b.lineId);
   var albumMap={};posts.forEach(function(x){if(!x.pid||!proj(x.pid))return;var a=albumMap[x.pid]||(albumMap[x.pid]={p:proj(x.pid),posts:0,photos:0,last:''});a.posts++;a.photos+=(x.photos||[]).length;if(String(x.date||'')>a.last)a.last=String(x.date||'');});
-  var albums=Object.keys(albumMap).map(function(k){return albumMap[k];}).sort(function(x,y){return String(y.last||'').localeCompare(String(x.last||''));}),pinned=posts.filter(function(x){return !!x.pinned;}).slice(0,3),selectedProject=projectPid&&proj(projectPid),complete=profileCompleteness(),avatar=b.profileAvatar||'area-logo-header.jpg';
+  var albums=Object.keys(albumMap).map(function(k){return albumMap[k];}).sort(function(x,y){return String(y.last||'').localeCompare(String(x.last||''));}),pinned=posts.filter(function(x){return !!x.pinned;}).slice(0,3),selectedProject=projectPid&&proj(projectPid),complete=profileCompleteness(),avatar=b.profileAvatar||(companyId?'icon-192.png':'area-logo-header.jpg');
   var doneContractValue=done.reduce(function(sum,p){return sum+approvedContractValue(p.id);},0),companyGuarantees=portfolioGuaranteeSummary(S.projects),publicCount=posts.filter(function(p){return !!p.publicVisible;}).length,publicUrl=profilePublicUrl(b.publicProfileId),publicLive=!!(b.publicProfileEnabled&&publicUrl);var h='<section class="company-profile"><div class="profile-hero"><div class="profile-cover">'+(b.profileCover?'<img class="profile-cover-img" src="'+esc(b.profileCover)+'" alt="รูปปกบริษัท">':'')+'<span>AREA WORK PROFILE</span></div><div class="profile-main"><img src="'+esc(avatar)+'" alt="AREA MAIBAB"><div class="profile-title"><small>'+esc(b.businessType||'ธุรกิจก่อสร้าง')+'</small><h1>'+esc(name)+'</h1><p>'+esc(tag)+'</p></div><div class="profile-head-actions"><button class="profile-edit-btn" data-act="profileShareCompany">แชร์</button><button class="profile-edit-btn" data-act="profileEdit">แก้ไขโปรไฟล์</button></div></div>'+(b.bio?'<p class="profile-bio">'+esc(b.bio).replace(/\n/g,'<br>')+'</p>':'<p class="profile-bio muted">เพิ่มคำแนะนำบริษัท บริการ และจุดเด่น เพื่อใช้เป็นหน้ารวมผลงานของทีม</p>')+'<div class="profile-complete"><span><b>ความพร้อมโปรไฟล์ '+complete.pct+'%</b><small>'+complete.done+'/'+complete.total+' องค์ประกอบพร้อมใช้งาน</small></span><i><em style="width:'+complete.pct+'%"></em></i></div>'+
     '<div class="profile-contact">'+(b.phone?'<span>☎ '+esc(b.phone)+'</span>':'')+(b.email?'<span>✉ '+esc(b.email)+'</span>':'')+(b.address?'<span>⌖ '+esc(b.address)+'</span>':'')+'</div>'+(socials?'<div class="profile-socials">'+socials+'</div>':'')+
     '<div class="profile-stats"><div><b>'+active.length+'</b><small>โครงการกำลังทำ</small></div><div><b>'+done.length+'</b><small>ส่งมอบ/ปิดแล้ว</small></div><div><b>'+posts.length+'</b><small>โพสต์หน้างาน</small></div></div></div>'+
@@ -12627,6 +13131,9 @@ function appMenuHtml(){
     ['materials','วัสดุก่อสร้าง','รายการค่าวัสดุ','menuExpenseShortcut','','ค่าของ','','materials'],
     ['schedule','ตารางงาน / วางแผน','กำหนดงานในโครงการ','menuGo','projects','','','progress']
   ];
+  if(S.role==='owner')groups[0].items.splice(1,0,
+    ['company','profile','สลับบริษัท','เพิ่มบริษัทและแยกบัญชี',0,'companyOpen'],
+    ['rentals','box','ธุรกิจให้เช่า','คลังเช่า · ส่งของ · รับคืน · มัดจำ',0,'rentOpen']);
   var extraHtml='<details class="area-shortcuts"><summary>หมวดงานเพิ่มเติม · ทางลัด<small>เชื่อมไปยังหน้าที่ระบบรองรับอยู่แล้ว</small></summary><div class="area-shortcuts-grid">'+extras.map(function(x){
     return '<button data-act="'+x[3]+'"'+(x[4]?' data-v="'+x[4]+'"':'')+(x[5]?' data-cat="'+x[5]+'"':'')+(x[6]?' data-q="'+x[6]+'"':'')+'>'+areaMenuIcon(x[0],x[7])+'<span>'+x[1]+'<small>'+x[2]+'</small></span></button>';
   }).join('')+'</div></details>';
@@ -12636,7 +13143,7 @@ function appMenuHtml(){
     return '<button data-act="'+act+'"'+nav+' class="'+(active===x[0]?'on':'')+'"'+(active===x[0]?' aria-current="page"':'')+'><span class="app-drawer-ico nav-icon-'+x[0]+'">'+areaMenuIcon(x[0],x[1])+'</span><span><b>'+x[2]+'</b><small>'+x[3]+'</small></span>'+(x[4]?'<i>'+Math.min(x[4],99)+'</i>':'')+'<strong>›</strong></button>';
   }
   return '<div class="app-drawer-wrap"><button class="app-drawer-scrim" data-act="appMenuClose" aria-label="ปิดเมนู"></button><aside class="app-drawer" role="dialog" aria-modal="true" aria-label="เมนูหลัก">'+
-    '<div class="app-drawer-head"><div class="app-drawer-logo">AREA</div><div><b>AREA MAIBAB</b><small>บัญชีหน้างาน</small></div><button data-act="appMenuClose" aria-label="ปิด">×</button></div>'+
+    '<div class="app-drawer-head"><div class="app-drawer-logo">AREA</div><div><b>'+esc(companyName())+'</b><small>บัญชีหน้างาน</small></div><button data-act="appMenuClose" aria-label="ปิด">×</button></div>'+
     '<div class="ledger-menu-search"><input id="ledgerMenuSearch" type="search" autocomplete="off" aria-label="ค้นหาเมนูและทางลัด" placeholder="ค้นหาเมนู เช่น ค่าแรง หรือ BOQ"><div role="status" aria-live="polite"></div></div>'+
     '<div class="app-drawer-menu">'+groups.map(function(g){return '<div class="app-drawer-group-label"><span>'+g.label+'</span><small>'+g.hint+'</small></div>'+g.items.map(itemHtml).join('');}).join('')+'</div>'+extraHtml+
     '<div class="app-drawer-docs"><b>สร้างเอกสารด่วน</b><div><button data-act="drawerDocList" data-kind="quote">'+ic('quote')+'<span>ใบเสนอราคา</span></button><button data-act="drawerDocList" data-kind="bill">'+ic('bill')+'<span>ใบวางบิล</span></button><button data-act="drawerDocList" data-kind="receipt">'+ic('receipt')+'<span>ใบเสร็จ</span></button></div></div>'+
@@ -12662,7 +13169,7 @@ function render(){
   if(!validViews[U.view])U.view='home';
   if(U.view==='project'&&!proj(U.pid)){U.view='projects';U.pid=null;}
   var v=U.view,title='',body='',back=false;
-  if(v==='home'){title='บัญชีหน้างาน';body=vHome();}
+  if(v==='home'){title='บัญชีหน้างาน';body=(S.role==='owner'?companyToolbar():'')+vHome();}
   else if(v==='profile'){title='โปรไฟล์บริษัท';body=vProfile();back=false;}
   else if(v==='list'){
     body=vList();back=true;
@@ -12691,6 +13198,7 @@ function render(){
     else{var on=(v===t[0])||(t[0]==='projects'&&v==='project')||(t[0]==='home'&&v==='report'),ub=(t[0]==='home'?urgentCount():0),act=t[0]==='boq'?'bottomBoq':(t[0]==='list'?'openList':'go');nav+='<button class="'+(on?'on':'')+'" data-act="'+act+'" data-v="'+t[0]+'"'+(on?' aria-current="page"':'')+'>'+(t[0]==='profile'?ic(t[1]):areaMenuIcon(t[0],t[1]))+'<span>'+t[2]+'</span>'+(ub?'<i class="nav-alert-badge">'+(ub>9?'9+':ub)+'</i>':'')+'</button>';}
   });
   nav+='</div></nav>';
+  if(companyId&&v!=='home'&&v!=='print'&&v!=='quoteprint')body='<div class="company-context">'+esc(companyName())+' · '+esc(companyId.slice(-6))+'</div>'+body;
   var nonav=(v==='print'||v==='quoteprint'||!!U.sheet);if(nonav)nav='';
   var wall=(!S.ui||S.ui.wallpaper!==false)&&v!=='print'&&v!=='quoteprint';
   document.body.classList.toggle('wallpaper-on',wall);
@@ -12725,7 +13233,13 @@ function directAction(el){return storageRun((function*(){
 
   if(typeof businessRegisterAction==='function'&&(yield businessRegisterAction(el)))return true;
   var a=el.getAttribute('data-act'),v=el.getAttribute('data-v'),id=el.getAttribute('data-id');
+  if(!companySessionLive()){companyReload();return true;}
   if(!accountingActionAllowed(a))return true;
+  if(companyId&&(/^(cloud|googleWorkspace|profilePublish)/i.test(a)||a==='resetDo')){toast('ใช้ได้เฉพาะบริษัทหลัก');return true;}
+  if(a==='companyOpen'||a==='companySelect'||a==='companyCreate'||a==='companyAttach'){
+    if(S.role==='owner')yield companyAction(a,id);return true;
+  }
+  if(/^rent[A-Z]/.test(a)){if(S.role==='owner')yield rentAction(a,id,el);return true;}
   if(/^(book(Purchase|Post|Copy|Share|DraftSave|DraftReview|DraftOpen|DraftCancel)|proof(List|Filter|Open|Save|Excel|Pdf))$/.test(a)){yield bookAction(a,id,el);return true;}
   if(a==='primaryPrevious'){yield primaryPreviousDownload();return true;}
   if(a==='primaryEnable'){if(S.role==='owner'&&(yield primaryEnable())){render();toast('ย้ายข้อมูลและตรวจสอบเรียบร้อยแล้ว');}return true;}
@@ -12867,14 +13381,14 @@ function directAction(el){return storageRun((function*(){
     return true;
   }
   if(a==='go'||a==='menuGo'){U.appMenu=false;if(a==='menuGo'&&v==='boq'){U.boqProjectPid='';U.boqQuery='';U.boqAnchorId='';U.boqScroll=0;}if((v||'home')==='home'){navHome();return true;}go(v||'home');return true;} if(a==='navBack'){navBack();return true;} if(a==='navHome'){navHome();return true;}
-  if(a==='dashSwitch'){U.homePid=id||'__all';try{localStorage.setItem('area-ledger-home-pid',U.homePid);}catch(err){}U.sheet=null;render();return true;}
+  if(a==='dashSwitch'){U.homePid=id||'__all';try{localStorage.setItem('area-ledger-home-pid'+companyScope,U.homePid);}catch(err){}U.sheet=null;render();return true;}
   if(a==='dashManager'){U.sheet={kind:'dashManager'};render();return true;}
   if(a==='dashAdd'){if((yield dashboardPinProject(id))){render();toast('เพิ่มแดชบอร์ดและเปิดโครงการแล้ว');}else toast('เพิ่มแดชบอร์ดไม่สำเร็จ · ข้อมูลเดิมยังอยู่');return true;}
   if(a==='dashClose'){
     var cp=proj(id);if(!cp)return true;var cs=cp.status||'active';
     if(cs!=='delivered'&&cs!=='closed'){toast('ปิดแดชบอร์ดได้เมื่อโครงการส่งมอบแล้วหรือปิดโครงการ');return true;}
     S.ui.dashboardPids=dashPids().filter(function(x){return x!==id;});
-    if(U.homePid===id){U.homePid='__all';try{localStorage.setItem('area-ledger-home-pid','__all');}catch(err){}}
+    if(U.homePid===id){U.homePid='__all';try{localStorage.setItem('area-ledger-home-pid'+companyScope,'__all');}catch(err){}}
     if(!(yield persist()))return true;render();toast('ปิดแดชบอร์ดโครงการแล้ว ข้อมูลยังอยู่ครบ');return true;
   }
   if(a==='ownerOps'){U.sheet={kind:'ownerOps'};render();return true;}
@@ -13005,7 +13519,7 @@ function directAction(el){return storageRun((function*(){
   if(a==='profilePostShare'){var ps=(S.profilePosts||[]).find(function(x){return x.id===id;});if(!ps)return true;var cap=profilePostCaption(ps);if(navigator.share){navigator.share({title:S.brand||'AREA MAIBAB',text:cap}).catch(function(){});}else if(navigator.clipboard){navigator.clipboard.writeText(cap).then(function(){toast('คัดลอกข้อความโพสต์แล้ว');},function(){toast('คัดลอกไม่ได้');});}else toast('อุปกรณ์นี้ยังไม่รองรับ Share');return true;}
   if(a==='profilePostDelete'){var pdx=(S.profilePosts||[]).find(function(x){return x.id===id;});if(!pdx)return true;if(U.confirm!=='profilePost'+id){U.confirm='profilePost'+id;render();toast('แตะ “ยืนยันลบ” อีกครั้ง');return true;}var refs=(pdx.photos||[]).map(function(x){return x.ref;}).filter(Boolean),snapPp=JSON.parse(JSON.stringify(S));S.profilePosts=(S.profilePosts||[]).filter(function(x){return x.id!==id;});if(!(yield persist())){S=snapPp;return true;}U.confirm=null;render();refs.forEach(function(k){cloudFileDelete(k);});toast('ลบโพสต์แล้ว');return true;}
   if(a==='profilePostSave'){profileSavePost();return true;}
-  if(a==='profileSaveCompany'){var sb=JSON.parse(JSON.stringify(S.business||{})),oldBrand=S.brand;S.business=S.business||{};S.brand=String((document.getElementById('profileBrand')||{}).value||'').trim()||'AREA MAIBAB';S.business.legalName=String((document.getElementById('profileLegal')||{}).value||'').trim();S.business.tagline=String((document.getElementById('profileTagline')||{}).value||'').trim().slice(0,180);S.business.bio=String((document.getElementById('profileBio')||{}).value||'').trim().slice(0,1200);S.business.phone=String((document.getElementById('profilePhone')||{}).value||'').trim().slice(0,80);S.business.email=String((document.getElementById('profileEmail')||{}).value||'').trim().slice(0,160);S.business.address=String((document.getElementById('profileAddress')||{}).value||'').trim().slice(0,600);S.business.lineId=String((document.getElementById('profileLine')||{}).value||'').trim().slice(0,160);S.business.website=String((document.getElementById('profileWebsite')||{}).value||'').trim().slice(0,300);S.business.facebook=String((document.getElementById('profileFacebook')||{}).value||'').trim().slice(0,300);S.business.instagram=String((document.getElementById('profileInstagram')||{}).value||'').trim().slice(0,300);S.business.tiktok=String((document.getElementById('profileTikTok')||{}).value||'').trim().slice(0,300);if(!(yield persist())){S.business=sb;S.brand=oldBrand;return true;}U.sheet=null;render();toast('อัปเดตโปรไฟล์บริษัทแล้ว');return true;}
+  if(a==='profileSaveCompany'){var sb=JSON.parse(JSON.stringify(S.business||{})),oldBrand=S.brand;S.business=S.business||{};S.brand=String((document.getElementById('profileBrand')||{}).value||'').trim()||(companyId?companyName():'AREA MAIBAB');S.business.legalName=String((document.getElementById('profileLegal')||{}).value||'').trim();S.business.tagline=String((document.getElementById('profileTagline')||{}).value||'').trim().slice(0,180);S.business.bio=String((document.getElementById('profileBio')||{}).value||'').trim().slice(0,1200);S.business.phone=String((document.getElementById('profilePhone')||{}).value||'').trim().slice(0,80);S.business.email=String((document.getElementById('profileEmail')||{}).value||'').trim().slice(0,160);S.business.address=String((document.getElementById('profileAddress')||{}).value||'').trim().slice(0,600);S.business.lineId=String((document.getElementById('profileLine')||{}).value||'').trim().slice(0,160);S.business.website=String((document.getElementById('profileWebsite')||{}).value||'').trim().slice(0,300);S.business.facebook=String((document.getElementById('profileFacebook')||{}).value||'').trim().slice(0,300);S.business.instagram=String((document.getElementById('profileInstagram')||{}).value||'').trim().slice(0,300);S.business.tiktok=String((document.getElementById('profileTikTok')||{}).value||'').trim().slice(0,300);if(!(yield persist())){S.business=sb;S.brand=oldBrand;return true;}U.sheet=null;render();toast('อัปเดตโปรไฟล์บริษัทแล้ว');return true;}
   if(a==='settings'){U.appMenu=false;U.sheet={kind:'settings'};render();return true;}
   if(a==='systemAdvanced'){U.appMenu=false;U.sheet={kind:'systemAdvanced'};render();return true;}
   if(a==='productionStableCheck'){var ps=productionStableReadiness();toast(ps.ok?'Production Stable Gate: PASS':'Production Stable Gate: CHECK '+ps.issues.length+' จุด');return true;}
@@ -13086,6 +13600,11 @@ document.addEventListener('keydown',function(e){
     if(U.appMenu){var drawerReturn=workspaceA11y.returnFocus;U.appMenu=false;render();if(!workspaceRestoreFocus(drawerReturn)||!document.activeElement.matches('.app-menu-btn')){var menuButton=document.querySelector('.app-menu-btn');if(menuButton)menuButton.focus({preventScroll:true});}return;}
   }
 });
+document.addEventListener('input',function(e){
+  if(!U.sheet||U.sheet.kind!=='rentals'||!e.target)return;
+  if(e.target.id==='rentSearch'){rentFilter(e.target.value);return;}
+  if(U.sheet.page==='new'&&/^rent(Take|Delivery|Deposit|Start|Due)/.test(e.target.id))rentPreview();
+});
 /* ---------- เหตุการณ์ ---------- */
 document.addEventListener('click',function(e){return storageRun((function*(){
   var el=e.target&&e.target.closest?e.target.closest('[data-act]'):null;if(!el)return;
@@ -13098,7 +13617,7 @@ document.addEventListener('click',function(e){return storageRun((function*(){
   if(a==='navBack'){navBack();return;}
   if(a==='navHome'){navHome();return;}
   if(a==='dashSwitch'){
-    U.homePid=id||'__all';try{localStorage.setItem('area-ledger-home-pid',U.homePid);}catch(err){}
+    U.homePid=id||'__all';try{localStorage.setItem('area-ledger-home-pid'+companyScope,U.homePid);}catch(err){}
     U.sheet=null;go('home');return;
   }
   if(a==='dashManager'){U.sheet={kind:'dashManager'};render();return;}
@@ -13110,7 +13629,7 @@ document.addEventListener('click',function(e){return storageRun((function*(){
     var cs=cp.status||'active';
     if(cs!=='delivered'&&cs!=='closed'){toast('ปิดแดชบอร์ดได้เมื่อโครงการส่งมอบแล้วหรือปิดโครงการ');return;}
     S.ui.dashboardPids=dashPids().filter(function(x){return x!==id;});
-    if(U.homePid===id){U.homePid='__all';try{localStorage.setItem('area-ledger-home-pid','__all');}catch(err){}}
+    if(U.homePid===id){U.homePid='__all';try{localStorage.setItem('area-ledger-home-pid'+companyScope,'__all');}catch(err){}}
     if(!(yield persist()))return;render();toast('ปิดแดชบอร์ดโครงการแล้ว ข้อมูลยังอยู่ครบ');return;
   }
   if(a==='appMenu'){U.appMenu=true;render();return;}
@@ -13578,7 +14097,7 @@ document.addEventListener('click',function(e){return storageRun((function*(){
   else if(a==='role'){S.role=v;if(!(yield persist()))return;U.view=v==='foreman'?'list':'home';render();}
   else if(a==='saveOpen'){
     var aiEndpointEl=document.getElementById('aiEndpoint'),aiEndpointNext=aiEndpointEl?aiEndpointEl.value.trim():String((S.ai&&S.ai.endpoint)||''),aiBaseNext=aiGatewayNormalizeBase(aiEndpointNext),aiBasePrev=aiGatewayBase();if(aiEndpointNext&&!aiBaseNext){toast('Gateway endpoint ไม่ถูกต้อง · ใช้ HTTPS และห้ามมี user/password/query/hash');return;}
-    S.opening=parseFloat(document.getElementById('op').value)||0;S.openCash=parseFloat(document.getElementById('opc').value)||0;S.bank=document.getElementById('bnk').value.trim();S.brand=document.getElementById('brn').value.trim()||'AREA MAIBAB';
+    S.opening=parseFloat(document.getElementById('op').value)||0;S.openCash=parseFloat(document.getElementById('opc').value)||0;S.bank=document.getElementById('bnk').value.trim();S.brand=document.getElementById('brn').value.trim()||(companyId?companyName():'AREA MAIBAB');
     S.business=S.business||{};S.business.legalName=document.getElementById('blegal').value.trim();S.business.legalNameEn=document.getElementById('blegalen').value.trim();S.business.taxId=document.getElementById('btax').value.trim();S.business.phone=document.getElementById('bphone').value.trim();S.business.email=document.getElementById('bemail').value.trim();S.business.address=document.getElementById('baddr').value.trim();S.business.addressEn=document.getElementById('baddren').value.trim();S.business.branch=document.getElementById('bbranch').value;
     S.ai=S.ai||{};S.ai.endpoint=aiEndpointNext;var ait=Number((document.getElementById('aiTimeout')||{}).value);S.ai.timeoutMs=Math.max(5000,Math.min(45000,isFinite(ait)&&ait?ait:45000));if(aiBasePrev!==aiBaseNext)aiGatewayRevokeConsent();
     if(!(yield persist()))return;U.sheet=null;render();toast('บันทึกข้อมูลบริษัทและ Gateway แล้ว');
@@ -13686,7 +14205,7 @@ document.addEventListener('change',function(e){
   if(e.target&&e.target.id==='quoteAttach'&&e.target.files&&e.target.files[0]){
     var qf=e.target.files[0],qr=new FileReader();qr.onload=function(){var qim=new Image();qim.onload=function(){var M=1200,k=Math.min(1,M/Math.max(qim.width,qim.height)),w=Math.round(qim.width*k),h=Math.round(qim.height*k),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(qim,0,0,w,h);U.quoteAttachment=c.toDataURL('image/jpeg',.72);render();};qim.src=qr.result;};qr.readAsDataURL(qf);return;
   }
-  if(e.target&&e.target.id==='pdel'){var rd=document.getElementById('prd');if(rd)rd.value=addYearsIso(e.target.value,2);return;}if(e.target&&e.target.dataset&&e.target.dataset.f==='homePid'){U.homePid=e.target.value;try{localStorage.setItem('area-ledger-home-pid',U.homePid);}catch(err){}render();return;}
+  if(e.target&&e.target.id==='pdel'){var rd=document.getElementById('prd');if(rd)rd.value=addYearsIso(e.target.value,2);return;}if(e.target&&e.target.dataset&&e.target.dataset.f==='homePid'){U.homePid=e.target.value;try{localStorage.setItem('area-ledger-home-pid'+companyScope,U.homePid);}catch(err){}render();return;}
   var el=e.target,f=el.dataset&&el.dataset.f;
   if(f==='fpid'){U.filter.pid=el.value;render();return;}
   if(f==='fcat'){U.filter.cat=el.value;U.filter.sub='';render();return;}
@@ -13753,12 +14272,15 @@ window.addEventListener('error',function(e){try{console.error('AREA Ledger runti
 window.addEventListener('unhandledrejection',function(e){try{console.error('AREA Ledger promise rejection',e.reason);}catch(x){}});
 function boot(){
   try{var gq=new URLSearchParams(location.search);if(gq.get('google')==='connected'){U.googleOauthReturned=true;var cleanUrl=location.origin+location.pathname+location.hash;history.replaceState(history.state||{},'',cleanUrl);}}catch(_){}
-  try{var hp=localStorage.getItem('area-ledger-home-pid');if(hp)U.homePid=hp;}catch(err){}
+  try{var hp=localStorage.getItem('area-ledger-home-pid'+companyScope);if(hp)U.homePid=hp;}catch(err){}
   var done=false;
   function start(o){return storageRun((function*(){
     if(done)return;done=true;
     var ls=primaryActive?null:loadLS(),best=ls;
     if(o&&(!ls||(o.updatedAt||0)>(ls.updatedAt||0)))best=o;
+    if((best&&(!companyMatches(best)||rentIntegrity(best)))||(!best&&companyId)){
+      U.storageReadBlocked=true;committedState='';render();toast('ตรวจข้อมูลบริษัทไม่สำเร็จ หยุดบันทึกเพื่อป้องกันเขียนทับ');return;
+    }
     if(best){
       S=best;
       /* Keep the exact localStorage bytes when localStorage wins. loadLS()
@@ -13783,7 +14305,7 @@ function boot(){
       U.thasalaPr4Status={rows:tsRows.length,total:tsTotal,ok:tsRows.length===32&&Math.abs(tsTotal-412812.83)<=.02,version:'v240'};
     }
     if(!U.homePid)U.homePid='__all';
-    if(U.homePid!=='__all'&&dashPids().indexOf(U.homePid)<0){U.homePid='__all';try{localStorage.setItem('area-ledger-home-pid','__all');}catch(err){}}
+    if(U.homePid!=='__all'&&dashPids().indexOf(U.homePid)<0){U.homePid='__all';try{localStorage.setItem('area-ledger-home-pid'+companyScope,'__all');}catch(err){}}
     restoreNavSession();
     if(S.role==='foreman'&&U.view!=='home')U.view='list';
     U.storageBad=!storageOK();
