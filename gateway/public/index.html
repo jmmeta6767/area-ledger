@@ -4089,8 +4089,27 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
 .rent-bar button{display:grid;align-content:center;min-height:50px;font:inherit;padding:8px 12px}
 .rent-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rent-bar button:last-child,.rent-tabs button[aria-pressed=true],.rent-summary{background:#103e6b;color:#fff;font-weight:700}
-.rent-tabs,.rent-qty{grid-template-columns:repeat(3,minmax(0,1fr))}
-.rent-tabs button{font:inherit;text-align:center;padding:6px}
+.rent-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rent-qty{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rent-report{display:grid;gap:10px;min-width:0}
+.rent-report *{min-width:0;overflow-wrap:anywhere}
+.rent-report .rent-card{display:grid;gap:9px}
+.rent-period{display:grid;grid-template-columns:minmax(44px,auto) minmax(0,1fr) minmax(44px,auto);gap:8px;align-items:center;text-align:center}
+.rent-period .btn{min-height:44px;white-space:normal;padding:6px}
+.rent-period-input{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.rent-period-input .field{margin:0}
+.rent-period-input input{width:100%;min-width:0;min-height:44px;font-size:16px}
+.rent-period-input .btn{min-height:44px}
+.rent-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rent-metric{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:5px;font-variant-numeric:tabular-nums}
+.rent-metric b{font-size:clamp(15px,4vw,21px);line-height:1.25}
+.rent-metric:last-child:nth-child(odd){grid-column:1/-1}
+.rent-followup{display:grid;gap:4px;width:100%;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line);border-radius:12px;text-align:left;padding:10px;font:inherit;min-height:44px}
+.rent-followup:focus-visible,.rent-period .btn:focus-visible{outline:3px solid #3878b5;outline-offset:2px}
+.rent-group{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px}
+@media(max-width:360px){.rent-metric{padding:8px}.rent-metrics{gap:5px}.rent-period{gap:5px}}
+.rent-tabs button{font:inherit;text-align:center;padding:6px;min-height:44px;white-space:normal}
+@media(max-width:360px){.rent-tabs button{font-size:13px}}
 .rent-card{display:grid;gap:8px;width:100%;font:inherit;box-sizing:border-box}
 .rent-card>*,.rent-pair>*,.rent-qty>*{min-width:0}
 .rent-summary small{color:#e4f1ff}
@@ -11601,6 +11620,8 @@ function rentModel(state,asOf){
     numbers.add(o.no);
     rentCheck(validIsoDate(o.start)&&validIsoDate(o.due)&&o.due>=o.start&&rentInt(o.deposit)&&rentInt(o.delivery),'ตรวจวันที่นัดส่ง กำหนดคืน ค่าขนส่ง และมัดจำ');
     rentCheck(typeof o.cancel==='boolean'&&(o.sent===''||(posted(o.sent)&&o.sent<=o.due&&!o.cancel)),'ตรวจวันส่งของจริงและกำหนดคืน');
+    // Legacy orders omit depositDate; never invent a date for existing deposits.
+    if(o.depositDate!==undefined)rentCheck(o.deposit>0?posted(o.depositDate):o.depositDate==='','ตรวจวันที่ได้รับมัดจำจริง');
     rentCheck(Array.isArray(o.lines)&&o.lines.length&&Array.isArray(o.returns)&&Array.isArray(o.payments),'เลือกรายการเช่าอย่างน้อยหนึ่งรายการ');
     var m={order:o,lines:new Map(),fee:0,extra:0,paid:0,applied:0,refunded:0,hold:o.deposit,remaining:0,last:o.sent||''};
     orders.set(o.id,m);
@@ -11644,7 +11665,7 @@ function rentModel(state,asOf){
         m.balance-=p.cents;
       }
       if(p.kind!=='paid'){
-        rentCheck(!m.remaining&&p.cents<=m.hold&&(!o.sent||p.date>=m.last),'คืนหรือหักมัดจำได้เมื่อรับของครบและไม่เกินยอดมัดจำ');
+        rentCheck(!m.remaining&&p.cents<=m.hold&&(!o.sent||p.date>=m.last)&&(!o.depositDate||p.date>=o.depositDate),'คืนหรือหักมัดจำได้เมื่อรับของครบ หลังวันรับมัดจำ และไม่เกินยอดมัดจำ');
         m.hold-=p.cents;
       }
       m[p.kind]=rentSum(m[p.kind],p.cents);
@@ -11696,14 +11717,144 @@ function rentFilter(term){
   });
   document.getElementById('rentNone').hidden=!!n;
 }
-function rentHome(model,stockTab,historyTab){
-  var top='<div class="rent-summary"><small>'+esc(companyName())+'</small>'+
+// Read-only management report. Accrue only dispatched rental days; financial
+// postings remain separate from rental records. All monetary fields are satang.
+var rentPeriodFields=['fee','delivery','extra','charged','paid','depositReceived','applied','refunded'];
+function rentPeriodBounds(period,asOf){
+  rentCheck(validIsoDate(asOf)&&/^\d{4}-\d{2}$/.test(period)&&validIsoDate(period+'-01')&&period<=asOf.slice(0,7),'เลือกเดือนปัจจุบันหรือย้อนหลัง');
+  var next=new Date(period+'-01T00:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);
+  var monthEnd=new Date(next.getTime()-86400000).toISOString().slice(0,10);
+  return {period:period,first:period+'-01',last:monthEnd<asOf?monthEnd:asOf,asOf:asOf};
+}
+function rentPeriodReport(model,period,asOf){
+  var b=rentPeriodBounds(period,asOf),report=Object.assign({rows:[],payments:[],undatedDeposit:0,undatedDepositCount:0,totals:{fee:0,delivery:0,extra:0,charged:0,paid:0,depositReceived:0,applied:0,refunded:0}},b);
+  function inside(d){return d>=b.first&&d<=b.last;}
+  function days(a,z){a=a>b.first?a:b.first;z=z<b.last?z:b.last;return a>z?0:rentDays(a,z);}
+  model.orders.forEach(function(m){
+    var o=m.order,r={id:o.id,no:o.no,customer:o.customer,site:o.site||'',status:m.status,
+      sent:o.sent,due:o.due,fee:0,delivery:0,extra:0,charged:0,paid:0,depositReceived:0,applied:0,refunded:0};
+    if(o.deposit>0){
+      if(!o.depositDate){report.undatedDeposit=rentSum(report.undatedDeposit,o.deposit);report.undatedDepositCount++;}
+      else if(inside(o.depositDate)){
+        r.depositReceived=o.deposit;
+        report.payments.push({no:o.no,customer:o.customer,date:o.depositDate,kind:'deposit',cents:o.deposit});
+      }
+    }
+    if(o.sent&&!o.cancel){
+      if(inside(o.sent))r.delivery=o.delivery;
+      o.returns.forEach(function(returned){
+        if(inside(returned.date))r.extra=rentSum(r.extra,returned.charge);
+        var n=days(o.sent,returned.date);if(!n)return;
+        returned.lines.forEach(function(l){
+          r.fee=rentSum(r.fee,(l.good+l.damage+l.lost)*m.lines.get(l.id).line.rate*n);
+        });
+      });
+      var currentDays=days(o.sent,asOf);
+      if(currentDays)m.lines.forEach(function(l){r.fee=rentSum(r.fee,l.left*l.line.rate*currentDays);});
+    }
+    r.charged=rentSum(rentSum(r.fee,r.delivery),r.extra);
+    o.payments.forEach(function(p){
+      if(!inside(p.date))return;
+      r[p.kind]=rentSum(r[p.kind],p.cents);
+      report.payments.push({no:o.no,customer:o.customer,date:p.date,kind:p.kind,cents:p.cents});
+    });
+    if(!rentPeriodFields.some(function(k){return r[k]>0;}))return;
+    rentPeriodFields.forEach(function(k){report.totals[k]=rentSum(report.totals[k],r[k]);});
+    report.rows.push(r);
+  });
+  report.rows.sort(function(a,b){return b.charged-a.charged||b.paid-a.paid||a.no.localeCompare(b.no);});
+  report.payments.sort(function(a,b){return a.date.localeCompare(b.date)||a.no.localeCompare(b.no);});
+  return report;
+}
+function rentStockGroups(model){
+  var groups=new Map();
+  model.stock.forEach(function(s){
+    var item=s.item,key=JSON.stringify([item.group,item.unit]),r=groups.get(key);
+    if(!r){r={group:item.group,unit:item.unit,items:0,qty:0,available:0,booked:0,out:0,damage:0,lost:0};groups.set(key,r);}
+    r.items++;r.qty=rentSum(r.qty,item.qty);
+    ['available','booked','out','damage','lost'].forEach(function(k){r[k]=rentSum(r[k],s[k]);});
+  });
+  return Array.from(groups.values()).sort(function(a,b){return rentGroups.indexOf(a.group)-rentGroups.indexOf(b.group)||a.unit.localeCompare(b.unit,'th');});
+}
+function rentFollowups(model,asOf){
+  var rows=[];
+  model.orders.forEach(function(m){
+    if(m.closed)return;
+    var o=m.order,date=m.remaining?(o.sent?o.due:o.start):'',days=date?dd(asOf,date):null;
+    if(days!==null&&days>7)return;
+    rows.push({id:o.id,no:o.no,customer:o.customer,site:o.site||'',date:date,days:days,
+      kind:m.remaining?(o.sent?'รับคืน':'ส่งของ'):'เคลียร์ยอด',balance:m.balance,hold:m.hold});
+  });
+  rows.sort(function(a,b){return (a.days===null?0:a.days)-(b.days===null?0:b.days)||a.no.localeCompare(b.no);});
+  return rows;
+}
+function rentSelectedMonth(asOf){
+  var month=U.rentReportMonth;
+  if(!month||!/^\d{4}-\d{2}$/.test(month)||!validIsoDate(month+'-01')||month>asOf.slice(0,7))month=asOf.slice(0,7);
+  return month;
+}
+function rentReportSheets(model,r,company){
+  var t=r.totals,summary=[
+    ['ธุรกิจให้เช่า · รายงานบริหาร'],['บริษัท',company],['เดือน',r.period],['ช่วงคำนวณ',r.first,r.last],['ยอดปัจจุบัน ณ',r.asOf],
+    ['ค่าเช่าตามวันที่เกิดขึ้น',t.fee/100],['ค่าขนส่งตามวันส่งจริง',t.delivery/100],['ค่าชดเชยตามวันรับคืน',t.extra/100],['รวมค่าบริการที่เกิดขึ้น',t.charged/100],
+    ['ยอดรับชำระค่าเช่าในเดือน',t.paid/100],['รับมัดจำตามวันที่',t.depositReceived/100],['หักมัดจำชำระค่าเช่าในเดือน',t.applied/100],['คืนมัดจำในเดือน',t.refunded/100],
+    ['มัดจำรับแรกที่ไม่ระบุวันที่ (ทุกเดือน)',r.undatedDeposit/100,'จำนวนใบ',r.undatedDepositCount],
+    ['ค้างรับปัจจุบัน (ทุกเดือน)',model.due/100],['ถือมัดจำปัจจุบัน (ทุกเดือน)',model.deposit/100],
+    ['หมายเหตุ','คิดค่าเช่ารวมวันส่งจริงและวันคืน ไม่รวมใบจองที่ยังไม่ส่ง มัดจำรับแรกที่ไม่มีวันที่ไม่นับเข้าเดือนใด; ไม่ใช่กำไรหรือรายงานภาษี ไม่ลง Ledger อัตโนมัติ']];
+  var orders=[['เลขใบเช่า','ลูกค้า','หน้างาน','ส่งจริง','กำหนดคืนปัจจุบัน','สถานะปัจจุบัน','ค่าเช่า','ขนส่ง','ชดเชย','รวมค่าบริการ','รับชำระ','รับมัดจำ','หักมัดจำ','คืนมัดจำ']];
+  r.rows.forEach(function(x){orders.push([x.no,x.customer,x.site,x.sent,x.due,x.status].concat(rentPeriodFields.map(function(k){return x[k]/100;})));});
+  if(r.rows.length)orders.push(['รวม','','','','',''].concat(rentPeriodFields.map(function(k){return t[k]/100;})));
+  var payments=[['เลขใบเช่า','ลูกค้า','วันที่','ประเภท','ยอด (บาท)']];
+  r.payments.forEach(function(x){payments.push([x.no,x.customer,x.date,{paid:'รับชำระ',deposit:'รับมัดจำ',applied:'หักมัดจำ',refunded:'คืนมัดจำ'}[x.kind],x.cents/100]);});
+  var stocks=[['ข้อมูลคลังปัจจุบัน ณ',r.asOf],['หมวด','รหัส','ชื่อ','เลขเครื่อง','หน่วย','ทั้งหมด','พร้อมเช่า','จอง','ให้เช่า','รอซ่อม','หาย','ค่าเช่า/วัน']];
+  model.stock.forEach(function(s){var x=s.item;stocks.push([x.group,x.code,x.name,x.serial||'',x.unit,x.qty,s.available,s.booked,s.out,s.damage,s.lost,x.rate/100]);});
+  return [{name:'สรุปรายเดือน',rows:summary},{name:'รายการเช่า',rows:orders},{name:'เคลื่อนไหวเงิน',rows:payments},{name:'คลังปัจจุบัน',rows:stocks}];
+}
+function rentTop(model,page){
+  var h='<div class="rent-summary"><small>'+esc(companyName())+'</small>'+
     rentPair('เปิดอยู่ '+model.open+' ใบ','เกินกำหนด '+model.late+' ใบ')+
-    rentPair('ค้างรับถึงวันนี้',rentMoney(model.due))+rentPair('ยังถือมัดจำ',rentMoney(model.deposit))+'</div>'+
-    '<div class="book-actions">'+bookButton('rentNew','','+ ใบเช่า',true)+bookButton('rentItem','','+ อุปกรณ์')+'</div>'+
-    '<div class="rent-tabs">'+[['rentOpen','ใบเปิด'],['rentStock','คลังเช่า'],['rentHistory','ประวัติ']].map(function(x,i){
-      return '<button type="button" data-act="'+x[0]+'" aria-pressed="'+(i===(stockTab?1:historyTab?2:0))+'">'+x[1]+'</button>';
-    }).join('')+'</div>';
+    rentPair('ค้างรับปัจจุบัน',rentMoney(model.due))+rentPair('ยังถือมัดจำ',rentMoney(model.deposit))+'</div>';
+  if(page!=='report')h+='<div class="book-actions">'+bookButton('rentNew','','+ ใบเช่า',true)+bookButton('rentItem','','+ อุปกรณ์')+'</div>';
+  return h+'<div class="rent-tabs" role="group" aria-label="เมนูธุรกิจให้เช่า">'+[['rentOpen','ใบเปิด','open'],['rentStock','คลังเช่า','stock'],['rentHistory','ประวัติ','history'],['rentReport','สรุป','report']].map(function(x){
+    return '<button type="button" data-act="'+x[0]+'" aria-pressed="'+(x[2]===page)+'">'+x[1]+'</button>';
+  }).join('')+'</div>';
+}
+function rentOverview(model){
+  var asOf=today(),month=rentSelectedMonth(asOf),r=rentPeriodReport(model,month,asOf),t=r.totals,queue=rentFollowups(model,asOf),groups=rentStockGroups(model);
+  var pageSize=10,pages=Math.max(1,Math.ceil(r.rows.length/pageSize)),page=Math.min(Math.max(0,+U.rentReportPage||0),pages-1);
+  function metric(label,cents){return '<div class="rent-metric"><small>'+esc(label)+'</small><b>'+esc(rentMoney(cents))+'</b></div>';}
+  var h=rentTop(model,'report')+'<div class="rent-report">';
+  h+='<section class="rent-card rent-period-card"><strong>รายงานค่าเช่ารายเดือน</strong><div class="rent-period">'+
+    '<button type="button" class="btn" data-act="rentMonthShift" data-v="-1" aria-label="เดือนก่อน">‹</button>'+
+    '<b>'+esc(mstr(month))+'</b><button type="button" class="btn" data-act="rentMonthShift" data-v="1" aria-label="เดือนถัดไป"'+(month===asOf.slice(0,7)?' disabled':'')+'>›</button></div>'+
+    '<div class="rent-period-input">'+bookField('rentPeriod','เลือกเดือน','month',month,'max="'+asOf.slice(0,7)+'"')+bookButton('rentMonthApply','','แสดงผล')+'</div>'+
+    '<small>'+esc(dstr(r.first)+' – '+dstr(r.last))+' · คำนวณตามวันที่เกิดรายการ</small>'+
+    '<div class="rent-metrics">'+metric('รวมค่าบริการที่เกิดขึ้น',t.charged)+metric('รับชำระในเดือน',t.paid)+metric('รับมัดจำในเดือน',t.depositReceived)+metric('หักมัดจำชำระค่าเช่า',t.applied)+metric('คืนมัดจำในเดือน',t.refunded)+'</div>'+
+    '<details><summary>แยกค่าบริการและวิธีคำนวณ</summary>'+rentPair('ค่าเช่าตามวันที่',rentMoney(t.fee))+rentPair('ค่าขนส่งตามวันส่งจริง',rentMoney(t.delivery))+rentPair('ค่าชดเชยตามวันรับคืน',rentMoney(t.extra))+
+    '<small>คิดรวมวันส่งจริงและวันคืนตามจำนวนที่อยู่กับลูกค้า ไม่รวมใบจองที่ยังไม่ส่ง ยอดรับชำระแสดงตามวันบันทึก มัดจำรับครั้งแรกที่ไม่ระบุวันที่ จะไม่ถูกนับเป็นเงินเข้าในเดือนใด</small></details>'+
+    (r.undatedDepositCount?'<small class="out">มัดจำเดิมไม่ลงวันที่ '+r.undatedDepositCount+' ใบ · '+esc(rentMoney(r.undatedDeposit))+' (รวมทุกช่วง)</small>':'')+
+    '<small>รายงานบริหารแยกจากบัญชีหลัก ไม่ใช่กำไรสุทธิหรือรายงานภาษี</small>'+
+    bookButton('rentReportExcel','','บันทึก Excel รายเดือน',true)+'</section>';
+  h+='<section class="rent-card"><strong>งานที่ต้องติดตาม · 7 วัน</strong><small>รวมเกินกำหนดและรายการรอเคลียร์ยอด · '+queue.length+' ใบ</small>'+
+    (queue.length?queue.slice(0,8).map(function(x){return '<button class="rent-followup" type="button" data-act="rentDetail" data-id="'+esc(x.id)+'">'+
+      rentPair(x.no+' · '+x.customer,x.kind)+
+      '<small>'+esc(x.days===null?'รอเคลียร์ค่าเช่าหรือมัดจำ':x.days<0?'เกินกำหนด '+Math.abs(x.days)+' วัน':x.days===0?'วันนี้':dstr(x.date))+(x.site?' · '+esc(x.site):'')+'</small>'+
+      (x.balance||x.hold?rentPair('ค้างรับ / ถือมัดจำ',rentMoney(x.balance)+' / '+rentMoney(x.hold)):'')+'</button>';}).join(''):'<small>ไม่มีงานต้องติดตามในช่วงนี้</small>')+
+    (queue.length>8?bookButton('rentOpen','','ดูใบเปิดทั้งหมด '+queue.length+' ใบ'):'')+'</section>';
+  h+='<section class="rent-card rent-month-orders"><strong>รายการที่มียอดในเดือน · '+r.rows.length+' ใบ</strong>'+
+    (r.rows.length?r.rows.slice(page*pageSize,(page+1)*pageSize).map(function(x){return '<button type="button" class="rent-followup" data-act="rentDetail" data-id="'+esc(x.id)+'">'+
+      rentPair(x.no,x.customer)+rentPair('เกิดขึ้นในเดือน',rentMoney(x.charged))+rentPair('รับชำระ',rentMoney(x.paid))+
+      (x.depositReceived?rentPair('รับมัดจำ',rentMoney(x.depositReceived)):'')+(x.applied||x.refunded?rentPair('หัก / คืนมัดจำ',rentMoney(x.applied)+' / '+rentMoney(x.refunded)):'')+'</button>';}).join(''):'<small>ไม่มีค่าบริการหรือการเคลื่อนไหวเงินในเดือนนี้</small>')+
+    (pages>1?'<div class="rent-period"><button class="btn" data-act="rentReportPage" data-v="-1"'+(!page?' disabled':'')+'>ก่อนหน้า</button><small>หน้า '+(page+1)+' / '+pages+'</small><button class="btn" data-act="rentReportPage" data-v="1"'+(page+1>=pages?' disabled':'')+'>ถัดไป</button></div>':'')+'</section>';
+  h+='<details class="rent-card"><summary>สถานะคลังปัจจุบัน · แยกหน่วยนับ</summary>'+
+    (groups.length?groups.map(function(g){return '<div class="rent-group">'+rentPair(g.group+' · '+g.unit,g.items+' รหัส')+
+      rentPair('พร้อมเช่า / ทั้งหมด',g.available+' / '+g.qty)+
+      '<small>จอง '+g.booked+' · ให้เช่า '+g.out+' · รอซ่อม '+g.damage+' · หาย '+g.lost+'</small></div>';}).join(''):'<small>ยังไม่มีอุปกรณ์ในคลัง</small>')+
+    bookButton('rentStock','','เปิดคลังเช่า')+'</details>';
+  return h+'</div>';
+}
+function rentHome(model,stockTab,historyTab){
+  var top=rentTop(model,stockTab?'stock':historyTab?'history':'open');
   var rows='';
   if(stockTab){
     rentGroups.forEach(function(group){
@@ -11755,11 +11906,13 @@ function rentOrderForm(model){
     bookField('rentStart','วันนัดส่ง','date',today())+bookField('rentDue','กำหนดคืน','date',today())+
     '<small>จองแล้วกันของทันที คิดค่าเช่าตั้งแต่ส่งจริงจนถึงวันคืน นับรวมทั้งสองวัน ขั้นต่ำ 1 วัน</small>'+rentSearch('ค้นหาอุปกรณ์พร้อมเช่า',list)+
     rentField('Delivery','ค่าขนส่งรวม (บาท)','',true)+rentField('Deposit','เงินมัดจำที่รับแล้ว (บาท)','',true)+
+    bookField('rentDepositDate','วันที่รับมัดจำจริง (กรณีรับมัดจำ)','date',today(),'max="'+today()+'"')+
     '<div class="rent-summary" id="rentPreview" aria-live="polite">ระบุจำนวนเพื่อดูค่าเช่าประมาณการ</div>'+
     bookButton('rentReserve','','จองและกันของ',true);
 }
 function rentReadOrder(model){
-  var o={id:uid(),no:'R-'+String(model.orders.size+1).padStart(5,'0'),customer:bookValue('rentCustomer'),phone:bookValue('rentPhone'),site:bookValue('rentSite'),note:bookValue('rentNote'),start:bookValue('rentStart'),due:bookValue('rentDue'),delivery:rentNumber('rentDelivery',true),deposit:rentNumber('rentDeposit',true),lines:[],returns:[],payments:[],sent:'',cancel:false,issuer:companyName()};
+  var deposit=rentNumber('rentDeposit',true);
+  var o={id:uid(),no:'R-'+String(model.orders.size+1).padStart(5,'0'),customer:bookValue('rentCustomer'),phone:bookValue('rentPhone'),site:bookValue('rentSite'),note:bookValue('rentNote'),start:bookValue('rentStart'),due:bookValue('rentDue'),delivery:rentNumber('rentDelivery',true),deposit:deposit,depositDate:deposit?bookValue('rentDepositDate'):'',lines:[],returns:[],payments:[],sent:'',cancel:false,issuer:companyName()};
   model.stock.forEach(function(s,id){
     var qty=rentNumber('rentTake'+id);
     rentCheck(rentInt(qty)&&qty<=s.available,'ตรวจจำนวน '+s.item.code+' · ว่าง '+s.available+' '+s.item.unit);
@@ -11793,7 +11946,7 @@ function rentBlocks(m){
     b.push([o.sent?'ค่าเช่าถึง '+dstr(today()):'ค่าเช่าประมาณการ',rentMoney(m.fee),'net'],['ค่าขนส่ง',rentMoney(o.delivery),'pair'],['ค่าชดเชย',rentMoney(m.extra),'pair'],['รวมก่อนหักมัดจำ',rentMoney(m.amount),'net']);
     if(o.sent)b.push(['รับชำระแล้ว',rentMoney(m.paid),'pair'],['หักจากมัดจำแล้ว',rentMoney(m.applied),'pair'],['ค้างรับ',rentMoney(m.balance),'net']);
   }
-  b.push(['รับมัดจำ',rentMoney(o.deposit),'pair'],['คืนมัดจำแล้ว',rentMoney(m.refunded),'pair'],['ยังถือมัดจำ',rentMoney(m.hold),'net']);
+  b.push(['รับมัดจำ'+(o.depositDate?' · '+dstr(o.depositDate):o.deposit?' · ไม่ระบุวัน':''),rentMoney(o.deposit),'pair'],['คืนมัดจำแล้ว',rentMoney(m.refunded),'pair'],['ยังถือมัดจำ',rentMoney(m.hold),'net']);
   if(o.payments.length)b.push(['รายการเคลื่อนไหว','','section']);
   o.payments.forEach(function(p){b.push([dstr(p.date)+' · '+({paid:'รับชำระ',refunded:'คืนมัดจำ',applied:'หักมัดจำ'})[p.kind],rentMoney(p.cents),'note']);});
   b.push(['นับรวมวันส่งจริงและวันคืน ขั้นต่ำ 1 วัน · ใบสรุปนี้ใช้ตรวจรายการเช่าเท่านั้น','','note']);
@@ -11839,8 +11992,8 @@ function rentReturnForm(m){
 function rentPanel(sh){
   try{
     var model=rentModel(S),page=sh.page||'open',id=sh.id,m=model.orders.get(id),s=model.stock.get(id);
-    var home=['open','stock','history'].includes(page);
-    var body=home?rentHome(model,page==='stock',page==='history'):page==='item'?rentItemForm(s):page==='new'?rentOrderForm(model):page==='return'?rentReturnForm(m):rentDetail(m);
+    var home=['open','stock','history','report'].includes(page);
+    var body=page==='report'?rentOverview(model):home?rentHome(model,page==='stock',page==='history'):page==='item'?rentItemForm(s):page==='new'?rentOrderForm(model):page==='return'?rentReturnForm(m):rentDetail(m);
     if(!home)body='<small>'+esc(companyName())+'</small>'+body+(page==='return'?bookButton('rentDetail',id,'กลับใบเช่า'):bookButton(page==='item'?'rentStock':'rentOpen','','กลับธุรกิจให้เช่า'));
     return bookPanel(({item:s?'จัดการอุปกรณ์':'เพิ่มอุปกรณ์',new:'เปิดใบเช่า',detail:'ใบเช่า '+(m?m.order.no:''),return:'รับคืนอุปกรณ์'})[page]||'ธุรกิจให้เช่า',body);
   }catch(_){return bookPanel('ธุรกิจให้เช่า','ตรวจข้อมูลคลังและใบเช่าก่อนทำรายการ');}
@@ -11860,6 +12013,33 @@ async function rentAction(a,id,el){
   if(a==='rentOpen')return rentShow('open');
   if(a==='rentStock')return rentShow('stock');
   if(a==='rentHistory')return rentShow('history');
+  if(a==='rentReport'){U.rentReportPage=0;return rentShow('report');}
+  if(['rentMonthShift','rentMonthApply','rentReportPage','rentReportExcel'].includes(a)){
+    if(!U.sheet||U.sheet.kind!=='rentals'||U.sheet.page!=='report'||!el.isConnected)return;
+    try{
+      var asOf=today(),month=rentSelectedMonth(asOf),nextMonth=month,changePage=0;
+      if(a==='rentMonthShift'){
+        var direction=el.getAttribute('data-v');if(!['-1','1'].includes(direction))return;
+        nextMonth=shiftMonth(month,Number(direction));
+      }else if(a==='rentMonthApply')nextMonth=bookValue('rentPeriod');
+      else if(a==='rentReportPage'){
+        var step=el.getAttribute('data-v');if(!['-1','1'].includes(step))return;
+        changePage=Number(step);
+      }
+      rentPeriodBounds(nextMonth,asOf);
+      if(a==='rentReportExcel'){
+        var reportModel=rentModel(S,asOf),report=rentPeriodReport(reportModel,month,asOf);
+        await saveFile('AREA-Rental-'+month+companyScope+'.xlsx',xlsxBuild(rentReportSheets(reportModel,report,companyName())));return;
+      }
+      U.rentReportMonth=nextMonth;
+      if(changePage){
+        var total=rentPeriodReport(rentModel(S,asOf),month,asOf).rows.length;
+        U.rentReportPage=Math.max(0,Math.min(Math.max(0,Math.ceil(total/10)-1),(+U.rentReportPage||0)+changePage));
+        render();var panel=document.querySelector('.rent-month-orders');if(panel)panel.scrollIntoView({block:'start'});return;
+      }else U.rentReportPage=0;
+      return rentShow('report');
+    }catch(e){bookNotice(e.message||'ตรวจเดือนและข้อมูลก่อนส่งออก');return;}
+  }
   if(a==='rentItem')return rentShow('item');
   if(a==='rentManage')return rentShow('item',id);
   if(a==='rentNew')return rentShow('new');

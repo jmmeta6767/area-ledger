@@ -100,6 +100,7 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
  await require('./purchase-review.cjs')(page,width);
  await require('./company-operations.cjs')(page,width,out);
  await require('./rental-workflow.cjs')(page,width);
+ await require('./rental-report-ui.cjs')(page,width,out);
  await context.close();console.log('PASS v1080 all 15 views, repeat field edits, scan/mic placement and backup at',width);
  }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
