@@ -3989,6 +3989,100 @@ body[data-view] :is(.empty,.due-empty,.boq-empty,.profile-empty){border-radius:1
 .rent-results{display:grid;gap:10px;min-width:0}
 .rent-results>*{min-width:0}
 .rent-results .rent-card[hidden]{display:none!important}
+/* Owner operations, deliberately scoped away from customer documents. */
+.rent-bar.ops-launch{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+.rent-bar.ops-launch>button{font-size:14px;padding:7px 10px;font-weight:700;align-items:center;justify-items:center;line-height:1.3}
+.rent-bar.ops-launch>button:first-child{justify-items:start;font-weight:500}
+.rent-bar.ops-launch>button:first-child b{max-width:100%}
+.ops-launch .ops-start{color:#432f00;background:#ffcf49;border-color:#e6b433}
+.ops-launch svg,.ops-desk svg{width:19px;height:19px;flex:0 0 auto}
+.ops-desk{--navy:#123d69;--blue:#155688;--border:#d6e2ee;--mute:#4e6177;display:grid;gap:9px;color:#122e4c;font-variant-numeric:tabular-nums;margin:auto;max-width:1130px;line-height:1.5}
+.ops-desk *{min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.ops-desk button,.ops-desk input{font:inherit;color:inherit;border:1px solid var(--border);background:white;min-height:44px;cursor:pointer;padding:7px 10px;border-radius:12px;font-weight:650;line-height:1.45}
+.ops-desk button:active{transform:translateY(1px)}
+.ops-desk button:focus-visible,.ops-desk input:focus-visible{outline:3px solid #1365a6;outline-offset:2px}
+.ops-desk :is(button,input,summary){scroll-margin:94px 0 112px}
+.ops-desk .ops-head,.ops-filters,.ops-queue,.ops-cash{border-radius:18px;overflow:hidden;background:white;border:1px solid var(--border)}
+.ops-desk .ops-head{padding:12px;display:grid;gap:7px}
+.ops-top,.ops-queue>header,.ops-pages,.ops-cash-head,.ops-flags,.ops-main{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ops-desk .ops-top h1{display:block;font-size:1.23rem;font-weight:800;margin:0!important;line-height:1.25;letter-spacing:0}
+.ops-top>div{flex:1;line-height:1.25}
+.ops-top small,.ops-desk .ops-queue header small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.ops-top button{background:#eef4fa;color:var(--navy);font-size:.85rem;display:flex;align-items:center;justify-content:center;max-width:40%}
+.ops-top button:first-child{width:44px;padding:0}
+.ops-top button.ops-attention{background:#fff7df;color:#785000;border-color:#f0d896}
+.ops-desk button.ops-company{min-height:44px;text-align:left;background:#f5f8fc;border:0;border-radius:10px;color:var(--navy);font-size:.94rem;padding:9px 12px}
+.ops-company span{display:inline-block;white-space:nowrap}
+.ops-attend,.ops-money{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ops-attend button{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-size:14px}
+.ops-attend button:first-child{color:#9a331a}
+.ops-attend b{font-size:18px}
+.ops-desk .ops-attend [aria-pressed=true],.ops-desk .ops-groups [aria-pressed=true],.ops-desk .ops-period [aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:white}
+.ops-filters{display:grid;gap:7px;padding:10px 12px}
+.ops-period{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;border-radius:13px;background:#eaf0f7;gap:2px}
+.ops-desk .ops-period button{font-size:14px;background:transparent;border:0;border-radius:10px;padding:6px 1px}
+.ops-filters input[type=search]{width:100%;font-size:16px;min-height:46px;cursor:text;padding:8px 12px;font-weight:400}
+.ops-filters input::placeholder{color:#576984;font-size:14px}
+.ops-cash details{font-size:13px;color:#e0edff;line-height:1.6}
+.ops-cash summary{cursor:pointer;font-weight:500}
+.ops-cash p{margin:6px 0}
+#opsResults{display:grid;gap:10px}
+.ops-desk .ops-cash{padding:11px 13px;color:white;background:#0d365e;border:0;display:grid;gap:6px}
+.ops-cash-head{flex-wrap:wrap;font-size:.94rem}
+.ops-cash-head span,.ops-cash small{font-size:13px;color:#e0edff}
+.ops-money button{display:grid;gap:3px;text-align:left;border-color:#426489;background:#164771;color:white;padding:9px 10px}
+.ops-money i{font-style:normal;font-weight:bold}
+.ops-money button span{font-weight:500;font-size:14px;color:#ecf4ff}
+.ops-money button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #ffd258;border-color:#ffd258}
+.ops-money button b{font-size:clamp(15px,4vw,21px);font-weight:800;letter-spacing:-.02em;line-height:1.3}
+.ops-money button:first-child b{color:#8af0d5}
+.ops-money button:last-child b{color:#ffdc84}
+.ops-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ops-groups button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:14px;padding:5px 2px}
+.ops-groups button b{font-size:13px;background:#edf3fb;color:var(--navy);border-radius:9px;min-width:21px;padding:1px 4px}
+.ops-queue>header{padding:13px;background:#f7faff}
+.ops-queue>header button{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--blue);flex-shrink:0;max-width:46%;padding:6px 9px}
+.ops-desk button.ops-line{display:grid;gap:5px;text-align:left;position:relative;width:100%;border:0;border-radius:0;border-top:1px solid var(--border);padding:14px 30px 14px 14px;scroll-margin:100px 0 126px}
+.ops-desk button.ops-line:hover{background:#f6faff}
+.ops-flags{font-size:13px;color:var(--mute);flex-wrap:wrap}
+.ops-flags time{border-radius:8px;padding:2px 8px;background:#edf3fb;color:#214e7a}
+.ops-flags .ops-late{background:#ffebe4;color:#9b3112}
+.ops-flags .ops-missing,.ops-flags .ops-review{background:#fff4cf;color:#705003}
+.ops-main{align-items:baseline;flex-wrap:wrap;gap:3px 10px;font-size:16px}
+.ops-main strong{margin-left:auto;font-size:17px}
+.ops-in strong{color:#076856}
+.ops-out strong{color:#963b1c}
+.ops-context{font-size:13px;color:var(--mute);font-weight:500}
+.ops-line i{position:absolute;right:11px;top:calc(50% - 17px);font-size:22px;font-style:normal;color:var(--blue)}
+.ops-empty,.ops-pages{padding:16px;text-align:center;color:var(--mute)}
+.ops-empty button{display:block;margin:12px auto 0;color:var(--navy)}
+.ops-pages{border-top:1px solid var(--border);font-size:14px}
+.ops-pages button:disabled{opacity:.6;cursor:auto}
+@media(max-width:370px){
+ .ops-desk .ops-head,.ops-desk .ops-filters,.ops-desk .ops-cash{padding:10px}
+ .ops-desk .ops-groups button,.ops-desk .ops-period button{font-size:13px}
+ .ops-groups{gap:4px}
+ .ops-money button{padding:8px 4px;text-align:center}
+ .ops-money button b{font-size:14px}
+ .ops-desk .ops-money{gap:4px}
+ .rent-bar.ops-launch>button{font-size:13px;padding:7px}
+}
+@media(max-width:510px){
+ .ops-money:has(.ops-wide){grid-template-columns:1fr}
+ .ops-money:has(.ops-wide) button{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+}
+@media(min-width:720px){
+ .ops-groups button{flex-direction:row;gap:6px}
+ .ops-money button b{font-size:22px}
+ .rent-bar.ops-launch>button{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 20px}
+ .rent-bar.ops-launch>button:first-child{justify-content:flex-start}
+ .rent-bar.ops-launch>button:first-child b{min-width:0}
+}
+@media(min-width:1000px){
+ .ops-desk{grid-template-columns:minmax(300px,32%) minmax(0,1fr);align-items:start;grid-template-rows:auto 1fr;gap:16px}
+ .ops-desk #opsResults{grid-column:2;grid-row:1/3}
+
+}
 .rent-bar,.rent-tabs,.rent-qty{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;min-width:0}
 .rent-bar{margin:0 0 12px}
 .rent-bar button,.rent-tabs button,.rent-card,.rent-summary{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);color:var(--ink);text-align:left;padding:12px;overflow-wrap:anywhere}
@@ -4491,7 +4585,7 @@ function companyList(){
   return list.sort(function(a,b){return !a.id?-1:!b.id?1:a.name.localeCompare(b.name,'th');});
 }
 function companyToolbar(){
-  return '<section class="rent-bar" aria-label="บริษัทที่ใช้งาน"><button type="button" data-act="companyOpen"><small>สลับบริษัท ▾</small><b>'+esc(companyName())+'</b></button><button type="button" data-act="rentOpen">ธุรกิจให้เช่า</button></section>';
+  return '<section class="rent-bar ops-launch" aria-label="บริษัทที่ใช้งาน"><button type="button" data-act="companyOpen"><small>สลับบริษัท ▾</small><b>'+esc(companyName())+'</b></button><button type="button" class="ops-start" data-act="opsOpen">'+ic('clock')+'งานวันนี้</button><button type="button" data-act="rentOpen" aria-label="ธุรกิจให้เช่า">'+ic('box')+'ให้เช่า</button></section>';
 }
 function companyPanel(){
   var list=[];try{list=companyList();}catch(_){return bookPanel('บริษัท','ไม่สามารถอ่านที่เก็บข้อมูลในเครื่องได้');}
@@ -5833,9 +5927,22 @@ function accountingExportSheets(period){var per=period||today().slice(0,7),tb=tr
 ];}
 function exportAccountingXlsx(period){var sheets=accountingExportSheets(period);try{var blob=xlsxBuild(sheets);saveFile('AREA-Ledger-Accounting-'+(period||today().slice(0,7))+'-'+today()+'.xlsx',blob);}catch(e){toast('ส่งออก Accounting Excel ไม่สำเร็จ');}}
 function accountingProjectPnl(pid){var st=stats(pid),pc=projectCostWithGuarantees(pid),p=proj(pid),approved=approvedContractValue(pid),billed=(S.bills||[]).filter(function(b){return b.pid===pid;}).reduce(function(n,b){return n+docCalc(b).after;},0);return{contract:approved,billed:billed,cashReceived:st.recd,cost:pc.total,guaranteePending:pc.pendingGuarantee,ap:st.payPend,forecastProfit:approved-pc.total,cashMargin:st.recd-st.paidOut};}
+function projectEntries(pid){
+  if(!renderAlerts)return S.tx;
+  if(!renderAlerts.entries){
+    var byPid=new Map();
+    S.tx.forEach(function(t){
+      var bucket=byPid.get(t.pid);
+      if(!bucket){bucket=[];byPid.set(t.pid,bucket);}
+      bucket.push(t);
+    });
+    renderAlerts.entries=byPid;
+  }
+  return renderAlerts.entries.get(pid)||[];
+}
 function stats(pid){
   var s={inB:0,outB:0,recd:0,recPend:0,payPend:0,paidOut:0,byCat:{},bySub:{}};
-  S.tx.forEach(function(t){
+  projectEntries(pid).forEach(function(t){
     if(t.pid!==pid)return;
     if(t.type==='in'){s.inB+=base(t);s.recd+=txPaidNet(t);s.recPend+=txOutstandingNet(t);}
     else{s.outB+=base(t);s.byCat[t.cat]=(s.byCat[t.cat]||0)+base(t);var sk=t.sub||'ไม่ระบุรายละเอียด';var bs=s.bySub[t.cat]||(s.bySub[t.cat]={});bs[sk]=(bs[sk]||0)+base(t);s.paidOut+=txPaidNet(t);s.payPend+=txOutstandingNet(t);}
@@ -6861,7 +6968,22 @@ function catRows(order,byCat,bySub,total,decimals){
 }
 function boqRows(pid){return (S.boq||[]).filter(function(x){return x.pid===pid;});}
 function boqAmount(x){return Math.max(0,+x.qty||0)*Math.max(0,+x.unitPrice||0);}
-function boqActual(id){var matches=S.boq.filter(function(b){return b.id===id;});if(matches.length!==1)return 0;return S.tx.filter(function(t){return t.type==='out'&&t.boqId===id&&t.pid===matches[0].pid;}).reduce(function(a,t){return a+base(t);},0);}
+function boqActual(id){
+  if(renderAlerts){
+    if(!renderAlerts.boqCosts){
+      var costs=new Map();
+      // Ambiguous IDs never allocate a cost, even across different projects.
+      S.boq.forEach(function(b){costs.set(b.id,costs.has(b.id)?null:{pid:b.pid,total:0});});
+      S.tx.forEach(function(t){
+        if(t.type!=='out')return;
+        var row=costs.get(t.boqId);
+        if(row&&t.pid===row.pid)row.total+=base(t);
+      });
+      renderAlerts.boqCosts=costs;
+    }
+    var item=renderAlerts.boqCosts.get(id);return item?item.total:0;
+  }
+  var matches=S.boq.filter(function(b){return b.id===id;});if(matches.length!==1)return 0;return S.tx.filter(function(t){return t.type==='out'&&t.boqId===id&&t.pid===matches[0].pid;}).reduce(function(a,t){return a+base(t);},0);}
 function boqBatches(pid){var m={};boqRows(pid).forEach(function(x){if(!x.importBatch)return;var k=x.importBatch,g=m[k]||(m[k]={id:k,file:x.importFile||'ไฟล์นำเข้า',at:+x.importedAt||0,rows:[],amount:0,linked:0});g.rows.push(x);g.amount+=boqAmount(x);g.linked+=boqActual(x.id);if((+x.importedAt||0)>g.at)g.at=+x.importedAt||0;});return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return b.at-a.at;});}
 function boqSummary(pid){var rows=boqRows(pid),budget=rows.reduce(function(a,x){return a+boqAmount(x);},0),linked=0;rows.forEach(function(x){linked+=boqActual(x.id);});var actual=stats(pid).outB;return {rows:rows,budget:budget,linkedActual:linked,actual:actual,unlinkedActual:Math.max(0,actual-linked),variance:budget-actual,pct:budget>0?actual/budget:0};}
 function budgetPct(p){return boqSummary(p.id).pct;}
@@ -6905,7 +7027,7 @@ function leaveAddTo(target){
   U.sheet={kind:'leaveAdd',target:target};render();return false;
 }
 function navState(){return {view:U.view||'home',forecastPrint:U.view==='print'?U.forecastPrint||null:null,pid:U.pid||null,docListKind:U.docListKind||'',docProjectPid:U.docProjectPid||'',docBillFilter:U.docBillFilter||'all',docQuery:U.docQuery||'',docKind:U.docKind||'',docId:U.docId||'',exportPid:U.exportPid||'',month:U.month||today().slice(0,7),boqProjectPid:U.boqProjectPid||'',boqQuery:U.boqQuery||'',boqCollapsed:U.boqCollapsed&&typeof U.boqCollapsed==='object'?Object.assign({},U.boqCollapsed):{},boqAnchorId:U.boqAnchorId||'',boqScroll:Math.max(0,+U.boqScroll||0),dueProjectPid:U.dueProjectPid||'',dueOpen:U.dueOpen&&typeof U.dueOpen==='object'?Object.assign({},U.dueOpen):{},homeOpen:U.homeOpen&&typeof U.homeOpen==='object'?Object.assign({},U.homeOpen):{},projectHubStatus:U.projectHubStatus||'',projectHubQuery:U.projectHubQuery||'',listFilterOpen:!!U.listFilterOpen,guaranteeProjectPid:U.guaranteeProjectPid||'',guaranteeFilter:U.guaranteeFilter||'all',guaranteeQuery:U.guaranteeQuery||'',profileFilter:U.profileFilter||'all',profileProjectPid:U.profileProjectPid||'',reportOpen:U.reportOpen&&typeof U.reportOpen==='object'?Object.assign({},U.reportOpen):{},filter:U.filter?Object.assign({},U.filter):null};}
-function navSessionAllowed(v){return ['home','profile','list','projects','project','boq','due','guarantees','report','print','docs','procurement','doclist','quoteprint'].indexOf(v)>=0;}
+function navSessionAllowed(v){return (v==='opsDesk'&&S.role==='owner')||['home','profile','list','projects','project','boq','due','guarantees','report','print','docs','procurement','doclist','quoteprint'].indexOf(v)>=0;}
 function saveNavSession(st){
   try{
     st=st||navState();if(!navSessionAllowed(st.view))return false;
@@ -7782,7 +7904,7 @@ function vHome(){
     '<p>ค้างรับนับเฉพาะรายการที่บันทึกไว้ ยังไม่รวมงานที่ไม่ได้ลงรายการรับเงิน</p>'+
     '<p>เงินประกันนับรวมในต้นทุนจนกว่าจะได้รับคืน ส่วนที่ลงรายจ่ายแล้วไม่บวกซ้ำ กำหนดรับคืนอิงทะเบียนหรือวันส่งมอบบวก 2 ปี</p></details></section>';
 
-  var execProjects=dashProjects.filter(function(p){return (p.status||'active')!=='closed';}),execDismissed=(S.ui&&S.ui.executiveDismissed)||{},execRisk=execProjects.map(function(p){var c=contractControl(p.id);return{p:p,c:c,q:contractActionQueue(p.id)};}).filter(function(x){return x.c.days!==null&&x.c.days<=30&&!execDismissed[x.p.id];}).sort(function(a,b){var w={critical:4,urgent:3,watch:2,normal:1};return w[b.c.risk]-w[a.c.risk];});if(execRisk.length)h+='<div class="executive-control"><div class="cc-head"><div><b>โครงการใกล้ครบกำหนด</b></div><span>'+execRisk.length+' โครงการ</span></div><div class="executive-list">'+execRisk.slice(0,6).map(function(x){return '<div class="executive-row-wrap '+x.c.risk+'"><button data-act="openProj" data-id="'+x.p.id+'" class="executive-row-main"><span><b>'+esc(x.p.name)+'</b><small>'+esc(({normal:'ปกติ',watch:'เฝ้าระวัง',urgent:'เร่งดำเนินการ',critical:'วิกฤต'})[x.c.risk])+(x.q.length?' · งานค้าง '+x.q.length:'')+'</small></span><em>'+(x.c.days>=0?x.c.days+' วัน':'เกิน '+Math.abs(x.c.days)+' วัน')+'</em></button><button class="executive-dismiss" data-act="execDismiss" data-id="'+x.p.id+'" aria-label="ปิดการแจ้งเตือนโครงการนี้">×</button></div>';}).join('')+'</div></div>';
+  var execProjects=dashProjects.filter(function(p){var g=govWorkAdvice(p);return g&&g.days!==null&&g.days<=30;}),execDismissed=(S.ui&&S.ui.executiveDismissed)||{},execRisk=execProjects.map(function(p){var c=contractControl(p.id);return{p:p,c:c,q:contractActionQueue(p.id,c)};}).filter(function(x){return x.c.days!==null&&x.c.days<=30&&!execDismissed[x.p.id];}).sort(function(a,b){var w={critical:4,urgent:3,watch:2,normal:1};return w[b.c.risk]-w[a.c.risk];});if(execRisk.length)h+='<div class="executive-control"><div class="cc-head"><div><b>โครงการใกล้ครบกำหนด</b></div><span>'+execRisk.length+' โครงการ</span></div><div class="executive-list">'+execRisk.slice(0,6).map(function(x){return '<div class="executive-row-wrap '+x.c.risk+'"><button data-act="openProj" data-id="'+x.p.id+'" class="executive-row-main"><span><b>'+esc(x.p.name)+'</b><small>'+esc(({normal:'ปกติ',watch:'เฝ้าระวัง',urgent:'เร่งดำเนินการ',critical:'วิกฤต'})[x.c.risk])+(x.q.length?' · งานค้าง '+x.q.length:'')+'</small></span><em>'+(x.c.days>=0?x.c.days+' วัน':'เกิน '+Math.abs(x.c.days)+' วัน')+'</em></button><button class="executive-dismiss" data-act="execDismiss" data-id="'+x.p.id+'" aria-label="ปิดการแจ้งเตือนโครงการนี้">×</button></div>';}).join('')+'</div></div>';
   var dashRows=dashProjects.map(function(p){
     var st=stats(p.id),pc=projectCostWithGuarantees(p.id,st),v=approvedContractValue(p.id,p);
     return {project:p,costs:pc,paid:st.paidOut,payable:st.payPend,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
@@ -9426,7 +9548,7 @@ var GOV_WORK_KNOWLEDGE={version:'2026-09-30-v1',principles:[
 'หากสัญญายังไม่สิ้นสุดและมีเวลาเพียงพอ เมื่อพบข้อขัดข้องให้ขอประชุมกับผู้ควบคุมงาน/คณะกรรมการ/ผู้มีอำนาจของหน่วยงานเพื่อบันทึกข้อเท็จจริง ทางเลือก และข้อสรุปเป็นลายลักษณ์อักษร'
 ]};
 function contractControl(pid){var p=proj(pid),st=stats(pid),pc=projectCostWithGuarantees(pid),bs=boqSummary(pid),ev=(S.siteEvents||[]).filter(function(e){return e.pid===pid;}),changes=(S.contractChanges||[]).filter(function(x){return x.pid===pid;}),ext=(S.timeExtensions||[]).filter(function(x){return x.pid===pid;}),ga=govWorkAdvice(p),alerts=govLetterAlerts(pid),pendingLetters=ev.filter(function(e){return e.type!=='ประชุมหน้างาน'&&e.letterStatus==='none';}).length,pendingReplies=ev.filter(function(e){return e.letterStatus==='sent'&&!e.replyDate;}).length,changeValue=changes.filter(function(x){return x.status==='approved';}).reduce(function(a,x){return a+(+x.amount||0);},0),pendingChange=changes.filter(function(x){return x.status!=='approved'&&x.status!=='rejected';}).reduce(function(a,x){return a+(+x.amount||0);},0),approvedDays=ext.filter(function(x){return x.status==='approved';}).reduce(function(a,x){return a+(+x.days||0);},0),risk='normal';if((ga&&ga.expired)||alerts.some(function(x){return x.level==='critical';}))risk='critical';else if((ga&&ga.active&&ga.days!==null&&ga.days>=0&&ga.days<=14)||alerts.length||pendingLetters)risk='urgent';else if((ga&&ga.active&&ga.days!==null&&ga.days>=0&&ga.days<=30)||pendingReplies)risk='watch';return{project:p,stats:st,cost:pc,boq:bs,events:ev,changes:changes,extensions:ext,days:ga&&ga.days,risk:risk,alerts:alerts,pendingLetters:pendingLetters,pendingReplies:pendingReplies,changeValue:changeValue,pendingChange:pendingChange,approvedDays:approvedDays,forecast:(+p.contract||0)+changeValue-pc.total};}
-function contractActionQueue(pid){var c=contractControl(pid),a=[];if(c.project&&c.project.status!=='delivered'&&c.project.status!=='closed'&&c.days===null)a.push({level:'watch',text:'ยังไม่ระบุวันสิ้นสุดสัญญา'});if(c.project&&(c.project.status||'active')!=='delivered'&&(c.project.status||'active')!=='closed'&&c.days!==null&&c.days<=30){var dl=c.days<0?'พ้นกำหนด':c.days<=1?'D-1':c.days<=3?'D-3':c.days<=7?'D-7':c.days<=14?'D-14':'D-30';a.push({level:c.days<=7?'critical':'urgent',text:c.days<0?'สัญญาพ้นกำหนด '+Math.abs(c.days)+' วัน':dl+' · สัญญาเหลือ '+c.days+' วัน'});}if(c.pendingLetters)a.push({level:'urgent',text:'เหตุการณ์ยังไม่มีสถานะหนังสือ '+c.pendingLetters+' เรื่อง'});if(c.pendingReplies)a.push({level:'watch',text:'หนังสือรอคำตอบ '+c.pendingReplies+' เรื่อง'});if(c.boq.unlinkedActual>0)a.push({level:'watch',text:'ค่าใช้จ่ายยังไม่ผูก BOQ '+fmt(c.boq.unlinkedActual)});if(c.changes.some(function(x){return x.status!=='approved'&&x.status!=='rejected';}))a.push({level:'urgent',text:'งานเปลี่ยนแปลงรอพิจารณา '+fmt(c.pendingChange)});var eotSubmitted=c.extensions.filter(function(x){return x.status==='submitted';}),eotDraft=c.extensions.filter(function(x){return x.status==='draft';});if(eotSubmitted.length)a.push({level:'urgent',text:'คำขอขยายเวลารอพิจารณา '+eotSubmitted.length+' เรื่อง'});if(eotDraft.length)a.push({level:'watch',text:'ร่างคำขอขยายเวลาที่ยังไม่ยื่น '+eotDraft.length+' เรื่อง'});return a;}
+function contractActionQueue(pid,control){var c=control||contractControl(pid),a=[];if(c.project&&c.project.status!=='delivered'&&c.project.status!=='closed'&&c.days===null)a.push({level:'watch',text:'ยังไม่ระบุวันสิ้นสุดสัญญา'});if(c.project&&(c.project.status||'active')!=='delivered'&&(c.project.status||'active')!=='closed'&&c.days!==null&&c.days<=30){var dl=c.days<0?'พ้นกำหนด':c.days<=1?'D-1':c.days<=3?'D-3':c.days<=7?'D-7':c.days<=14?'D-14':'D-30';a.push({level:c.days<=7?'critical':'urgent',text:c.days<0?'สัญญาพ้นกำหนด '+Math.abs(c.days)+' วัน':dl+' · สัญญาเหลือ '+c.days+' วัน'});}if(c.pendingLetters)a.push({level:'urgent',text:'เหตุการณ์ยังไม่มีสถานะหนังสือ '+c.pendingLetters+' เรื่อง'});if(c.pendingReplies)a.push({level:'watch',text:'หนังสือรอคำตอบ '+c.pendingReplies+' เรื่อง'});if(c.boq.unlinkedActual>0)a.push({level:'watch',text:'ค่าใช้จ่ายยังไม่ผูก BOQ '+fmt(c.boq.unlinkedActual)});if(c.changes.some(function(x){return x.status!=='approved'&&x.status!=='rejected';}))a.push({level:'urgent',text:'งานเปลี่ยนแปลงรอพิจารณา '+fmt(c.pendingChange)});var eotSubmitted=c.extensions.filter(function(x){return x.status==='submitted';}),eotDraft=c.extensions.filter(function(x){return x.status==='draft';});if(eotSubmitted.length)a.push({level:'urgent',text:'คำขอขยายเวลารอพิจารณา '+eotSubmitted.length+' เรื่อง'});if(eotDraft.length)a.push({level:'watch',text:'ร่างคำขอขยายเวลาที่ยังไม่ยื่น '+eotDraft.length+' เรื่อง'});return a;}
 function govLetterAlerts(pid){var now=today(),ev=(S.siteEvents||[]).filter(function(e){return e.pid===pid;}),out=[];ev.forEach(function(e){var age=e.date?dd(e.date,now):0,sentAge=e.sentDate?dd(e.sentDate,now):0;if(e.letterStatus==='none'&&e.type!=='ประชุมหน้างาน'&&age>=3)out.push({level:age>=7?'critical':'warn',event:e,label:'ยังไม่มีสถานะหนังสือ '+age+' วัน'});else if(e.letterStatus==='sent'&&!e.replyDate&&sentAge>=7)out.push({level:sentAge>=14?'critical':'warn',event:e,label:'ส่งหนังสือแล้ว '+sentAge+' วัน · ยังไม่บันทึกคำตอบ'});});return out.sort(function(x,y){return (y.level==='critical'?2:1)-(x.level==='critical'?2:1);});}
 function govWorkAdvice(p){if(!p)return null;var end=p.endDate||'',days=validIsoDate(end)?dd(today(),end):null,active=(p.status||'active')!=='delivered'&&(p.status||'active')!=='closed',expired=active&&days!==null&&days<0;return{active:active,days:active?days:null,urgent:active&&days!==null&&days>=0&&days<=30,expired:expired};}
 /* Contractor packages are one existing AP expense each; advances are payments, never duplicate expenses. */
@@ -11797,6 +11919,236 @@ async function rentAction(a,id,el){
     }
   }catch(e){bookNotice(e.message||'ตรวจรายการก่อนบันทึก');}
 }
+// Read-only, owner-only operating view. Each entry retains its source action.
+// Only outstanding ledger transactions feed the two cash totals. Rental,
+// deposit, contract and guarantee reminders never become additional income.
+var opsKinds={all:'ทุกงาน',in:'ค้างรับ',out:'ค้างจ่าย',rent:'งานเช่า',docs:'เอกสาร',site:'โครงการ'};
+var opsPeriods={now:'ถึงวันนี้',week:'ถึงอีก 7 วัน',month:'ถึงอีก 30 วัน',all:'ทุกช่วง',late:'เกินกำหนด',missing:'ไม่ลงวัน'};
+var opsPageSize=16,opsView=null,opsDayTimer=null;
+function opsModel(asOf){
+  if(S.role!=='owner')return null;
+  var day=asOf||today(),projects=new Map(),bills=new Map(),rows=[],undated=0,late=0;
+  S.projects.forEach(function(p){projects.set(p.id,p.name);});
+  function add(kind,action,id,deadline,label,title,context,cents,review,search){
+    var date=validIsoDate(deadline)?deadline:'',days=date?dd(day,date):null;
+    var bucket=days===null?(review?'review':'missing'):days<0?'late':days===0?'today':'soon';
+    var text=String(title||context||label),note=String(context||'');
+    if(bucket==='missing')undated++;
+    if(bucket==='late')late++;
+    rows.push({kind:kind,action:action,id:id,date:date,days:days,bucket:bucket,label:label,title:text,
+      context:note===text?'':note,cents:cents,key:bookKey([text,note,label,search||''].join(' '))});
+  }
+  (S.bills||[]).forEach(function(b){
+    if(b.id)bills.set(b.id,{bill:b,paid:0,left:0,pending:0});
+  });
+  S.tx.forEach(function(t){
+    if(t.type!=='in'&&t.type!=='out')return;
+    var cashIn=t.type==='in',link=cashIn&&(t.billId||((t.cat==='รับเงินค่างวดงาน'||String(t.note||'').includes('ใบวางบิล'))&&t.docId));
+    var related=link&&bills.get(link);
+    if(related&&(related.bill.pid||'')!==(t.pid||''))related=null;
+    var owing=Math.round(txOutstandingNet(t)*100);
+    if(related){
+      // Compare the actual receipts before any cap on the amount due.
+      related.paid+=Math.round((txPayments(t).length?txRecordedCash(t):txPaidNet(t))*100);
+      related.left+=owing;
+      if(owing>0)related.pending++;
+    }
+    if(!(owing>0))return;
+    var bill=related&&related.bill,ref=bill&&bill.no||t.supplierInvoice&&t.supplierInvoice.no||'';
+    var deadline=validIsoDate(t.due)?t.due:bill&&bill.dueDate;
+    var project=projects.get(t.pid)||(t.pid?'ไม่พบโครงการ':'ระดับบริษัท');
+    var who=t.partner||bill&&bill.customer||t.sub||t.cat;
+    var description=[project,ref,who===t.sub?'':t.sub].filter(Boolean).join(' · ');
+    add(t.type,'openTx',t.id,deadline,txPaidNet(t)>0?(cashIn?'รับบางส่วน':'จ่ายบางส่วน'):opsKinds[t.type],
+      who,description,owing,false,[t.cat,t.note].join(' '));
+  });
+  bills.forEach(function(link){
+    var b=link.bill,remain=Math.round(docCalc(b).total*100)-link.paid;
+    var issue=remain<0?'รับเกิน '+fmt(-remain/100,true):link.pending>1?'พบลูกหนี้ค้างหลายรายการ':remain!==link.left?'ยอดเอกสารกับบัญชีต่างกัน':'';
+    if(issue)add('docs','docView',b.id,'','ตรวจยอดใบวางบิล',b.customer||b.no,
+      [b.no,projects.get(b.pid),issue].filter(Boolean).join(' · '),null,true);
+  });
+  (S.documentDrafts||[]).forEach(function(d){
+    if(!['pending','draft'].includes(d.status))return;
+    var f=d.fields||{};
+    add('docs','bookDraftOpen',d.id,'',d.status==='pending'?'รออนุมัติ':'ร่างเอกสาร',f.dcust||f.ddesc0||docKindLabel(d.kind),
+      [docKindLabel(d.kind),projects.get(d.pid)].filter(Boolean).join(' · '),null,true);
+  });
+  bookUnposted().forEach(function(g){
+    add('docs','bookPurchase',g.id,'','ตรวจบิลผู้ขาย',g.customer||g.no,[g.no,projects.get(g.pid)].filter(Boolean).join(' · '),null,true);
+  });
+  var rentals=rentModel(S,day);
+  rentals.orders.forEach(function(m){
+    if(m.closed)return;
+    var o=m.order,tag=!m.remaining?'เคลียร์ยอด':o.sent?'รับคืน':'ส่งของ';
+    var info=[o.no,o.site];
+    if(m.balance)info.push('ค่าเช่าค้าง '+rentMoney(m.balance));
+    if(m.hold)info.push('ถือมัดจำ '+rentMoney(m.hold));
+    add('rent','rentDetail',o.id,m.remaining?(o.sent?o.due:o.start):'',tag,o.customer,info.filter(Boolean).join(' · '),null,!m.remaining,o.phone);
+  });
+  S.projects.forEach(function(p){
+    if((p.status||'active')!=='active')return;
+    add('site','openProj',p.id,p.endDate,'สัญญา',p.name,'ตรวจวันสิ้นสุดงาน',null,false,p.client);
+  });
+  var guarantees=dueGuaranteeScope('');
+  guarantees.forEach(function(g){
+    add('site','projectGuarantees',g.pid,g.dueDate,'เงินประกัน',projects.get(g.pid)||g.type,[g.type,g.method].filter(Boolean).join(' · '),null,false);
+  });
+  dueLegacyRetentionScope('',guarantees).forEach(function(p){
+    add('site','projectGuarantees',p.id,p.retDue,'เงินประกัน',p.name,'ติดตามกำหนดรับคืน',null,false);
+  });
+  var weight={late:0,today:1,review:2,soon:3,missing:4};
+  rows.sort(function(a,b){return weight[a.bucket]-weight[b.bucket]||(a.days||0)-(b.days||0)||(b.cents||0)-(a.cents||0);});
+  return {rows:rows,day:day,undated:undated,late:late,src:S,revision:S.dataRevision,company:companyId};
+}
+function opsOptions(){
+  if(!U.opsFilters)U.opsFilters={period:'now',kind:'all',query:'',page:0};
+  return U.opsFilters;
+}
+function opsSlice(model,f){
+  var needle=bookKey(f.query),matches=[],tally={all:0,in:0,out:0,docs:0,rent:0,site:0},sum={in:0,out:0},late=0;
+  var horizon={now:0,week:7,month:30}[f.period];
+  model.rows.forEach(function(r){
+    if(needle&&!r.key.includes(needle))return;
+    if(horizon!==undefined){
+      if(r.bucket==='missing'||r.days!==null&&r.days>horizon)return;
+    }else if(f.period!=='all'&&f.period!==r.bucket)return;
+    tally.all++;tally[r.kind]++;
+    if(r.bucket==='late')late++;
+    if(r.kind==='in'||r.kind==='out')sum[r.kind]+=r.cents;
+    if(f.kind==='all'||f.kind===r.kind)matches.push(r);
+  });
+  var pages=Math.max(1,Math.ceil(matches.length/opsPageSize)),page=Math.max(0,Math.min(f.page,pages-1));
+  return {sum:sum,tally:tally,late:late,total:matches.length,page:page,pages:pages,items:matches.slice(page*opsPageSize,(page+1)*opsPageSize)};
+}
+function opsDate(r){
+  if(r.bucket==='review')return 'รอดำเนินการ';
+  if(r.bucket==='missing')return 'ยังไม่ลงวัน';
+  if(r.bucket==='today')return 'วันนี้';
+  return r.days<0?'เกิน '+Math.abs(r.days)+' วัน':dstr(r.date);
+}
+function opsLine(r){
+  var tone=r.kind==='in'?'ops-in':r.kind==='out'?'ops-out':'';
+  return '<button type="button" class="ops-line '+tone+'" data-act="'+r.action+'" data-id="'+esc(r.id||'')+'"'+(r.action==='docView'?' data-kind="bill"':'')+'>'+
+    '<span class="ops-flags"><span>'+esc(r.label)+'</span><time class="ops-'+r.bucket+'">'+esc(opsDate(r))+'</time></span>'+
+    '<span class="ops-main"><b>'+esc(r.title)+'</b>'+(r.cents!==null?'<strong>'+fmt(r.cents/100,true)+'</strong>':'')+'</span>'+
+    '<span class="ops-context">'+esc([r.context,r.bucket==='late'?'ครบ '+dstr(r.date):''].filter(Boolean).join(' · '))+'</span><i aria-hidden="true">›</i></button>';
+}
+function opsResults(model,f){
+  var v=opsSlice(model,f);
+  function tile(k){
+    return '<button class="'+(v.sum[k]>=1000000000?'ops-wide':'')+'" data-act="opsKind" data-v="'+k+'" aria-pressed="'+(f.kind===k)+'"><span>'+opsKinds[k]+' · '+v.tally[k]+' <i aria-hidden="true">›</i></span><b>'+fmt(v.sum[k]/100,true)+'</b></button>';
+  }
+  function filter(k){
+    return '<button type="button" data-act="opsKind" data-v="'+k+'" aria-pressed="'+(k===f.kind)+'">'+opsKinds[k]+' <b>'+v.tally[k]+'</b></button>';
+  }
+  return '<section class="ops-cash" aria-label="ยอดตามบัญชี"><div class="ops-cash-head"><b>ยอดค้างตามบัญชี</b><span>'+opsPeriods[f.period]+(f.query?' · ตามคำค้น':'')+'</span></div>'+
+    '<div class="ops-money">'+tile('in')+tile('out')+'</div>'+
+    '<details><summary>วิธีนับยอด · ไม่บวกมัดจำหรือค่าเช่าซ้ำ</summary><p>รวมทุกโครงการและรายการระดับบริษัท ช่วง 7 และ 30 วันรวมยอดเกินกำหนดถึงวันสุดท้ายของช่วง งานรอตรวจและการเคลียร์มัดจำอยู่ในคิวทันที ส่วนงานที่ขาดกำหนดอยู่ใน “ไม่ลงวัน”</p>'+
+    '<p>จำนวนเกินกำหนดและไม่ลงวันเป็นของทั้งบริษัท ยอดค้างรับและค้างจ่ายเปลี่ยนตามช่วงและคำค้น แตะยอดหรือประเภทเพื่อกรองรายการด้านล่าง เอกสารที่มียอดไม่ตรงกับบัญชีจะแยกไว้ให้ตรวจ</p></details></section>'+
+    '<div class="ops-groups" role="group" aria-label="กรองประเภทงาน">'+['all','rent','docs','site'].map(filter).join('')+'</div>'+
+    '<section class="ops-queue"><header><div><b role="status" aria-live="polite">'+opsKinds[f.kind]+' · '+v.total+' รายการ</b>'+
+    '<small>เรียงตามกำหนดก่อน แล้วตามยอดสูงสุด</small></div>'+
+    (v.total?'<button type="button" data-act="opsPdf">'+ic('download')+'<span>PDF หน้านี้</span></button>':'')+'</header>'+
+    (v.total?v.items.map(opsLine).join(''):'<div class="ops-empty">ไม่พบงานในตัวกรองนี้<button type="button" data-act="opsReset">ดูงานทั้งหมด</button></div>')+
+    (v.pages>1?'<div class="ops-pages"><button data-act="opsPage" data-v="-1" '+(!v.page?'disabled':'')+'>ก่อนหน้า</button><span>หน้า '+(v.page+1)+' / '+v.pages+'</span><button data-act="opsPage" data-v="1" '+(v.page+1>=v.pages?'disabled':'')+'>ถัดไป</button></div>':'')+'</section>';
+}
+function opsDashboard(){
+  if(S.role!=='owner')return '';
+  opsSchedule();
+  var f=opsOptions(),m=opsView=opsModel(),blocked=U.storageReadBlocked||U.storageConflict||U.storageMirrorBad||primaryStale;
+  var hasRecords=S.tx.length||S.projects.length||S.boq.length||m.rows.length||(S.rentalItems||[]).length;
+  var stale=hasRecords&&(!S.lastBackup||S.lastBackupRevision!==S.dataRevision);
+  return '<div class="ops-desk"><section class="ops-head" aria-label="งานวันนี้ของบริษัท"><div class="ops-top">'+
+    '<button type="button" data-act="go" data-v="home" aria-label="กลับภาพรวม">'+ic('back')+'</button><div><h1>งานวันนี้</h1><small>'+esc(dfull(m.day))+'</small></div>'+
+    '<button type="button" data-act="backup" class="'+(blocked||stale?'ops-attention':'')+'">'+(blocked?'ตรวจที่เก็บข้อมูล':stale?'สำรองข้อมูล':'ไฟล์สำรอง')+'</button></div>'+
+    '<button class="ops-company" data-act="companyOpen">'+esc(companyName())+' <span>· ทั้งบริษัท ▾</span></button>'+
+    '<div class="ops-attend">'+['late','missing'].map(function(k){return '<button type="button" data-act="opsPeriod" data-v="'+k+'" aria-pressed="'+(f.period===k)+'">'+opsPeriods[k]+' <b>'+(k==='late'?m.late:m.undated)+'</b></button>';}).join('')+'</div></section>'+
+    '<section class="ops-filters" aria-label="เลือกช่วงติดตาม"><div class="ops-period">'+['now','week','month','all'].map(function(k){
+      return '<button data-act="opsPeriod" data-v="'+k+'" aria-pressed="'+(f.period===k)+'">'+({now:'ถึงวันนี้',week:'7 วัน',month:'30 วัน',all:'ทั้งหมด'})[k]+'</button>';
+    }).join('')+'</div>'+
+    '<input id="opsSearch" type="search" aria-label="ค้นหางานทั้งบริษัท" maxlength="100" value="'+esc(f.query)+'" placeholder="ค้นหาโครงการ คู่ค้า เลขเอกสาร หรือใบเช่า">'+
+    '</section>'+
+    '<div id="opsResults">'+opsResults(m,f)+'</div></div>';
+}
+function opsBound(){
+  return S.role==='owner'&&U.view==='opsDesk'&&!U.sheet&&!U.appMenu&&companySessionLive()&&opsView&&opsView.company===companyId&&opsView.src===S&&opsView.revision===S.dataRevision;
+}
+function opsCurrent(){return opsBound()&&opsView.day===today();}
+function opsSchedule(){
+  clearTimeout(opsDayTimer);
+  var next=new Date();next.setHours(24,0,1,0);
+  opsDayTimer=setTimeout(opsNewDay,Math.max(1000,next.getTime()-Date.now()));
+}
+function opsNewDay(){
+  if(!opsBound()||opsView.day===today())return;
+  opsView=opsModel();opsOptions().page=0;
+  var top=document.querySelector('.ops-head');
+  if(top){
+    top.querySelector('.ops-top small').textContent=dfull(opsView.day);
+    top.querySelector('[data-v="late"] b').textContent=opsView.late;
+    top.querySelector('[data-v="missing"] b').textContent=opsView.undated;
+  }
+  opsSchedule();opsRefresh();
+}
+function opsRefresh(){
+  if(!opsCurrent())return;
+  var box=document.getElementById('opsResults');if(box)box.innerHTML=opsResults(opsView,opsOptions());
+}
+window.addEventListener('pageshow',opsNewDay);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')opsNewDay();});
+document.addEventListener('input',function(e){
+  if(!e.target||e.target.id!=='opsSearch')return;
+  opsNewDay();if(!opsCurrent())return;
+  var f=opsOptions();f.query=e.target.value.slice(0,100);f.page=0;opsRefresh();
+});
+async function opsPdf(el){
+  var model=opsView,f=opsOptions(),v=opsSlice(model,f);
+  function current(){return el.isConnected&&opsCurrent()&&opsView===model;}
+  if(!current()||!v.total)return;
+  if(el.opsFile){await saveFile('AREA-tasks'+companyScope+'-'+model.day+'-'+(v.page+1)+'.pdf',el.opsFile);return;}
+  var blocks=[[companyName(),dstr(model.day),'title'],[opsKinds[f.kind]+' · '+opsPeriods[f.period],'หน้า '+(v.page+1)+' จาก '+v.pages,'section']];
+  if(f.query)blocks.push(['ค้นหา '+f.query,'','note']);
+  blocks.push(['รายการที่แสดง '+v.items.length+' จาก '+v.total+' รายการ · ใช้ติดตามภายใน','','note']);
+  v.items.forEach(function(r){
+    blocks.push([[r.label,r.title].join(' · '),r.cents===null?opsDate(r):fmt(r.cents/100,true),'net']);
+    blocks.push([r.context||'—',r.date?dstr(r.date):opsDate(r),'note']);
+  });
+  blocks.header='รายการติดตามงาน';
+  el.disabled=true;el.textContent='กำลังเตรียม…';
+  try{el.opsFile=await incomeReportPdf(null,current,function(){},blocks);if(current())el.textContent='บันทึก PDF';}
+  catch(_){if(current()){el.textContent='ลองอีกครั้ง';toast('เตรียมไฟล์ไม่สำเร็จ');}}
+  finally{el.disabled=false;}
+}
+async function opsAction(action,value,el){
+  if(S.role!=='owner'||U.sheet||U.saveLock||U.primaryWriteBusy)return;
+  if(action==='opsOpen'){
+    if(draftDirty()){toast('บันทึกรายการที่กรอกไว้ก่อน');return;}
+    U.appMenu=false;U.opsFilters=null;go('opsDesk');return;
+  }
+  if(U.view!=='opsDesk'||U.appMenu)return;
+  opsNewDay();
+  if(!opsCurrent()){render();return;}
+  if(action==='opsPdf'&&!el.isConnected){toast('เริ่มวันใหม่แล้ว กรุณาตรวจรายการก่อนสร้าง PDF');return;}
+  var f=opsOptions();
+  if(action==='opsPdf'){await opsPdf(el);return;}
+  if(action==='opsPage'){
+    f.page=Math.max(0,Math.min(opsSlice(opsView,f).pages-1,f.page+(value==='1'?1:-1)));
+    opsRefresh();var row=document.querySelector('.ops-line');if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'center'});}return;
+  }
+  if(action==='opsKind'&&Object.hasOwn(opsKinds,value)){
+    f.page=0;f.kind=f.kind===value?'all':value;
+    var parent=el.closest('.ops-money')?'.ops-money':'.ops-groups';opsRefresh();
+    var toggle=document.querySelector(parent+' [data-v="'+value+'"]');if(toggle)toggle.focus({preventScroll:true});return;
+  }
+  if(action==='opsReset'){f.kind='all';f.query='';value='all';}
+  if((action==='opsPeriod'||action==='opsReset')&&Object.hasOwn(opsPeriods,value)){
+    f.period=value;f.page=0;
+    if(value==='missing'||value==='late'){f.kind='all';f.query='';}
+    render();
+    var focus=document.querySelector('.ops-desk [data-act="opsPeriod"][data-v="'+value+'"]');if(focus)focus.focus({preventScroll:true});
+  }
+}
 function documentHubTiles(){
   var h='<div class="docs-quick-create ledger-doc-tiles">';
   Object.keys(ledgerDocTypes).forEach(function(k){
@@ -13132,6 +13484,7 @@ function appMenuHtml(){
     ['schedule','ตารางงาน / วางแผน','กำหนดงานในโครงการ','menuGo','projects','','','progress']
   ];
   if(S.role==='owner')groups[0].items.splice(1,0,
+    ['opsDesk','clock','งานวันนี้','เงินค้าง · งานเช่า · เอกสารรอตรวจ',0,'opsOpen'],
     ['company','profile','สลับบริษัท','เพิ่มบริษัทและแยกบัญชี',0,'companyOpen'],
     ['rentals','box','ธุรกิจให้เช่า','คลังเช่า · ส่งของ · รับคืน · มัดจำ',0,'rentOpen']);
   var extraHtml='<details class="area-shortcuts"><summary>หมวดงานเพิ่มเติม · ทางลัด<small>เชื่อมไปยังหน้าที่ระบบรองรับอยู่แล้ว</small></summary><div class="area-shortcuts-grid">'+extras.map(function(x){
@@ -13166,10 +13519,13 @@ function render(){
   var foreman=S.role==='foreman';
   /* เมนูหลักคงที่เพื่อให้การนำทางสม่ำเสมอทุกบทบาท */
   var validViews={home:1,profile:1,list:1,add:1,projects:1,project:1,boq:1,due:1,guarantees:1,report:1,print:1,docs:1,procurement:1,doclist:1,quoteprint:1};
+  if(S.role==='owner')validViews.opsDesk=1;
   if(!validViews[U.view])U.view='home';
+  if(U.view!=='opsDesk'){if(opsDayTimer){clearTimeout(opsDayTimer);opsDayTimer=null;}opsView=null;if(S.role!=='owner')U.opsFilters=null;}
   if(U.view==='project'&&!proj(U.pid)){U.view='projects';U.pid=null;}
   var v=U.view,title='',body='',back=false;
   if(v==='home'){title='บัญชีหน้างาน';body=(S.role==='owner'?companyToolbar():'')+vHome();}
+  else if(v==='opsDesk'){title='งานวันนี้';body=opsDashboard();back=true;}
   else if(v==='profile'){title='โปรไฟล์บริษัท';body=vProfile();back=false;}
   else if(v==='list'){
     body=vList();back=true;
@@ -13198,7 +13554,7 @@ function render(){
     else{var on=(v===t[0])||(t[0]==='projects'&&v==='project')||(t[0]==='home'&&v==='report'),ub=(t[0]==='home'?urgentCount():0),act=t[0]==='boq'?'bottomBoq':(t[0]==='list'?'openList':'go');nav+='<button class="'+(on?'on':'')+'" data-act="'+act+'" data-v="'+t[0]+'"'+(on?' aria-current="page"':'')+'>'+(t[0]==='profile'?ic(t[1]):areaMenuIcon(t[0],t[1]))+'<span>'+t[2]+'</span>'+(ub?'<i class="nav-alert-badge">'+(ub>9?'9+':ub)+'</i>':'')+'</button>';}
   });
   nav+='</div></nav>';
-  if(companyId&&v!=='home'&&v!=='print'&&v!=='quoteprint')body='<div class="company-context">'+esc(companyName())+' · '+esc(companyId.slice(-6))+'</div>'+body;
+  if(companyId&&v!=='opsDesk'&&v!=='home'&&v!=='print'&&v!=='quoteprint')body='<div class="company-context">'+esc(companyName())+' · '+esc(companyId.slice(-6))+'</div>'+body;
   var nonav=(v==='print'||v==='quoteprint'||!!U.sheet);if(nonav)nav='';
   var wall=(!S.ui||S.ui.wallpaper!==false)&&v!=='print'&&v!=='quoteprint';
   document.body.classList.toggle('wallpaper-on',wall);
@@ -13236,6 +13592,7 @@ function directAction(el){return storageRun((function*(){
   if(!companySessionLive()){companyReload();return true;}
   if(!accountingActionAllowed(a))return true;
   if(companyId&&(/^(cloud|googleWorkspace|profilePublish)/i.test(a)||a==='resetDo')){toast('ใช้ได้เฉพาะบริษัทหลัก');return true;}
+  if(a==='opsOpen'||a==='opsPeriod'||a==='opsKind'||a==='opsReset'||a==='opsPage'||a==='opsPdf'){yield opsAction(a,v,el);return true;}
   if(a==='companyOpen'||a==='companySelect'||a==='companyCreate'||a==='companyAttach'){
     if(S.role==='owner')yield companyAction(a,id);return true;
   }

@@ -98,6 +98,7 @@ const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSyn
  await require('./income-report-pdf.cjs')(page,width);
  await require('./document-workflow.cjs')(page,width);
  await require('./purchase-review.cjs')(page,width);
+ await require('./company-operations.cjs')(page,width,out);
  await require('./rental-workflow.cjs')(page,width);
  await context.close();console.log('PASS v1080 all 15 views, repeat field edits, scan/mic placement and backup at',width);
  }
