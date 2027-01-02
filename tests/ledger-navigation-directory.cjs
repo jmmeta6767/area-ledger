@@ -41,7 +41,7 @@ module.exports=async function ledgerNavigationDirectory(page,width,out){
   await page.evaluate(()=>{navHome();U.homePid='__all';render();});
   await page.locator('.app-social-topbar [data-act=appMenu]').click();
   const drawer=page.locator('.ledger-menu-directory'),groups=drawer.locator('.ledger-menu-group'),search=drawer.locator('#ledgerMenuSearch');
-  assert(await drawer.isVisible());await page.waitForFunction(()=>{const d=document.querySelector('.app-drawer');return d&&d.getAnimations().every(a=>a.playState==='finished');});assert.equal(await groups.count(),4);assert.equal(await drawer.locator('.ledger-menu-group[open]').count(),0);
+  assert(await drawer.isVisible());assert(await page.getByRole('dialog',{name:'เมนูหลัก',exact:true}).isVisible());assert.equal(await drawer.getAttribute('aria-labelledby'),null);await page.waitForFunction(()=>{const d=document.querySelector('.app-drawer');return d&&d.getAnimations().every(a=>a.playState==='finished');});assert.equal(await groups.count(),4);assert.equal(await drawer.locator('.ledger-menu-group[open]').count(),0);
   assert.equal(await drawer.locator('[data-act=rentOpen]').count(),1);assert.equal(await drawer.locator('[data-act=opsOpen]').count(),1);
   const fit=async()=>{
     const bad=await drawer.evaluate(el=>Array.from(el.querySelectorAll('summary,button,input')).filter(n=>{

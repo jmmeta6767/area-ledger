@@ -7632,7 +7632,9 @@ function workspaceApplyAccessibility(previous,title,view){
   document.title=(title||'ภาพรวม')+' · AREA Ledger';
   Array.from(document.querySelectorAll('.app-social-topbar,main,.nav,.workspace-skip')).forEach(function(el){el.inert=!!panel;});
   if(panel){
-    var heading=panel.querySelector('h1,h2,h3');if(heading){heading.id='workspace-dialog-title';heading.tabIndex=-1;panel.setAttribute('aria-labelledby',heading.id);}else panel.setAttribute('aria-label',U.appMenu?'เมนูหลัก':title||'รายละเอียด');
+    // The drawer has section headings, not a dialog title. Retain its stable
+    // accessible name and focus the dialog rather than mislabelling it.
+    var heading=U.appMenu?null:panel.querySelector('h1,h2,h3');if(heading){heading.id='workspace-dialog-title';heading.tabIndex=-1;panel.setAttribute('aria-labelledby',heading.id);}else {panel.removeAttribute('aria-labelledby');panel.setAttribute('aria-label',U.appMenu?'เมนูหลัก':title||'รายละเอียด');}
     if(changed){if(!was)workspaceA11y.returnFocus=previous;panel.tabIndex=-1;(heading||panel).focus({preventScroll:true});}
     else if(previous&&previous.id)workspaceRestoreFocus(previous);
   }else if(was){var restored=workspaceRestoreFocus(workspaceA11y.returnFocus);if(was==='drawer'&&(!restored||!document.activeElement.matches('.app-menu-btn'))){var menuButton=document.querySelector('.app-menu-btn');if(menuButton)menuButton.focus({preventScroll:true});}else if(!restored){var main=document.getElementById('workspace-main');if(main)main.focus({preventScroll:true});}workspaceA11y.returnFocus=null;}
