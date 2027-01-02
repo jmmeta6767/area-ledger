@@ -43,6 +43,23 @@ module.exports=async function ledgerNavigationDirectory(page,width,out){
   const drawer=page.locator('.ledger-menu-directory'),groups=drawer.locator('.ledger-menu-group'),search=drawer.locator('#ledgerMenuSearch');
   assert(await drawer.isVisible());assert(await page.getByRole('dialog',{name:'เมนูหลัก',exact:true}).isVisible());assert.equal(await drawer.getAttribute('aria-labelledby'),null);await page.waitForFunction(()=>{const d=document.querySelector('.app-drawer');return d&&d.getAnimations().every(a=>a.playState==='finished');});assert.equal(await groups.count(),4);assert.equal(await drawer.locator('.ledger-menu-group[open]').count(),0);
   assert.equal(await drawer.locator('[data-act=rentOpen]').count(),1);assert.equal(await drawer.locator('[data-act=opsOpen]').count(),1);
+  // Tab must remain inside the dialog when collapsed children report layout
+  // boxes; also check reverse wrap and keyboard traversal after expansion.
+  const close=drawer.locator('.app-drawer-head button');
+  const companySummary=drawer.locator('[data-menu-group=company] summary');
+  await close.focus();await page.keyboard.press('Shift+Tab');
+  assert(await companySummary.evaluate(el=>el===document.activeElement),'reverse wrap skips collapsed menu controls');
+  await page.keyboard.press('Tab');assert(await close.evaluate(el=>el===document.activeElement),'forward wrap stays in menu');
+  for(let i=0;i<25;i++){
+    await page.keyboard.press('Tab');
+    assert(await drawer.evaluate(el=>el.contains(document.activeElement)),'focus must remain in dialog');
+  }
+  await companySummary.focus();await page.keyboard.press('Enter');
+  assert(await companySummary.evaluate(el=>el.parentElement.open),'keyboard expands category');
+  await page.keyboard.press('Tab');
+  assert(await drawer.locator('[data-act=companyOpen]').evaluate(el=>el===document.activeElement),'expanded category enters first action');
+  await companySummary.focus();await page.keyboard.press('Enter');
+  assert(!(await companySummary.evaluate(el=>el.parentElement.open)));
   const fit=async()=>{
     const bad=await drawer.evaluate(el=>Array.from(el.querySelectorAll('summary,button,input')).filter(n=>{
       const r=n.getBoundingClientRect();return r.width>0&&(r.left<-1||r.right>innerWidth+1||r.height<44||n.scrollWidth>n.clientWidth+2);

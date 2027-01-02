@@ -7644,7 +7644,17 @@ function workspaceApplyAccessibility(previous,title,view){
 }
 document.addEventListener('keydown',function(e){
   if(e.key!=='Tab')return;var panel=document.querySelector('.master-sheet[role="dialog"],.app-drawer[role="dialog"]');if(!panel)return;
-  var all=Array.from(panel.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex="0"]')).filter(function(el){return el.getClientRects().length&&!el.closest('[hidden]');}),at=all.indexOf(document.activeElement);
+  var all=Array.from(panel.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex="0"]')).filter(function(el){
+    if(el.tabIndex<0||!el.getClientRects().length||el.closest('[hidden],[inert]')||getComputedStyle(el).visibility!=='visible')return false;
+    // A collapsed details may report child layout boxes even though those
+    // controls cannot receive sequential focus. Only its summary stays in
+    // the Tab order, including when sections are nested.
+    for(var group=el.closest('details:not([open])');group;group=group.parentElement.closest('details:not([open])')){
+      var summary=Array.from(group.children).find(function(child){return child.tagName==='SUMMARY';});
+      if(!summary||!summary.contains(el))return false;
+    }
+    return true;
+  }),at=all.indexOf(document.activeElement);
   if(!all.length){e.preventDefault();panel.focus();return;}
   if(at<0||(!e.shiftKey&&at===all.length-1)||(e.shiftKey&&at===0)){e.preventDefault();all[e.shiftKey?all.length-1:0].focus();}
 });
