@@ -6430,6 +6430,8 @@ function workTotalsAction(action,key,el){
       target.innerHTML=workTotalsBody(model);
       var pair=document.querySelector('.ledger-cash [data-account-received]');
       if(pair)pair.hidden=sameAccountTotals(model,+pair.dataset.accountReceived,+pair.dataset.accountPaid);
+      var contract=document.querySelector('.ledger-snapshot [data-account-contract]');
+      if(contract)contract.hidden=!!(model&&model.scope==='all'&&model.count&&model.totals.contract===+contract.dataset.accountContract);
     }
     return;
   }
@@ -6898,9 +6900,10 @@ function ownerDeskAction(action,value){
   }else return;
   sh.page=0;render();
 }
-function homeFinancialCards(r){
+function homeFinancialCards(r,portfolio){
+  var copy=portfolio&&typeof portfolio==='object',contractCents=Math.round(r.contract*100),duplicate=copy&&portfolio.scope==='all'&&portfolio.count>0&&portfolio.totals.contract===contractCents;
   return '<section class="project-finance-kpis ledger-snapshot" aria-label="สรุปการเงินโครงการ">'+
-    '<div><small>มูลค่างาน</small><b>'+fmt(r.contract,true)+'</b><span>รวมงานเพิ่มลดที่อนุมัติ</span></div>'+
+    '<div'+(copy?' data-account-contract="'+contractCents+'"':'')+(duplicate?' hidden':'')+'><small>มูลค่างาน</small><b>'+fmt(r.contract,true)+'</b><span>รวมงานเพิ่มลดที่อนุมัติ</span></div>'+
     '<div><small>ต้นทุนรวม</small>'+costShareFigure(r)+'<span>รวมค้างจ่ายและประกันรอคืน</span></div>'+
     '<div class="job-forecast"><small>กำไรคาดการณ์</small>'+resultFigure(r.forecastProfit,r.forecastMarginPercent)+'<span>มูลค่างาน − ต้นทุนรวม</span></div>'+
     '<div class="realized-profit"><small>กำไรสุทธิ</small>'+resultFigure(r.netProfit,r.netMarginPercent)+'<span>รับเงินจริง − ต้นทุนรวม</span></div></section>';
@@ -7668,7 +7671,7 @@ function appTopBar(title){
     '<button class="app-menu-btn app-topbar-menu" data-act="appMenu" aria-label="เปิดเมนูหลัก" title="เมนูหลัก"><span></span><span></span><span></span></button>'+
     ledgerBarBrand(title,false)+
     '<div class="app-topbar-actions">'+
-      '<button class="app-topbar-action" data-act="newTx" aria-label="เพิ่มรายการ" title="เพิ่มรายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'+
+      (title==='บัญชีหน้างาน'?'':'<button class="app-topbar-action" data-act="newTx" aria-label="เพิ่มรายการ" title="เพิ่มรายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>')+
       '<button class="app-topbar-action" data-act="openList" aria-label="ค้นหารายการ" title="ค้นหารายการ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>'+
       '<button class="app-topbar-action" data-act="go" data-v="due" aria-label="ติดตามรายการค้าง" title="ติดตามรายการค้าง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>'+(due?'<i class="app-topbar-badge">'+(due>9?'9+':due)+'</i>':'')+'</button>'+
     '</div></header>';
@@ -7751,8 +7754,7 @@ function dashTabs(){
 function homeScope(active,entryCount){
   var pins=dashPids(),other=S.projects.filter(function(p){return !pins.includes(p.id);});
   var h='<section class="home-scope" aria-label="โครงการที่เลือก"><details class="scope-switch"><summary>'+
-    '<span class="scope-current"><small>'+(active?'แสดง '+entryCount+' จาก '+S.tx.length+' รายการ':'ภาพรวม · '+S.projects.length+' โครงการ · '+entryCount+' รายการ')+'</small>'+
-    '<b>'+esc(active?active.name:'รายการทั้งบัญชี')+'</b></span><span class="scope-change">'+(active?'เปลี่ยน':'เลือกโครงการ')+'</span></summary>'+
+    '<span class="scope-current"><b>'+esc(active?active.name:'ทั้งบัญชี')+'</b><small>'+(active?'แสดง '+entryCount+' จาก '+S.tx.length+' รายการ':S.projects.length+' โครงการ · '+entryCount+' รายการ')+'</small></span><span class="scope-change">'+(active?'เปลี่ยน':'เลือกโครงการ')+'</span></summary>'+
     '<div class="scope-picker">'+dashTabs();
   if(other.length){
     h+='<label for="scopeOther">โครงการที่ไม่ได้ปักหมุด</label><select id="scopeOther" data-f="homePid" aria-label="เลือกโครงการ">'+
@@ -7908,17 +7910,17 @@ function vHome(){
     dashGuaranteeSummary.near?'ครบใน 90 วัน '+dashGuaranteeSummary.near+' รายการ':
     dashGuaranteeSummary.nodue?'ยังไม่มีกำหนด '+dashGuaranteeSummary.nodue+' รายการ':dashGuaranteeSummary.count+' รายการ';
   function balanceRow(attrs,label,amount,hint,kind,expense){
-    return '<button type="button" '+attrs+'><span class="balance-line '+kind+(expense?' expense-status-copy':'')+'">'+
-      '<small>'+label+'</small><b>'+amount+'</b><em>'+hint+'</em></span><span aria-hidden="true">›</span></button>';
+    var repeated=kind==='settled';
+    return '<button type="button" '+attrs+(repeated?' class="balance-history" aria-label="ดูรายการจ่ายแล้ว '+esc(amount)+' · '+esc(hint)+'"':'')+'><span class="balance-line '+kind+(expense?' expense-status-copy':'')+'">'+
+      '<small>'+label+'</small><b'+(repeated?' hidden':'')+'>'+amount+'</b><em>'+hint+'</em></span><span aria-hidden="true">›</span></button>';
   }
   h+='<section class="home-balances expense-status-overview" aria-label="จ่ายแล้ว / ค้างจ่าย ค้างรับ และเงินประกัน">'+
-    '<header><b>ติดตามยอด</b><span>รายจ่ายรวม '+fmt(spent+outstandingOut,true)+'</span></header>'+
+    '<header><b>ยอดคงค้าง</b>'+(outstandingOut>0?'<span>รายจ่ายรวม '+fmt(spent+outstandingOut,true)+'</span>':'')+'</header>'+
     '<div class="expense-status-grid">'+
-    balanceRow('data-act="homePaid" data-v="out"','จ่ายแล้ว',fmt(spent,true),paidOut.length+' รายการ · รวมจ่ายบางส่วน','settled',true)+
     balanceRow('data-act="homePending" data-v="out"','ค้างจ่าย',fmt(outstandingOut,true),outW.length+' รายการ','payable',true)+
     balanceRow('class="ledger-ar" data-act="homePending" data-v="in"','ค้างรับ',fmt(outstandingIn,true),inW.length+' รายการ','receivable')+
     balanceRow('class="home-guarantee-receivable" '+guaranteeNav,'เงินประกันค้างรับ',fmt(dashGuarantee,true),guaranteeAlert,'security')+
-    '</div>'+projectCashBreakdown(cashRows)+'<details class="balance-guide"><summary>ยอดแต่ละช่องคิดอย่างไร</summary>'+
+    '</div>'+balanceRow('data-act="homePaid" data-v="out"','ดูรายการจ่ายแล้ว',fmt(spent,true),paidOut.length+' รายการ · รวมจ่ายบางส่วน','settled',true)+projectCashBreakdown(cashRows)+'<details class="balance-guide"><summary>ยอดแต่ละช่องคิดอย่างไร</summary>'+
     '<p>รายจ่ายรวมเท่ากับยอดจ่ายแล้วบวกค้างจ่าย บิลที่จ่ายบางส่วนจะแยกเงินที่จ่ายจริงกับยอดที่เหลือ</p>'+
     '<p>ค้างรับนับเฉพาะรายการที่บันทึกไว้ ยังไม่รวมงานที่ไม่ได้ลงรายการรับเงิน</p>'+
     '<p>เงินประกันนับรวมในต้นทุนจนกว่าจะได้รับคืน ส่วนที่ลงรายจ่ายแล้วไม่บวกซ้ำ กำหนดรับคืนอิงทะเบียนหรือวันส่งมอบบวก 2 ปี</p></details></section>';
@@ -7929,7 +7931,7 @@ function vHome(){
     return {project:p,costs:pc,paid:st.paidOut,payable:st.payPend,current:projectProfitFigures(v,pc.total,st.recd),estimate:projectForecast(p,pc,v)};
   });
   var summary=totalProfitFigures(dashRows.map(function(row){return row.current;})),jobValue=summary.contract,actualCost=summary.cost;
-  h+='<h2 class="home-section-title">ผลการเงินโครงการ</h2>'+homeFinancialCards(summary)+
+  h+='<h2 class="home-section-title">ผลการเงินโครงการ</h2>'+homeFinancialCards(summary,allMode?workTotals:null)+
     workStatusPanel(dashRows,workReceipts,allMode)+insightButton(dashRows);
   var profitRows=allMode?dashRows.filter(function(row){
     return !U.marginScope||U.marginScope==='all'||U.marginScope===(row.project.status||'active');
@@ -7964,7 +7966,8 @@ function vHome(){
 
 
   var hf=U.homeFilter||'all',cnt={all:all.length,in:inCount,out:outCount,pend:inW.length+outW.length};
-  h+='<div class="mtabs" role="group" aria-label="กรองรายการล่าสุด">'+[['all','ทั้งหมด'],['in','รับเงิน'],['out','จ่ายเงิน'],['pend','ค้าง']].map(function(x){return '<button class="'+(hf===x[0]?'on':'')+'" aria-pressed="'+(hf===x[0]?'true':'false')+'" data-act="homeFilter" data-v="'+x[0]+'">'+x[1]+' ('+cnt[x[0]]+')</button>';}).join('')+'</div>';
+  h+='<div class="home-recent-head"><span><b>รายการล่าสุด</b></span>'+(all.length?'<button data-act="openList" data-v="recent">ดูทั้งหมด</button>':'')+'</div>'+
+    '<div class="mtabs" role="group" aria-label="กรองรายการล่าสุด">'+[['all','ทั้งหมด'],['in','รับเงิน'],['out','จ่ายเงิน'],['pend','ค้าง']].map(function(x){return '<button class="'+(hf===x[0]?'on':'')+'" aria-pressed="'+(hf===x[0]?'true':'false')+'" data-act="homeFilter" data-v="'+x[0]+'">'+x[1]+' ('+cnt[x[0]]+')</button>';}).join('')+'</div>';
 
   var list=all.filter(function(t){return hf==='all'||(hf==='pend'?txOutstandingNet(t)>0:t.type===hf);}).sort(function(a,b){var ad=a.date||'',bd=b.date||'';if(!ad&&!bd)return 0;if(!ad)return 1;if(!bd)return -1;return ad<bd?1:-1;});
   if(!list.length)return h+'<div class="empty" role="status">'+(all.length?'ไม่พบรายการตามตัวกรองนี้<br><button class="btn" data-act="homeFilter" data-v="all">แสดงรายการทั้งหมด</button>':'ยังไม่มีรายการ<br><button class="btn" data-act="newTx">เพิ่มรายการแรก</button>')+'</div>';
@@ -7975,9 +7978,7 @@ function vHome(){
     items.forEach(function(t){var amount=afterTax?net(t):feedValue(t);if(t.type==='in')inc+=amount;else out+=amount;});
     return '<span>'+(pendingFeed?'ค้างรับ':'รับ')+' '+fmt(inc,true)+'</span><span>'+(pendingFeed?'ค้างจ่าย':'จ่าย')+' '+fmt(out,true)+'</span>';
   }
-  h+='<div class="home-recent-head"><span><b>รายการล่าสุด</b><small>แสดง '+visible.length+' จาก '+fullCount+' รายการ</small></span>'+
-    '<button data-act="openList" data-v="recent">ดูทั้งหมด</button></div>'+
-    '<div class="feed-result-summary" role="status" aria-live="polite"><small>'+(pendingFeed?'ยอดคงค้าง':'ยอดตามเอกสาร')+' · '+fullCount+' รายการ</small>'+feedTotals(list)+
+  h+='<div class="feed-result-summary" role="status" aria-live="polite"><small>แสดง '+visible.length+' จาก '+fullCount+' รายการ · '+(pendingFeed?'ยอดคงค้าง':'ยอดตามเอกสาร')+'</small>'+feedTotals(list)+
     (!pendingFeed&&list.some(function(t){return whtOf(t)>0;})?'<small>หลังหัก ณ ที่จ่าย</small>'+feedTotals(list,true):'')+'</div>';
   var g={};visible.forEach(function(t){var k=t.date?t.date.slice(0,7):'none';(g[k]||(g[k]=[])).push(t);});
   Object.keys(g).sort(function(a,b){if(a==='none')return 1;if(b==='none')return -1;return a<b?1:-1;}).forEach(function(k){
@@ -13583,29 +13584,25 @@ function vProfile(){
 }
 // Search only rendered actions so role-specific menus stay scoped.
 function filterLedgerMenu(input){
-  var drawer=input.closest('.app-drawer'), terms=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean), count=0;
-  var synonyms={payrollOpen:'ค่าแรง เงินเดือน payroll ลงเวลา เบิกเงิน คนงาน',settings:'สำรองข้อมูล กู้คืน backup google drive ซิงก์',boq:'ถอดแบบ ประมาณราคา ocr',due:'ลูกหนี้ เจ้าหนี้ ค้างชำระ',list:'รายการ รับจ่าย บัญชี',newTx:'บันทึกรายรับ บันทึกรายจ่าย',projects:'หน้างาน งบประมาณ'};
-  var shortcuts=drawer.querySelector('.area-shortcuts');
-  if(terms.length&&!shortcuts.hasAttribute('data-before-search'))shortcuts.dataset.beforeSearch=String(shortcuts.open);
-  drawer.querySelectorAll('.app-drawer-menu>button,.area-shortcuts-grid button,.app-drawer-docs button,.app-drawer-quick button').forEach(function(button){
-    var key=button.dataset.v||button.dataset.act;
-    var text=(button.textContent+' '+(synonyms[key]||'')).toLowerCase();
+  var drawer=input.closest('.app-drawer'),terms=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean),count=0;
+  var groups=drawer.querySelectorAll('.ledger-menu-group');
+  groups.forEach(function(group){
+    if(terms.length&&!group.hasAttribute('data-before-search'))group.dataset.beforeSearch=String(group.open);
+  });
+  drawer.querySelectorAll('.app-drawer-menu>button').forEach(function(button){
+    var text=(button.textContent+' '+(button.dataset.search||'')).toLowerCase();
     button.hidden=!terms.every(function(term){return text.includes(term);});
     if(!button.hidden)count++;
   });
-  drawer.querySelectorAll('.app-drawer-group-label').forEach(function(label){
-    var next=label.nextElementSibling;
-    while(next&&next.matches('button[hidden]'))next=next.nextElementSibling;
-    label.hidden=!next||!next.matches('button');
+  groups.forEach(function(group){
+    group.hidden=!group.querySelector('.app-drawer-menu>button:not([hidden])');
+    if(terms.length)group.open=!group.hidden;
+    else if(group.hasAttribute('data-before-search')){
+      group.open=group.dataset.beforeSearch==='true';
+      delete group.dataset.beforeSearch;
+    }
   });
-  drawer.querySelectorAll('.area-shortcuts,.app-drawer-docs,.app-drawer-quick').forEach(function(section){
-    section.hidden=!section.querySelector('button:not([hidden])');
-  });
-  if(terms.length)shortcuts.open=!shortcuts.hidden;
-  else if(shortcuts.hasAttribute('data-before-search')){
-    shortcuts.open=shortcuts.dataset.beforeSearch==='true';
-    delete shortcuts.dataset.beforeSearch;
-  }
+  var quick=drawer.querySelector('.ledger-menu-daily');if(quick)quick.hidden=!quick.querySelector('button:not([hidden])');
   drawer.querySelector('[role="status"]').textContent=!terms.length?'':count?'พบ '+count+' เมนู':'ไม่พบเมนู ลองใช้คำสั้นลงหรือล้างคำค้น';
   drawer.scrollTop=0;
 }
@@ -13630,57 +13627,57 @@ document.addEventListener('input',function(e){
 });
 function appMenuHtml(){
   if(!U.appMenu)return '';
-  var due=urgentCount(),gDue=(S.guarantees||[]).filter(function(g){var s=guaranteeRecordStatus(g);return !g.returned&&(s.key==='ready'||s.key==='near');}).length;
+  var owner=S.role==='owner',due=urgentCount(),gDue=(S.guarantees||[]).filter(function(g){var s=guaranteeRecordStatus(g);return !g.returned&&(s.key==='ready'||s.key==='near');}).length;
+  // One canonical menu destination per feature. Former duplicate project/BOQ
+  // shortcuts are retained as searchable aliases, not duplicate rows.
+  var daily=[
+    {id:'home',icon:'home',label:'ภาพรวม',description:'ยอดเงินและสถานะโครงการ',search:'แดชบอร์ด dashboard'}
+  ];
+  if(owner)daily.push(
+    {id:'opsDesk',icon:'clock',label:'งานวันนี้',description:'เงินค้าง · งานเช่า · เอกสารรอตรวจ',act:'opsOpen',search:'คิวงาน ติดตาม งานเร่งด่วน'},
+    {id:'rentals',icon:'box',label:'ธุรกิจให้เช่า',description:'คลัง · ใบเช่า · ส่ง/คืน · มัดจำ · รายงาน',act:'rentOpen',search:'ไม้แบบพลาสติก นั่งร้าน เครื่องมือช่าง จอง สต๊อก ลูกค้า ค่าเช่า'}
+  );
   var groups=[
-    {label:'งานประจำวัน',hint:'ใช้บ่อย',items:[
-      ['home','home','ภาพรวม','ยอดเงินและสถานะวันนี้',0],
-      ['profile','profile','โปรไฟล์บริษัท','ข้อมูลบริษัท · ผลงาน · อัปเดตหน้างาน',0],
-      ['list','list','รายการทั้งหมด','รายรับและรายจ่าย'],
-      ['due','clock','ค้างรับ / ค้างจ่าย',due?due+' เรื่องที่ต้องติดตาม · เปิดจากเมนูนี้':'กำหนดรับเงินและจ่ายเงิน',due],
-      ['payroll','calculator','เงินเดือนพนักงาน','มาทำงาน · เงินเบิก · คงเหลือ',0,'payrollOpen']
+    {id:'finance',label:'บัญชีและการเงิน',icon:'calculator',items:[
+      {id:'newTx',icon:'plus',label:'บันทึกรับ–จ่าย',description:'เพิ่มรายการหรือบิล',act:'newTx',search:'เพิ่มรายการ บันทึกรายรับ บันทึกรายจ่าย รับเงิน จ่ายเงิน'},
+      {id:'list',icon:'list',label:'รายการรับ–จ่าย',description:'ค้นหาและตรวจรายการทั้งหมด',search:'รายการทั้งหมด รายรับ รายจ่าย รับเงิน จ่ายเงิน บัญชี'},
+      {id:'due',icon:'clock',label:'ค้างรับ / ค้างจ่าย',description:'กำหนดรับเงินและจ่ายเงิน',badge:due,search:'ลูกหนี้ เจ้าหนี้ ค้างชำระ AR AP'},
+      {id:'accounting',icon:'calculator',label:'ศูนย์บัญชี',description:'กระทบยอด · ปิดงวด · งบการเงิน',act:'accountingOpen',owner:true,search:'รายงานและควบคุม AR AP Bank ธนาคาร'},
+      {id:'report',icon:'chart',label:'รายงาน',description:'บัญชี · ภาษี · ผลโครงการ',owner:true,search:'รายงานและควบคุม กำไร งบ Excel PDF'},
+      {id:'materials',icon:'materials',label:'ค่าวัสดุก่อสร้าง',act:'menuExpenseShortcut',cat:'ค่าของ',search:'ค่าของ วัสดุ ค่าใช้จ่าย'},
+      {id:'equipment',icon:'equipment',label:'รายจ่ายค่าเช่า',act:'menuExpenseShortcut',cat:'ค่าเช่าอื่นๆ',search:'ค่าใช้จ่าย เครื่องมือ เครื่องจักร ค่าเช่า'},
+      {id:'scaffolding',icon:'equipment',label:'ค่าเช่านั่งร้าน',act:'menuExpenseShortcut',cat:'ค่าเช่าอื่นๆ',query:'นั่งร้าน',search:'ค่าใช้จ่าย ค่าเช่า'}
     ]},
-    {label:'โครงการและต้นทุน',hint:'งานก่อสร้าง',items:[
-      ['projects','build','โครงการ','ข้อมูลโครงการ · สัญญา · ต้นทุน',0],
-      ['boq','boq','BOQ','รายการ BOQ · นำเข้า · แก้ไข'],
-      ['guarantees','shield','เงินประกันผลงาน',gDue?gDue+' รายการใกล้/ครบกำหนด':'ติดตามยอดและวันรับคืน',gDue]
+    {id:'project',label:'โครงการและต้นทุน',icon:'build',items:[
+      {id:'projects',icon:'build',label:'โครงการ',description:'สัญญา · ตารางงาน · ส่งมอบ · ต้นทุน',search:'งานรับเหมา หน้างาน วางแผน งบประมาณ ตารางงาน'},
+      {id:'boq',icon:'boq',label:'BOQ',description:'ถอดแบบ · ประมาณราคา · นำเข้า',search:'รายการวัสดุสร้างบ้าน วัสดุ BOQ OCR'},
+      {id:'guarantees',icon:'shield',label:'เงินประกันผลงาน',description:'ติดตามยอดและวันรับคืน',badge:gDue,search:'ประกันสัญญา เงินประกัน 5%'}
     ]},
-    {label:'เอกสารและงานราชการ',hint:'สำนักงาน',items:[
-      ['docs','documents','เอกสารธุรกิจ','ใบเสนอราคา · วางบิล · ใบเสร็จ',0],
-      ['procurement','box','พัสดุ / หนังสือราชการ','วัสดุ · หนังสือ · งานสัญญา',0]
+    {id:'documents',label:'เอกสารและงานราชการ',icon:'documents',items:[
+      {id:'docs',icon:'documents',label:'เอกสารธุรกิจ',description:'จัดการเอกสารและสถานะทั้งหมด',owner:true,search:'เอกสารธุรกิจ เอกสารภาษี'},
+      {id:'quote',icon:'quote',label:'ใบเสนอราคา',act:'drawerDocList',kind:'quote',owner:true,search:'สร้างเอกสารด่วน quotation'},
+      {id:'bill',icon:'bill',label:'ใบวางบิล',act:'drawerDocList',kind:'bill',owner:true,search:'สร้างเอกสารด่วน invoice'},
+      {id:'receipt',icon:'receipt',label:'ใบเสร็จ',act:'drawerDocList',kind:'receipt',owner:true,search:'สร้างเอกสารด่วน ใบเสร็จรับเงิน receipt'},
+      {id:'procurement',icon:'box',label:'พัสดุ / หนังสือราชการ',description:'วัสดุ · หนังสือ · งานสัญญา',search:'พัสดุ งานราชการ เอกสารราชการ'}
     ]},
-    {label:'รายงานและควบคุม',hint:'ผู้บริหาร',items:[
-      ['report','chart','รายงาน','บัญชี · ภาษี · ผลโครงการ',0],
-      ['accounting','calculator','ศูนย์บัญชี','AR/AP · Bank · ปิดงวด · งบ',0,'accountingOpen']
+    {id:'company',label:'บริษัทและบุคลากร',icon:'profile',items:[
+      {id:'company',icon:'profile',label:'สลับบริษัท',description:'เพิ่มบริษัทและแยกบัญชี',act:'companyOpen',owner:true,search:'หลายบริษัท กิจการ'},
+      {id:'profile',icon:'profile',label:'โปรไฟล์บริษัท',description:'ข้อมูลบริษัท · ผลงาน · อัปเดตหน้างาน',search:'portfolio โปรไฟล์'},
+      {id:'payroll',icon:'calculator',label:'เงินเดือนพนักงาน',description:'ลงเวลา · เงินเบิก · ยอดคงเหลือ',act:'payrollOpen',search:'ค่าแรง เงินเดือน payroll ลงเวลา เบิกเงิน คนงาน'},
+      {id:'settings',icon:'settings',label:'ตั้งค่า / ระบบ',description:'ข้อมูลกิจการ · สำรอง/กู้คืน · เวอร์ชัน',act:'settings',search:'สำรองข้อมูล กู้คืน backup google drive ซิงก์ AI OCR ตั้งค่า ระบบ'}
     ]}
   ];
-  if(S.role==='foreman')groups=groups.map(function(g){return Object.assign({},g,{items:g.items.filter(function(x){return ['report','accounting','docs'].indexOf(x[0])<0;})});}).filter(function(g){return g.items.length;});
-  /* These are navigation shortcuts, not new stock, rental or scheduling modules. */
-  var extras=[
-    ['contract','งานรับเหมา','เปิดโครงการ','menuGo','projects','','','build'],
-    ['house-materials','รายการวัสดุสร้างบ้าน','ดู BOQ','menuGo','boq','','','materials'],
-    ['equipment','เครื่องจักร / เครื่องมือ','รายการค่าเช่า','menuExpenseShortcut','','ค่าเช่าอื่นๆ','','equipment'],
-    ['scaffolding','นั่งร้าน / ไม้แบบ','ค้นหารายการค่าเช่า','menuExpenseShortcut','','ค่าเช่าอื่นๆ','นั่งร้าน','equipment'],
-    ['materials','วัสดุก่อสร้าง','รายการค่าวัสดุ','menuExpenseShortcut','','ค่าของ','','materials'],
-    ['schedule','ตารางงาน / วางแผน','กำหนดงานในโครงการ','menuGo','projects','','','progress']
-  ];
-  if(S.role==='owner')groups[0].items.splice(1,0,
-    ['opsDesk','clock','งานวันนี้','เงินค้าง · งานเช่า · เอกสารรอตรวจ',0,'opsOpen'],
-    ['company','profile','สลับบริษัท','เพิ่มบริษัทและแยกบัญชี',0,'companyOpen'],
-    ['rentals','box','ธุรกิจให้เช่า','คลังเช่า · ส่งของ · รับคืน · มัดจำ',0,'rentOpen']);
-  var extraHtml='<details class="area-shortcuts"><summary>หมวดงานเพิ่มเติม · ทางลัด<small>เชื่อมไปยังหน้าที่ระบบรองรับอยู่แล้ว</small></summary><div class="area-shortcuts-grid">'+extras.map(function(x){
-    return '<button data-act="'+x[3]+'"'+(x[4]?' data-v="'+x[4]+'"':'')+(x[5]?' data-cat="'+x[5]+'"':'')+(x[6]?' data-q="'+x[6]+'"':'')+'>'+areaMenuIcon(x[0],x[7])+'<span>'+x[1]+'<small>'+x[2]+'</small></span></button>';
-  }).join('')+'</div></details>';
-  var active=U.view==='project'?'projects':(['doclist','quoteprint'].indexOf(U.view)>=0?'docs':U.view);
+  groups=groups.map(function(g){return Object.assign({},g,{items:g.items.filter(function(x){return owner||!x.owner;})});}).filter(function(g){return g.items.length;});
+  var active=U.view==='project'?'projects':U.view==='doclist'?(U.docListKind||'quote'):U.view==='quoteprint'?'docs':U.view;
   function itemHtml(x){
-    var act=x[5]||'menuGo',nav=act==='menuGo'?' data-v="'+x[0]+'"':'';
-    return '<button data-act="'+act+'"'+nav+' class="'+(active===x[0]?'on':'')+'"'+(active===x[0]?' aria-current="page"':'')+'><span class="app-drawer-ico nav-icon-'+x[0]+'">'+areaMenuIcon(x[0],x[1])+'</span><span><b>'+x[2]+'</b><small>'+x[3]+'</small></span>'+(x[4]?'<i>'+Math.min(x[4],99)+'</i>':'')+'<strong>›</strong></button>';
+    var act=x.act||'menuGo',attrs=(act==='menuGo'?' data-v="'+x.id+'"':'')+(x.cat?' data-cat="'+x.cat+'"':'')+(x.query?' data-q="'+x.query+'"':'')+(x.kind?' data-kind="'+x.kind+'"':'');
+    return '<button type="button" data-act="'+act+'"'+attrs+' data-search="'+esc(x.search||'')+'" class="'+(active===x.id?'on':'')+'"'+(active===x.id?' aria-current="page"':'')+'><span class="app-drawer-ico nav-icon-'+x.id+'">'+areaMenuIcon(x.id,x.icon)+'</span><span><b>'+x.label+'</b>'+(x.description?'<small>'+x.description+'</small>':'')+'</span>'+(x.badge?'<i>'+Math.min(x.badge,99)+'</i>':'')+'<strong aria-hidden="true">›</strong></button>';
   }
-  return '<div class="app-drawer-wrap"><button class="app-drawer-scrim" data-act="appMenuClose" aria-label="ปิดเมนู"></button><aside class="app-drawer" role="dialog" aria-modal="true" aria-label="เมนูหลัก">'+
+  return '<div class="app-drawer-wrap"><button class="app-drawer-scrim" data-act="appMenuClose" aria-label="ปิดเมนู"></button><aside class="app-drawer ledger-menu-directory" role="dialog" aria-modal="true" aria-label="เมนูหลัก">'+
     '<div class="app-drawer-head"><div class="app-drawer-logo">AREA</div><div><b>'+esc(companyName())+'</b><small>บัญชีหน้างาน</small></div><button data-act="appMenuClose" aria-label="ปิด">×</button></div>'+
     '<div class="ledger-menu-search"><input id="ledgerMenuSearch" type="search" autocomplete="off" aria-label="ค้นหาเมนูและทางลัด" placeholder="ค้นหาเมนู เช่น ค่าแรง หรือ BOQ"><div role="status" aria-live="polite"></div></div>'+
-    '<div class="app-drawer-menu">'+groups.map(function(g){return '<div class="app-drawer-group-label"><span>'+g.label+'</span><small>'+g.hint+'</small></div>'+g.items.map(itemHtml).join('');}).join('')+'</div>'+extraHtml+
-    '<div class="app-drawer-docs"><b>สร้างเอกสารด่วน</b><div><button data-act="drawerDocList" data-kind="quote">'+ic('quote')+'<span>ใบเสนอราคา</span></button><button data-act="drawerDocList" data-kind="bill">'+ic('bill')+'<span>ใบวางบิล</span></button><button data-act="drawerDocList" data-kind="receipt">'+ic('receipt')+'<span>ใบเสร็จ</span></button></div></div>'+
-    '<div class="app-drawer-quick"><button data-act="newTx">'+ic('plus')+'<span>เพิ่มรายการ</span></button><button data-act="settings">'+ic('settings')+'<span>ตั้งค่า / ระบบ</span></button></div>'+
+    '<div class="ledger-menu-daily"><h2>งานประจำวัน</h2><div class="app-drawer-menu">'+daily.map(itemHtml).join('')+'</div></div>'+
+    groups.map(function(g){var open=g.items.some(function(x){return x.id===active;});return '<details class="ledger-menu-group" data-menu-group="'+g.id+'"'+(open?' open':'')+'><summary>'+areaMenuIcon(g.id,g.icon)+'<span>'+g.label+'</span><span class="menu-group-caret" aria-hidden="true"></span></summary><div class="app-drawer-menu">'+g.items.map(itemHtml).join('')+'</div></details>';}).join('')+
     '</aside></div>';
 }
 

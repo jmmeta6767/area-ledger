@@ -1326,3 +1326,60 @@ Shared screen interaction contract across ledger workspaces. */
     .wt-pair {border-left:1px solid var(--wt-line);border-top:0;padding-left:16px;margin:0}
   }
 }
+
+/* 2570 workspace directory: reveal functions by business domain, not duplicate shortcuts. */
+@media screen {
+  body[data-view] .ledger-menu-directory {width:min(92vw,370px);padding-inline:12px}
+  .ledger-menu-directory .ledger-menu-daily h2 {font-size:14px;line-height:1.5;margin:12px 6px 2px;color:var(--muted)}
+  .ledger-menu-directory .app-drawer-menu {padding:2px 0;min-width:0}
+  .ledger-menu-directory .app-drawer-menu>button {min-height:52px;padding:6px 7px;gap:8px}
+  .ledger-menu-directory .app-drawer-menu>button>span:nth-child(2) {min-width:0;overflow-wrap:anywhere}
+  .ledger-menu-directory .app-drawer-menu small {line-height:1.35}
+  .ledger-menu-directory .ledger-menu-group {
+    margin:6px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;color:var(--ink);
+  }
+  .ledger-menu-directory .ledger-menu-group>summary {
+    display:grid;grid-template-columns:30px minmax(0,1fr) 14px;gap:10px;align-items:center;
+    min-height:52px;padding:8px 12px;cursor:pointer;list-style:none;color:var(--ink);font-weight:700;font-size:15px;overflow-wrap:anywhere;
+  }
+  .ledger-menu-directory .ledger-menu-group>summary::-webkit-details-marker {display:none}
+  .ledger-menu-directory .ledger-menu-group>summary .area-menu-art {width:28px;height:28px}
+  .ledger-menu-directory .ledger-menu-group>summary svg {width:25px;height:25px}
+  .ledger-menu-directory .ledger-menu-group[open]>summary {border-bottom:1px solid var(--line);background:var(--soft)}
+  .ledger-menu-directory .menu-group-caret {width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-bottom:4px}
+  .ledger-menu-directory .ledger-menu-group[open] .menu-group-caret {transform:rotate(225deg);margin-bottom:0;margin-top:4px}
+  .ledger-menu-directory .ledger-menu-group>summary:focus-visible {outline:3px solid #b77b00;outline-offset:-3px}
+  .ledger-menu-directory :is(.ledger-menu-group,.ledger-menu-daily,button)[hidden] {display:none!important}
+  :root[data-theme="dark"] .ledger-menu-directory .ledger-menu-group {background:#14273b;border-color:#374e65;color:#edf5ff}
+  :root[data-theme="dark"] .ledger-menu-directory .ledger-menu-group>summary {color:#edf5ff}
+  :root[data-theme="dark"] .ledger-menu-directory .ledger-menu-group[open]>summary {background:#1f364e;border-color:#374e65}
+  :root[data-theme="dark"] .ledger-menu-directory .ledger-menu-daily h2 {color:#bdcfe2}
+
+  /* Transaction scope remains independent of portfolio status. Compact the
+     selector, and keep the complete drill-down when a paid amount is repeated. */
+  body[data-view="home"] #app .home-scope {padding:6px 12px;gap:6px;margin:4px 0 9px}
+  body[data-view="home"] #app .scope-current {gap:0}
+  body[data-view="home"] #app .scope-current b {font-size:16px;line-height:1.35}
+  body[data-view="home"] #app .scope-current small {font-size:12px}
+  body[data-view="home"] #app .scope-change {padding:6px 10px;min-height:44px}
+  #workspace-main .home-balances .balance-history {
+    min-height:44px;padding:7px 14px;border-top:1px solid var(--line-item);border-left:0!important;
+  }
+  #workspace-main .home-balances .balance-history .balance-line {
+    display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;
+  }
+  #workspace-main .home-balances .balance-history small {color:var(--balance-link);font-weight:650}
+  #workspace-main .home-balances .balance-history em {margin-inline-start:auto;font-size:12px}
+  #workspace-main .home-balances .balance-history b[hidden],
+  #workspace-main .ledger-snapshot.project-finance-kpis>div[hidden] {display:none!important}
+  #workspace-main .home-balances header {padding:8px 12px}
+  #workspace-main .home-balances button:not(.balance-history) {min-height:52px;padding-block:7px}
+  #workspace-main .home-balances .expense-status-grid>button:last-child {border-left:0}
+  #workspace-main .home-recent-head {margin-top:16px}
+  @media(min-width:961px) {
+    #workspace-main .home-balances .expense-status-grid>button:last-child {grid-column:1/-1}
+  }
+}
+@media screen {
+  .ledger-menu-directory .app-drawer-head>div:nth-child(2) {min-width:0;overflow-wrap:anywhere}
+}
