@@ -41,7 +41,7 @@ module.exports=async function ledgerNavigationDirectory(page,width,out){
   await page.evaluate(()=>{navHome();U.homePid='__all';render();});
   await page.locator('.app-social-topbar [data-act=appMenu]').click();
   const drawer=page.locator('.ledger-menu-directory'),groups=drawer.locator('.ledger-menu-group'),search=drawer.locator('#ledgerMenuSearch');
-  assert(await drawer.isVisible());assert.equal(await groups.count(),4);assert.equal(await drawer.locator('.ledger-menu-group[open]').count(),0);
+  assert(await drawer.isVisible());await page.waitForFunction(()=>{const d=document.querySelector('.app-drawer');return d&&d.getAnimations().every(a=>a.playState==='finished');});assert.equal(await groups.count(),4);assert.equal(await drawer.locator('.ledger-menu-group[open]').count(),0);
   assert.equal(await drawer.locator('[data-act=rentOpen]').count(),1);assert.equal(await drawer.locator('[data-act=opsOpen]').count(),1);
   const fit=async()=>{
     const bad=await drawer.evaluate(el=>Array.from(el.querySelectorAll('summary,button,input')).filter(n=>{
@@ -70,7 +70,7 @@ module.exports=async function ledgerNavigationDirectory(page,width,out){
   await page.evaluate(()=>{S.role='foreman';U.appMenu=true;render();});
   assert.equal(await drawer.locator('[data-act=companyOpen],[data-act=rentOpen],[data-act=accountingOpen],[data-act=drawerDocList]').count(),0);
   await search.fill('ค่าแรง');assert(await drawer.locator('[data-act=payrollOpen]').isVisible());await fit();
-  await page.evaluate(()=>{S.role='owner';U.appMenu=true;document.documentElement.dataset.theme='dark';render();});await fit();
+  await page.evaluate(()=>{S.role='owner';U.appMenu=true;document.documentElement.dataset.theme='dark';render();});await page.waitForFunction(()=>{const d=document.querySelector('.app-drawer');return d&&d.getAnimations().every(a=>a.playState==='finished');});await fit();
   if(width===390&&out)await page.screenshot({path:path.join(out,'ledger-directory-dark-390.png'),animations:'disabled'});
   await page.evaluate(()=>{document.documentElement.dataset.theme='light';U.appMenu=false;render();});
   console.log('PASS directory groups, alias search, role boundaries, open-state restore, scoped deduplication, ledger unchanged',width);

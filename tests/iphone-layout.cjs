@@ -22,7 +22,7 @@ async function fixture(page,view,count){
   S=emptyState();S.ui.wallpaper=false;S.projects=[{id:'p',name:'โครงการก่อสร้างอาคารอเนกประสงค์และปรับปรุงภูมิทัศน์ ชื่อโครงการยาวสำหรับตรวจจอเล็ก',contract:99999999.99,budget:329236.80,status:'active',endDate:'2027-10-31'}];
   S.tx=[{id:'t',pid:'p',type:'in',amount:329236.80,paid:true,date:'2026-10-04',cat:'รายรับ',sub:'รายรับทดสอบ',pay:'transfer'},{id:'paid-fixture',pid:'p',type:'out',amount:237711.80,paid:true,date:'2026-10-04',cat:'ค่าของ',sub:'ทดสอบยอดจ่ายแล้ว',pay:'transfer'},{id:'pending-fixture',pid:'p',type:'out',amount:66775.00,paid:false,date:'2026-10-04',cat:'ค่าของ',sub:'ทดสอบยอดค้างจ่าย',pay:'transfer'}];
   S.boq=[{id:'b',pid:'p',name:'รายการก่อสร้างสำหรับทดสอบรายละเอียดข้อความยาว',qty:10,unit:'ตร.ม.',price:32923.68,cat:'ค่าของ'}];
-  U.view=view;U.pid='p';U.boqProjectPid='p';U.sheet=null;render();
+  U.view=view;U.pid='p';U.boqProjectPid='p';U.homePid='__all';U.sheet=null;render();
   if(view==='print'){const header='ว/ด/ป รายการ / ค่าแรง จำนวน ราคา/หน่วย รวม หมายเหตุ';S.tx=Array.from({length:17},(_,i)=>({id:'report-'+i,pid:'p',type:'out',amount:54600+i*125.50,paid:i%2===0,date:'2026-09-'+String(15+i).padStart(2,'0'),cat:'ค่าประกัน/ค่างาน',sub:i===0?header:'รายละเอียดรายการวัสดุก่อสร้างที่มีข้อความยาวเพื่อยืนยันว่าการ์ดไม่ล้นขอบจอ',partner:i===0?header:'ร้านวัสดุก่อสร้างทดสอบชื่อยาว',pay:'transfer'}));U.exportPid='';render();}
   if(count){U.expenseScanBusy=false;U.expenseBatchBusy=false;U.expenseBatchProgress=100;U.expenseBatchDone=count;U.expenseBatchTotal=count;U.expenseBatch=Array.from({length:count},(_,i)=>({include:true,amount:329236.80,date:'2026-10-04',pid:'p',pay:'transfer',cat:'ค่าของ',sub:'รายละเอียดวัสดุก่อสร้างยาวมาก '.repeat(12),partner:'ร้านค้าทดสอบ',photo:'data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="58"><rect width="56" height="58" fill="#eee"/><text x="4" y="30" font-size="10">TEST</text></svg>'),ocrConfidence:.8,ocrSource:'local'}));U.sheet={kind:'expenseBatch'};render();}
  },{view,count});
@@ -52,11 +52,13 @@ async function fixture(page,view,count){
       assert.equal(entry.title,'เพิ่มรายการ');assert.deepEqual(entry.actions.map(x=>x.text).filter(Boolean),['สแกนบิล','พูดรายการ']);assert(entry.actions.every(x=>x.width>=44&&x.height>=44));assert.equal(entry.categoryColumns,2);assert.equal(entry.savePosition,'static');assert(entry.amountFont>=32&&entry.amountFont<=40);assert.deepEqual(entry.typePressed,['true','false']);
      }
      if(view==='home'){
-      const finance=await page.evaluate(()=>({innerWidth,media:matchMedia('(max-width:600px)').matches,view:document.body.dataset.view,columns:getComputedStyle(document.querySelector('.expense-status-grid')).gridTemplateColumns,labels:[...document.querySelectorAll('.expense-status-copy small')].map(e=>e.textContent.trim()),amounts:[...document.querySelectorAll('.expense-status-copy>b')].map(e=>({text:e.textContent,whiteSpace:getComputedStyle(e).whiteSpace,rects:(()=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length;})()}))}));
+      const finance=await page.evaluate(()=>({innerWidth,media:matchMedia('(max-width:600px)').matches,view:document.body.dataset.view,columns:getComputedStyle(document.querySelector('.expense-status-grid')).gridTemplateColumns,labels:[...document.querySelectorAll('.expense-status-copy small')].map(e=>e.textContent.trim()),amounts:[...document.querySelectorAll('.expense-status-copy>b')].map(e=>({text:e.textContent,hidden:e.hidden,whiteSpace:getComputedStyle(e).whiteSpace,rects:(()=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length;})()})),visiblePaid:[...document.querySelectorAll('.work-totals [data-v=paid] b,.ledger-cash .ledger-pair>span>b')].filter(e=>e.getClientRects().length&&e.textContent==='฿237,711.80').length,paidAction:!!document.querySelector('.balance-history[data-act=homePaid]')}));
       if(width<=960)assert.equal(finance.columns.split(' ').length,1,JSON.stringify(finance));
-      assert.deepEqual(finance.labels,['จ่ายแล้ว','ค้างจ่าย']);
-      assert.deepEqual(finance.amounts.map(x=>x.text),['฿237,711.80','฿66,775.00']);
-      assert(finance.amounts.every(x=>(width>960||x.whiteSpace==='nowrap')&&x.rects===1),JSON.stringify(finance));
+      assert.deepEqual(finance.labels,['ค้างจ่าย','ดูรายการจ่ายแล้ว']);
+      assert.deepEqual(finance.amounts.map(x=>x.text),['฿66,775.00','฿237,711.80']);
+      assert.equal(finance.visiblePaid,1,'show paid amount once in the cash or project totals');assert(finance.paidAction,'keep the paid-register drill-down');
+      assert.equal(finance.amounts[1].hidden,true);assert.equal(finance.amounts[1].rects,0);
+      assert((width>960||finance.amounts[0].whiteSpace==='nowrap')&&finance.amounts[0].rects===1,JSON.stringify(finance));
      }
      if(view==='print'&&width===390&&mode==='browser'){
       await page.emulateMedia({media:'print'});
