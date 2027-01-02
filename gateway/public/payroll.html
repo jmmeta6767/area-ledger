@@ -161,6 +161,7 @@ body{background:radial-gradient(ellipse at 0 0,#E1EDFF,transparent 55%),#F1F5FC}
   }
 }
 
+.payroll-company{font-weight:700;color:#123d65;border-left:4px solid #ffcb42;padding-left:9px;margin:6px 0 12px;overflow-wrap:anywhere}
 </style>
 <style>
 @media screen {
@@ -266,6 +267,12 @@ body{background:radial-gradient(ellipse at 0 0,#E1EDFF,transparent 55%),#F1F5FC}
 'use strict';
 const KEY='area-ledger-payroll-v1';
 const BACKUP_KEY='area-ledger-payroll-monthly-snapshots-v1';
+const payrollCompany=typeof sessionStorage==='undefined'?'':sessionStorage.getItem('area-ledger-active-company-v1')||'';
+if(payrollCompany&&!/^co[a-f0-9]{32}$/.test(payrollCompany))throw Error('Invalid company selection');
+const payrollScope=payrollCompany?'-'+payrollCompany:'';
+function payrollCurrent(){
+  try{return (typeof sessionStorage==='undefined'?'':sessionStorage.getItem('area-ledger-active-company-v1')||'')===payrollCompany;}catch(_){return false;}
+}
 const BACKUP_LIMIT=2;
 
 const $=id=>document.getElementById(id);
@@ -302,12 +309,13 @@ function recentMonths(now=new Date()){
 }
 function monthSnapshot(state,month){
   if(!validMonth(month))throw Error('เดือนไม่ถูกต้อง');
-  return {version:2,kind:'area-ledger-payroll-month',month,createdAt:new Date().toISOString(),
+  return {version:2,kind:'area-ledger-payroll-month',...(payrollCompany?{ledgerCompanyId:payrollCompany}:{}),month,createdAt:new Date().toISOString(),
     employees:state.employees.map(e=>({...e})),
     attendance:Object.fromEntries(Object.entries(state.attendance).filter(([,a])=>a.date.startsWith(month))),
     advances:state.advances.filter(a=>a.date.startsWith(month)).map(a=>({...a}))};
 }
 function validateMonthSnapshot(s){
+  if((s?.ledgerCompanyId||'')!==payrollCompany)throw Error('ไฟล์เงินเดือนเป็นของบริษัทอื่น');
   if(!s||s.version!==2||s.kind!=='area-ledger-payroll-month'||!validMonth(s.month))throw Error('รูปแบบสำรองรายเดือนไม่ถูกต้อง');
   validate({version:1,employees:s.employees,attendance:s.attendance,advances:s.advances});
   if(Object.values(s.attendance).some(a=>!a.date.startsWith(s.month))||s.advances.some(a=>!a.date.startsWith(s.month)))throw Error('พบรายการวันที่ไม่ตรงเดือนในไฟล์');
@@ -315,7 +323,7 @@ function validateMonthSnapshot(s){
 }
 function readMonthlyVault(){
   try{
-    const raw=localStorage.getItem(BACKUP_KEY);
+    const raw=localStorage.getItem(BACKUP_KEY+payrollScope);
     const obj=raw?JSON.parse(raw):null;
     if(!obj||obj.version!==1||!Array.isArray(obj.months))return [];
     const allowed=recentMonths();const seen=new Set();
@@ -323,9 +331,10 @@ function readMonthlyVault(){
   }catch(_){return []}
 }
 function storeMonthlyVault(months){
+  if(!payrollCurrent())throw Error('บริษัทเปลี่ยนแล้ว');
   const allowed=recentMonths();
   const trimmed=months.filter(s=>allowed.includes(s.month)).slice(0,BACKUP_LIMIT);
-  localStorage.setItem(BACKUP_KEY,JSON.stringify({version:1,months:trimmed}));
+  localStorage.setItem(BACKUP_KEY+payrollScope,JSON.stringify({version:1,months:trimmed}));
 }
 function backupPreviousState(previous){
   const allowed=recentMonths();
@@ -381,15 +390,16 @@ function renderBackups(){
   }).join('');
 }
 let db,dbLoadError=false;
-try{const saved=localStorage.getItem(KEY);db=saved?validate(JSON.parse(saved)):initial()}
+try{const saved=localStorage.getItem(KEY+payrollScope);db=saved?validate(JSON.parse(saved)):initial()}
 catch(err){db=initial();dbLoadError=true;setTimeout(()=>toast('ข้อมูลหลักเสียหาย: ห้ามบันทึกใหม่ กรุณากู้คืนไฟล์สำรอง'),100)}
 let selectedDate=localDate(new Date()),selectedMonth=selectedDate.slice(0,7),tab='day',search='',onSubmit=null,toastTimer;
 let modalReturnFocus=null,modalFocusTimer=null,modalPreviousOverflow='',modalBackground=[];
 function toast(msg){const el=$('toast');el.textContent=msg;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3200)}
 function save(previous){
+  if(!payrollCurrent()){location.reload();return false;}
   if(dbLoadError){toast('ข้อมูลหลักเดิมเสียหาย กรุณากู้คืนจากไฟล์ก่อนบันทึก');return false}
   try{
-    localStorage.setItem(KEY,JSON.stringify(db));
+    localStorage.setItem(KEY+payrollScope,JSON.stringify(db));
   }catch(err){toast('บันทึกไม่ได้ พื้นที่จัดเก็บอาจเต็ม กรุณาสำรองข้อมูล');return false}
   try{backupPreviousState(previous||db)}catch(err){toast('บันทึกข้อมูลแล้ว แต่สำรองอัตโนมัติไม่สำเร็จ กรุณาดาวน์โหลดไฟล์สำรอง')}
   return true;
@@ -552,12 +562,20 @@ $('importFile').addEventListener('change',async ev=>{const f=ev.target.files?.[0
     const snapshots=payload.kind==='area-ledger-payroll-month'?[validateMonthSnapshot(payload)]:validateBundle(payload);
     restoreSnapshots(snapshots);return;
   }
+  if(payrollCompany||payload?.ledgerCompanyId)throw Error('ตรวจบริษัทในไฟล์เงินเดือน');
   const imported=validate(payload);
   if(!confirm(`ไฟล์สำรองเก่า (ทั้งระบบ) มีพนักงาน ${imported.employees.length} คน\nคำเตือน: การนำเข้าจะแทนที่ข้อมูล Payroll ทุกเดือน ต้องการดำเนินการหรือไม่?`))return;
   const previous=db;db=imported;dbLoadError=false;
   if(!save(previous)){db=previous;return}closeModal();render();toast('นำเข้าข้อมูลเก่าเรียบร้อย')}catch(err){toast('นำเข้าไม่ได้: '+err.message)}});
 $('modal').addEventListener('click',ev=>{if(ev.target===$('modal'))closeModal()});document.addEventListener('keydown',payrollKeyboard);
 document.addEventListener('focusin',ev=>{if(!$('modal').hidden&&!$('modal').contains(ev.target))payrollFocusDialog()});
+window.addEventListener('pageshow',()=>{if(!payrollCurrent())location.reload();});
+const payrollName=localStorage.getItem('area-ledger-company-v1-'+(payrollCompany||'main'));
+if(payrollCompany||payrollName){
+  const title=document.createElement('div');title.className='payroll-company';
+  title.textContent=(payrollName||'บริษัทเพิ่มเติม')+' · '+(payrollCompany?payrollCompany.slice(-6):'บริษัทหลัก');
+  document.querySelector('main').prepend(title);
+}
 if(!dbLoadError)ensureMonthlyVault();
 render();
 })();

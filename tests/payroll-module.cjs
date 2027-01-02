@@ -32,7 +32,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(vm.runInNewContext(code,ctx))),{earne
 const wageScript=script[1].slice(script[1].indexOf('function attendanceWage('),begin);
 assert.equal(vm.runInNewContext(wageScript+"attendanceWage({rate:650.01},'half')"),325.01);
 assert.equal(vm.runInNewContext(wageScript+"attendanceWage({rate:800},'half',{status:'half',wage:325})"),325);
-assert.match(root,/\['payroll','calculator','เงินเดือนพนักงาน'/);
+assert.match(root,/id:'payroll',icon:'calculator',label:'เงินเดือนพนักงาน'[^}]*act:'payrollOpen'/);
 assert.match(root,/if\(a==='payrollOpen'\)\{window.location.assign\('\/payroll.html'\);return;\}/);
 assert.match(sw,/CORE=.*'payroll.html'/);
 assert.match(sw,/navCacheKey=.*'\/payroll.html'/);

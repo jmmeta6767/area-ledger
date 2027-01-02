@@ -30,6 +30,23 @@ const script=fs.readFileSync('gateway/public/assets/ledger-primary-store.js','ut
    return route.abort();
  });
  await app.goto('https://ledger-move.test/');
+ const checked=await app.evaluate(()=>{
+   S=emptyState();S.projects=[{id:'p',name:'ตรวจสำเนา',status:'active'}];
+   const canvas=document.createElement('canvas');canvas.width=3;canvas.height=3;
+   S.tx=[{id:'r',pid:'p',type:'out',amount:500,cat:'ค่าของ',paid:true,date:'2026-12-11',photo:canvas.toDataURL('image/png')}];
+   committedState=JSON.stringify(S);localStorage.setItem(KEY,ledgerPack(committedState));
+   U.sheet={kind:'backup'};render();return {data:backupJson(),before:committedState};
+ });
+ assert.equal(await app.locator('#bkbox').inputValue(),'');
+ const pick=async payload=>app.locator('#portableCheckFile').setInputFiles({name:'ledger.json',mimeType:'application/json',buffer:Buffer.from(payload)});
+ await pick(checked.data);
+ await app.waitForFunction(()=>document.querySelector('#portableCheckResult').dataset.tone==='success');
+ assert.match(await app.locator('#portableCheckResult').innerText(),/เปิดรูปใบเสร็จได้ 1/);
+ await pick(checked.data.replace('ตรวจสำเนา','changed'));
+ await app.waitForFunction(()=>document.querySelector('#portableCheckResult').dataset.tone==='error');
+ assert.equal(await app.evaluate(()=>JSON.stringify(S)),checked.before);
+ assert.equal(await app.evaluate(()=>storageCurrentRaw()),checked.before);
+ console.log('PASS read-only backup file picker, decoded PNG and invalid checksum, no automatic restore');
  const oldHash=await app.evaluate(async()=>{
    S=emptyState();S.projects=[{id:'p',name:'งานทดสอบ',status:'active'}];
    S.tx=[{id:'r',pid:'p',type:'out',sub:'ใบเสร็จ',amount:704.5,paid:true,date:'2026-12-10',photo:'data:image/png;base64,'+'AAAA'.repeat(40000)}];
@@ -50,5 +67,28 @@ const script=fs.readFileSync('gateway/public/assets/ledger-primary-store.js','ut
  const proof=await app.evaluate(async()=>{const file=JSON.parse(await backupPortableJson());return [file.state.tx[0].amount,file.state.tx[0].photo.length,file.stateChecksum===backupStateChecksum(file.state)];});
  assert.deepEqual(proof,[802.25,160022,true]);
  console.log('PASS compressed legacy migration, previous snapshot, reload and portable backup');
+ // Rehearse a legacy export made during a code rollback. It contains
+ // handover references without embedded bytes or a separate-file flag.
+ const pdf='%PDF-1.7\nSample evidence\n%%EOF';
+ const recovery=await app.evaluate(async pdf=>{
+   const blob=new Blob([pdf],{type:'application/pdf'}),sha=await evidenceHash(blob);
+   const copy=backupEnvelope();copy.state=JSON.parse(JSON.stringify(S));
+   Object.assign(copy.state.projects[0],{name:'ทดสอบหลังย้อนรุ่น',status:'delivered',deliveryDate:'2026-12-18',
+     handoverRevision:'test',handoverEvidence:[{sha256:sha,size:blob.size,mime:blob.type,kind:0,revision:'test',date:'2026-12-18'}]});
+   copy.stateChecksum=backupStateChecksum(copy.state);U.sheet={kind:'restore'};resetRestoreSelection();render();
+   return JSON.stringify(copy);
+ },pdf);
+ await app.locator('#restoreFile').setInputFiles({name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(recovery)});
+ await app.locator('#separateEvidence').setInputFiles({name:'original.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf)});
+ await app.locator('[data-act=doRestore]').click();
+ await app.waitForFunction(()=>U.confirm==='restore');
+ assert(await app.evaluate(()=>chosenEvidence().length===1&&!S.projects[0].handoverEvidence));
+ await app.locator('[data-act=doRestore]').click();
+ await app.waitForFunction(()=>!U.sheet&&!U.primaryWriteBusy&&S.projects[0].handoverEvidence?.length===1);
+ assert(await app.evaluate(async()=>{
+   const row=S.projects[0].handoverEvidence[0];
+   return !U.restoreFiles&&await evidenceMatches(await idbRead(evidenceKey(row.sha256)),row);
+ }));
+ console.log('PASS original file survives confirmation redraw, digest verification and legacy restore');
  await context.close();
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

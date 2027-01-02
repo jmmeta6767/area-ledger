@@ -8,7 +8,7 @@ const kinds=[...new Set([...source.slice(source.indexOf('function sheetHtml()'),
 const out=path.resolve(process.env.LAYOUT_OUTPUT||'layout-evidence');fs.mkdirSync(out,{recursive:true});
 
 function seed(){
- S=emptyState();S.ui.wallpaper=false;S.business.legalName='บริษัท ตัวอย่างก่อสร้าง จำกัด';S.business.taxId='0000000000000';S.updatedAt=Date.parse('2026-10-18T03:00:00Z');
+ S=emptyState();S.ui.wallpaper=false;S.business.legalName='บริษัท ตัวอย่างก่อสร้าง จำกัด';S.business.taxId='0000000000001';S.business.address='ที่อยู่สำนักงานจำลอง';S.updatedAt=Date.parse('2026-10-18T03:00:00Z');
  S.projects=[{id:'p',name:'โครงการก่อสร้างอาคารทดสอบสำหรับตรวจข้อความไทยยาว',client:'ลูกค้าตัวอย่าง',location:'เชียงราย',status:'active',contract:90000,budget:60000,startDate:today(),endDate:addDays(60)}, {id:'q',name:'โครงการทดสอบอีกแห่ง',status:'active',contract:50000}];
  S.tx=[{id:'t',pid:'p',type:'out',amount:54000,date:today(),cat:'ค่าแรง',sub:'ค่าแรงงานหลังคา',partner:'ช่างตัวอย่าง',paid:false,pay:'transfer',payments:[{id:'pay1',date:today(),amount:12000,pay:'transfer'}]}, {id:'i',pid:'p',type:'in',amount:90000,date:today(),cat:'รับเงินค่างวดงาน',sub:'รับเงินงวดงาน',partner:'ลูกค้าตัวอย่าง',paid:true,pay:'transfer'}];
  S.boq=[{id:'b',pid:'p',name:'งานโครงหลังคา',category:'ค่าแรง',qty:10,unit:'งาน',unitPrice:5400,sectionCode:'',sectionName:'งานหลังคา',sectionSource:'inferred'}];
